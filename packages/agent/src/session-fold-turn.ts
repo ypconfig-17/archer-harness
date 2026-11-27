@@ -347,21 +347,18 @@ export function applyTurn(
         for (const call of message.toolCalls ?? []) pending.add(call.id);
         if (message.role === 'tool') pending.delete(message.toolCallId ?? '');
       }
+      const expectedSpan = [
+        ...source.slice(0, previous).filter(message => message.role === 'user' || message.role === 'system'),
+        ...source.slice(previous),
+      ];
+      const actualSpan = request.request.messages.slice(request.request.promptPrefixCount, -1);
       if (
         pending.size ||
-        request.request.messages[1]?.content !==
-          canonicalJson(
-            JSON.parse(
-              JSON.stringify({
-                previousSummary: prior?.summary,
-                sourceStart: previous,
-                messages: source.slice(previous),
-              }),
-            ),
-          ) ||
+        request.request.messages.length < 2 ||
+        request.request.messages.at(-1)?.role !== 'user' ||
+        canonicalJson(actualSpan) !== canonicalJson(expectedSpan) ||
         fact.data.summary.length > 16_384 ||
         request.result.stopReason === 'toolUse' ||
-        request.request.tools?.length ||
         request.request.preparations?.length
       ) {
         corrupt('摘要输入、覆盖边界或输出无效');

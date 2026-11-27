@@ -57,9 +57,9 @@ it('大摘要段均超限时仍尝试最小合法段，不因二分跳过它', (
   const ctx = context();
   const originalMeasure = ctx.inference.measure!;
   ctx.inference.measure = input => {
-    if (input.messages[0]?.role === 'system') {
-      const source = JSON.parse(input.messages[1]!.content) as { messages: Message[] };
-      return { ...originalMeasure(input), estimatedInputTokens: source.messages.length === 1 ? 100 : 1_000_000 };
+    if (input.messages.at(-1)?.content.startsWith('Summarize the conversation above')) {
+      const span = input.messages.slice(input.promptPrefixCount, -1);
+      return { ...originalMeasure(input), estimatedInputTokens: span.length === 1 ? 100 : 1_000_000 };
     }
     return originalMeasure(input);
   };
@@ -72,10 +72,10 @@ it('选择可容纳的最大完整分段，避免折半跳过较大可用段', (
   const originalMeasure = ctx.inference.measure!;
   let probes = 0;
   ctx.inference.measure = input => {
-    if (input.messages[0]?.role === 'system') {
+    if (input.messages.at(-1)?.content.startsWith('Summarize the conversation above')) {
       probes++;
-      const source = JSON.parse(input.messages[1]!.content) as { messages: Message[] };
-      return { ...originalMeasure(input)!, estimatedInputTokens: source.messages.length <= 6 ? 100 : 1_000_000 };
+      const span = input.messages.slice(input.promptPrefixCount, -1);
+      return { ...originalMeasure(input)!, estimatedInputTokens: span.length <= 6 ? 100 : 1_000_000 };
     }
     return originalMeasure(input);
   };
@@ -86,7 +86,7 @@ it('摘要规划期间失去计量能力时不生成未核实的摘要请求', (
   const effect = request(Array.from({ length: 10 }, () => ({ role: 'assistant', content: 'source' })));
   const ctx = context();
   const originalMeasure = ctx.inference.measure!;
-  ctx.inference.measure = input => input.messages[0]?.role === 'system' ? undefined : originalMeasure(input);
+  ctx.inference.measure = input => input.messages.at(-1)?.content.startsWith('Summarize the conversation above') ? undefined : originalMeasure(input);
   expect(planCompaction(effect, ctx, 10)).toBeNull();
 });
 
@@ -119,7 +119,11 @@ it('不同近期目标下均保留完整多工具批次和所有用户原文，�
     const next = planCompaction(effect, context(), targetTokens, previous)!;
     expect(next).not.toBeNull();
     expect(next.coveredMessageCount).toBeGreaterThan(previous.coveredMessageCount);
-    expect(JSON.parse(next.request.messages[1]!.content)).toEqual({ previousSummary: previous.summary, sourceStart: previous.coveredMessageCount, messages: messages.slice(previous.coveredMessageCount, next.coveredMessageCount) });
+    expect(next.request.messages.slice(0, next.request.promptPrefixCount)).toEqual(effect.messages.slice(0, effect.promptPrefixCount));
+    expect(next.request.messages.slice(next.request.promptPrefixCount, -1)).toEqual([
+      ...messages.slice(0, previous.coveredMessageCount).filter(message => message.role === 'user' || message.role === 'system'),
+      ...messages.slice(previous.coveredMessageCount, next.coveredMessageCount),
+    ]);
   }
 });
 
@@ -151,5 +155,6 @@ it('规划计量包含本次准备参考与已提交状态参考，保留的用�
   const probes = measured.filter(input => input.messages[0]?.content === 'project reference');
   expect(probes.length).toBeGreaterThan(2);
   expect(probes.every(input => input.messages[1]?.content === 'committed execution reference')).toBe(true);
-  expect(JSON.parse(plan.request.messages[1]!.content).messages).toEqual(effect.messages.slice(0, 2));
+  expect(plan.request.messages.slice(0, 2)).toEqual(prepared.messages.slice(0, 2));
+  expect(plan.request.messages.slice(2, -1)).toEqual(effect.messages.slice(0, 2));
 });

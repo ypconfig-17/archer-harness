@@ -28,9 +28,9 @@ it('摘要与普通请求独立记账，摘要提交后复用；重启保留摘�
     infer: async effect => {
       const last = (await journal.read('context')).at(-1)!.fact.event;
       expect(last.type).toBe('inference.requested');
-      if (effect.messages[0]?.content.startsWith('Summarize the supplied')) {
+      if (effect.messages.at(-1)?.content.startsWith('Summarize the conversation above')) {
         summaries++;
-        expect(effect.tools).toBeUndefined(); expect(effect.preparations).toBeUndefined();
+        expect(effect.preparations).toBeUndefined();
         return { content: handoffFor(effect), usage: { promptTokens: 90, completionTokens: 10 } };
       }
       if (bounded) {
@@ -132,7 +132,7 @@ it.each(['budget', 'invalid'] as const)('摘要 %s 边界阻止普通推理，�
   const app = await application(journal, {
     measure: effect => bounded ? measure(effect) : { ...measure(effect), contextWindow: 1_000_000 },
     infer: async effect => {
-      if (effect.messages[0]?.content.startsWith('Summarize the supplied')) return {
+      if (effect.messages.at(-1)?.content.startsWith('Summarize the conversation above')) return {
         content: mode === 'invalid' ? '' : handoffFor(effect), usage: { promptTokens: 90, completionTokens: 10 },
       };
       if (bounded) ordinaryCalls++;
@@ -167,7 +167,7 @@ it.each(['before', 'after'] as const)('摘要采用提交 %s 丢失确认，恢�
   const inference: Inference = {
     measure: effect => bounded ? measure(effect) : { ...measure(effect), contextWindow: 1_000_000 },
     infer: async effect => {
-      if (effect.messages[0]?.content.startsWith('Summarize the supplied')) {
+      if (effect.messages.at(-1)?.content.startsWith('Summarize the conversation above')) {
         summaries++; return { content: handoffFor(effect), usage: { promptTokens: 90, completionTokens: 10 } };
       }
       if (bounded) expect(effect.messages.some(message => message.content.includes('model-generated reference'))).toBe(true);
@@ -199,7 +199,7 @@ it('工具批次摘要经过 JSONL Schema 规范化后仍能回放，键顺序�
   const app = await application(journal, {
     measure: effect => bounded ? measure(effect) : { ...measure(effect), contextWindow: 1_000_000 },
     infer: async effect => {
-      if (effect.messages[0]?.content.startsWith('Summarize the supplied')) return { content: handoffFor(effect), usage: { promptTokens: 1, completionTokens: 1 } };
+      if (effect.messages.at(-1)?.content.startsWith('Summarize the conversation above')) return { content: handoffFor(effect), usage: { promptTokens: 1, completionTokens: 1 } };
       if (bounded) return { content: 'Finished.', usage: { promptTokens: 1, completionTokens: 1 } };
       return effect.messages.at(-1)?.role === 'tool' ? { content: 'Observed '.repeat(500) } : toolReply(effect, 'reader.read');
     },
@@ -220,10 +220,10 @@ it('连续摘要保留历史索引和作用范围，继承引用仍重验；报�
   const app = await application(journal, {
     measure: effect => bounded ? measure(effect) : { ...measure(effect), contextWindow: 1_000_000 },
     infer: async effect => {
-      if (effect.messages[0]?.content.startsWith('Summarize the supplied')) {
-        const input = JSON.parse(effect.messages[1]!.content) as { previousSummary?: string };
+      if (effect.messages.at(-1)?.content.startsWith('Summarize the conversation above')) {
+        const hasPrev = effect.messages.some(message => message.content.includes('Conversation summary'));
         const base = handoffFor(effect);
-        const marker = input.previousSummary ? '\n\n### Inherited\n- Anchor: first-summary' : '\n\n### Inherited\n- Anchor: first-summary';
+        const marker = hasPrev ? '\n\n### Inherited\n- Anchor: first-summary' : '\n\n### Inherited\n- Anchor: first-summary';
         return { content: `${base}${marker}`, usage: { promptTokens: 90, completionTokens: 10 } };
       }
       if (bounded && effect.messages.some(message => message.content.includes('model-generated reference'))) {

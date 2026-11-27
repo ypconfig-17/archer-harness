@@ -6,8 +6,6 @@
  * 纯计算，不调用 Provider、不提交事实、不访问时钟。
  */
 import type {
-  ContextCondition,
-  ContextMetric,
   ContextMetrics,
   ContextProfile,
   ContextStep,
@@ -37,33 +35,6 @@ export function measureUncoveredHistory(effect: InferEffect, inference: Inferenc
   const grown = inference.measure({ ...effect, messages: [...prefix, ...uncovered] });
   if (!base || !grown || !Number.isSafeInteger(base.estimatedInputTokens) || !Number.isSafeInteger(grown.estimatedInputTokens)) return undefined;
   return Math.max(0, grown.estimatedInputTokens - base.estimatedInputTokens);
-}
-
-/** 指标缺失时条件不成立；`inputRatio` 在零额度窗口上同样视为不可判定。 */
-export function conditionMatches(condition: ContextCondition, metrics: ContextMetrics): boolean {
-  if (condition.kind === 'compare') {
-    const actual = metricValue(condition.metric, metrics);
-    if (actual === undefined) return false;
-    switch (condition.op) {
-      case 'gte': return actual >= condition.value;
-      case 'gt': return actual > condition.value;
-      case 'lte': return actual <= condition.value;
-      case 'lt': return actual < condition.value;
-    }
-  }
-  return condition.kind === 'all'
-    ? condition.conditions.every(item => conditionMatches(item, metrics))
-    : condition.conditions.some(item => conditionMatches(item, metrics));
-}
-
-function metricValue(metric: ContextMetric, metrics: ContextMetrics): number | undefined {
-  switch (metric) {
-    case 'estimatedInputTokens': return metrics.estimatedInputTokens;
-    case 'inputRatio': return metrics.inputLimit > 0 ? metrics.estimatedInputTokens / metrics.inputLimit : undefined;
-    case 'uncoveredTokens': return metrics.uncoveredTokens;
-    case 'historyMessages': return metrics.historyMessages;
-    default: return undefined;
-  }
 }
 
 /** 若 Profile 指定了大窗口实用工作区上限，则与模型可用输入额度取小值。 */
@@ -102,7 +73,6 @@ export function selectContextStep(
   const effectiveLimit = effectiveWindowLimit(profile, metrics.inputLimit);
   for (const step of profile.steps) {
     if (!step.enabled || blocked.has(step.id)) continue;
-    if (step.when && !conditionMatches(step.when, metrics)) continue;
     const reason = triggerReason(step, metrics, effectiveLimit);
     if (reason) return { step, reason };
   }
@@ -119,13 +89,7 @@ export function recentTargetTokens(
   return Math.min(step.params.keepRecentTokens, Math.floor(effectiveLimit * 0.25));
 }
 
-function usesUncoveredMetric(condition: ContextCondition): boolean {
-  if (condition.kind === 'compare') return condition.metric === 'uncoveredTokens';
-  return condition.conditions.some(usesUncoveredMetric);
-}
-
-/** 摘要步骤和引用未覆盖历史的触发条件都需要该估算；否则跳过额外计量。 */
+/** 只有启用摘要步骤时才需要计算未覆盖历史体积；否则跳过额外计量。 */
 export function needsUncoveredTokens(profile: ContextProfile): boolean {
-  return profile.steps.some(step => step.enabled
-    && (step.kind === 'compact' || (step.when ? usesUncoveredMetric(step.when) : false)));
+  return profile.steps.some(step => step.enabled && step.kind === 'compact');
 }

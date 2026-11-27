@@ -1,72 +1,11 @@
 /**
  * 上下文管理 Profile 协议。
  *
- * Profile 只是声明式配置：有序步骤、每步参数与可选触发条件。
+ * Profile 只是声明式配置：有序步骤与每步参数。
  * 是否触发、如何整理以及安全边界全部由 Handler 决定；UI 只编辑和展示同一份结构。
  */
 import { z } from 'zod';
 import { ReasoningLevelSchema } from './reasoning.js';
-
-/** 条件可读取的上下文指标；全部来自本地估算快照，不调用模型。 */
-export const CONTEXT_METRICS = [
-  'inputRatio',
-  'estimatedInputTokens',
-  'uncoveredTokens',
-  'historyMessages',
-] as const;
-export const ContextMetricSchema = z.enum(CONTEXT_METRICS);
-export type ContextMetric = z.infer<typeof ContextMetricSchema>;
-
-export const CONTEXT_OPERATORS = ['gte', 'gt', 'lte', 'lt'] as const;
-export const ContextOperatorSchema = z.enum(CONTEXT_OPERATORS);
-export type ContextOperator = z.infer<typeof ContextOperatorSchema>;
-
-/** 一次比较；任一指标缺失（例如模型不支持计量）时不成立。 */
-export interface ContextCompareCondition {
-  kind: 'compare';
-  metric: ContextMetric;
-  op: ContextOperator;
-  value: number;
-}
-
-/** ALL 组合：全部子条件成立；子项允许继续嵌套。 */
-export interface ContextAllCondition {
-  kind: 'all';
-  conditions: ContextCondition[];
-}
-
-/** ANY 组合：任一子条件成立。 */
-export interface ContextAnyCondition {
-  kind: 'any';
-  conditions: ContextCondition[];
-}
-
-/** ANY / ALL 递归组合，允许嵌套表达复合触发条件。 */
-export type ContextGroupCondition = ContextAllCondition | ContextAnyCondition;
-
-export type ContextCondition = ContextCompareCondition | ContextGroupCondition;
-
-/** 在解析阶段限制深度，避免无界递归先耗尽调用栈，再执行事后校验。 */
-function conditionSchema(depth: number): z.ZodType<ContextCondition> {
-  const child = depth < 4
-    ? conditionSchema(depth + 1)
-    : z.custom<ContextCondition>(() => false, { message: '触发条件最多嵌套 4 层。' });
-  const conditions = z.array(child)
-    .min(1, '条件组至少包含一项。')
-    .max(8, '单个条件组最多包含 8 项。');
-  return z.discriminatedUnion('kind', [
-    z.strictObject({
-      kind: z.literal('compare'),
-      metric: ContextMetricSchema,
-      op: ContextOperatorSchema,
-      value: z.number().finite().nonnegative('条件数值不能为负数。'),
-    }),
-    z.strictObject({ kind: z.literal('all'), conditions }),
-    z.strictObject({ kind: z.literal('any'), conditions }),
-  ]);
-}
-
-export const ContextConditionSchema = conditionSchema(1);
 
 /** 摘要步骤参数；绝对值在运行时还会受可用输入窗口比例上限约束。 */
 export const ContextCompactParamsSchema = z.strictObject({
@@ -105,15 +44,12 @@ export const ContextStepSchema = z.discriminatedUnion('kind', [
     kind: z.literal('compact'),
     id: StepIdSchema,
     enabled: z.boolean(),
-    /** 附加过滤条件；缺省表示只按步骤自身的触发线执行。 */
-    when: ContextConditionSchema.optional(),
     params: ContextCompactParamsSchema,
   }),
   z.strictObject({
     kind: z.literal('trim-tool-results'),
     id: StepIdSchema,
     enabled: z.boolean(),
-    when: ContextConditionSchema.optional(),
     params: ContextTrimParamsSchema,
   }),
 ]);
@@ -143,9 +79,6 @@ export const ContextProfileSchema = z.strictObject({
     }
     ids.add(step.id);
     if (step.kind === 'trim-tool-results' && step.enabled) enabledTrims += 1;
-    if (step.when && compareCount(step.when) > 24) {
-      context.addIssue({ code: 'custom', path: ['steps', index, 'when'], message: '单个步骤最多包含 24 个比较条件。' });
-    }
   }
   if (enabledTrims > 1) {
     context.addIssue({ code: 'custom', path: ['steps'], message: '最多启用一个工具结果节选步骤；多余的节选没有额外收益。' });
@@ -284,14 +217,6 @@ export function resolveContextProfile(activeId: string, custom: readonly Context
 export interface ContextProfileIssue {
   path: string;
   message: string;
-}
-
-export function conditionDepth(condition: ContextCondition): number {
-  return condition.kind === 'compare' ? 1 : 1 + Math.max(0, ...condition.conditions.map(conditionDepth));
-}
-
-function compareCount(condition: ContextCondition): number {
-  return condition.kind === 'compare' ? 1 : condition.conditions.reduce((total, item) => total + compareCount(item), 0);
 }
 
 /** 页面仅投影同一 Schema 的错误，不另建一套只在浏览器生效的校验规则。 */

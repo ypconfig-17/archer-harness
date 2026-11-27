@@ -1,5 +1,5 @@
 /** 摘要分段只选择完整工具调用边界；一次 INFER 内有界处理，避免递归压缩。 */
-import { canonicalJson, ContextHandoffUnavailable, OperationRejected, validateContextHandoff, type InferEffect, type InferResult, type Message, type ReasoningLevel } from '@archer/contracts';
+import { ContextHandoffUnavailable, OperationRejected, validateContextHandoff, type InferEffect, type InferResult, type Message, type ReasoningLevel } from '@archer/contracts';
 import type { SessionCompaction } from '@archer/agent';
 import type { HandlerContext } from './pipeline.js';
 import { measureWindow } from './context-window.js';
@@ -75,24 +75,21 @@ export function planCompaction(
     config.maxTokens = Math.min(requestedBudget, measurement.maxOutputTokens, Math.max(1, Math.floor(measurement.contextWindow * 0.1)));
     if (options.reasoning) config.reasoning = options.reasoning;
     else if (measurement.lowestReasoning) config.reasoning = measurement.lowestReasoning;
+    const spanMessages = [
+      ...history.slice(0, start).filter(message => message.role === 'user' || message.role === 'system'),
+      ...history.slice(start, coveredMessageCount),
+    ];
+    // 复用主请求的 prefix、tools 与历史前缀，仅在末尾追加摘要指令，最大化命中模型 KV Cache。
     const request: InferEffect = {
-      type: 'INFER', target: effect.target, promptPrefixCount: 1,
+      type: 'INFER',
+      target: effect.target,
+      promptPrefixCount: prepared.promptPrefixCount,
       config,
+      ...(prepared.tools ? { tools: prepared.tools } : {}),
       messages: [
-        { role: 'system', content: COMPACTION_INSTRUCTIONS },
-        {
-          role: 'user',
-          // 摘要仍通过视觉端口读取原图片；JSON 中只留类型描述，不能让模型把编码当正文。
-          content: canonicalJson(JSON.parse(JSON.stringify({
-            previousSummary: previous?.summary,
-            sourceStart: start,
-            messages: history.slice(start, coveredMessageCount).map(message => ({
-              ...message,
-              images: message.images?.map(image => ({ type: image.type, mediaType: image.mediaType })),
-            })),
-          }))),
-          images: history.slice(start, coveredMessageCount).flatMap(message => message.images ?? []),
-        },
+        ...prepared.messages.slice(0, prepared.promptPrefixCount),
+        ...spanMessages,
+        { role: 'user', content: COMPACTION_INSTRUCTIONS },
       ],
     };
     const window = measureWindow(request, context.inference);

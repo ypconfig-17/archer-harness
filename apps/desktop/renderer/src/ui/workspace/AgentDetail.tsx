@@ -340,23 +340,9 @@ export function AgentDetail({
     if (scroll.current) observer.observe(scroll.current);
     return () => observer.disconnect();
   }, [stateQuery.isLoading]);
-  async function submit(message: PromptInputMessage) {
-    if ((!submission && (!message.text.trim() && !message.files.length)) || busy || !state) return;
-    if (!submission && state.execution !== 'ready') return;
-    if (!submission && (modelSettings.data?.models.length ?? 0) === 0) {
-      setError('尚未配置模型服务，请先在「设置 → 模型设置」完成配置。');
-      return;
-    }
+  async function dispatchRequest(request: Submission, clearDraft: boolean) {
     setError('');
     setPreparing(true);
-    const request = submission ?? {
-      mode,
-      input: composerInput(message.text, message.files),
-      allowShell: mode === 'send',
-      commandMode,
-      ...taskOptions(prefs, modelSettings.data),
-      requestId: crypto.randomUUID()
-    };
     try {
       await submitMessage(request, {
         retry: Boolean(submission),
@@ -368,7 +354,7 @@ export function AgentDetail({
         steer: value => steer.mutateAsync(value),
         followUp: value => followUp.mutateAsync(value),
       });
-      clearSessionDraft(agentId);
+      if (clearDraft) clearSessionDraft(agentId);
       await queryClient.invalidateQueries({ queryKey: ['agent', agentId] });
       setSubmission(null);
       followScroll.current = true;
@@ -380,6 +366,48 @@ export function AgentDetail({
     } finally {
       setPreparing(false);
     }
+  }
+  async function submit(message: PromptInputMessage) {
+    if ((!submission && (!message.text.trim() && !message.files.length)) || busy || !state) return;
+    if (!submission && state.execution !== 'ready') return;
+    if (!submission && (modelSettings.data?.models.length ?? 0) === 0) {
+      setError('尚未配置模型服务，请先在「设置 → 模型设置」完成配置。');
+      return;
+    }
+    const isCompactCommand = !submission && message.files.length === 0 && message.text.trim() === '/compact';
+    if (isCompactCommand && (active || mode !== 'send')) {
+      const notice = '请等待当前任务结束后再执行 /compact。';
+      setError(notice);
+      throw new Error(notice);
+    }
+    const baseOptions = taskOptions(prefs, modelSettings.data);
+    const request = submission ?? {
+      mode,
+      input: composerInput(message.text, message.files),
+      allowShell: mode === 'send',
+      commandMode,
+      ...baseOptions,
+      ...(isCompactCommand ? { inference: { ...baseOptions.inference, compactOnly: true } } : {}),
+      requestId: crypto.randomUUID()
+    };
+    await dispatchRequest(request, true);
+  }
+  async function triggerCompact() {
+    if (active || mode !== 'send' || busy || submission || !state || state.execution !== 'ready') return;
+    if ((modelSettings.data?.models.length ?? 0) === 0) {
+      setError('尚未配置模型服务，请先在「设置 → 模型设置」完成配置。');
+      return;
+    }
+    const baseOptions = taskOptions(prefs, modelSettings.data);
+    await dispatchRequest({
+      mode: 'send',
+      input: composerInput('/compact', []),
+      allowShell: false,
+      commandMode,
+      ...baseOptions,
+      inference: { ...baseOptions.inference, compactOnly: true },
+      requestId: crypto.randomUUID(),
+    }, false).catch(() => undefined);
   }
   if (stateQuery.isLoading) return <div className="page-message">正在打开对话…</div>;
   if (!state || stateQuery.isError) return <div className="page-message">
@@ -574,6 +602,19 @@ export function AgentDetail({
                   </SelectContent>
                 </Select>}
                 <ComposerControls workspace={workspace ?? undefined} disabled={busy || Boolean(submission)} shellDisabled={updatingAuthorization || !active && mode !== 'send'} commandMode={active ? activeShell ? activeCommandMode : 'disabled' : mode === 'send' ? submission?.commandMode ?? commandMode : 'disabled'} authorizationTarget={authorizationTarget} onCommandModeChange={chooseCommandMode} />
+                {!active && <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="composer-picker"
+                  disabled={busy || Boolean(submission) || state.execution !== 'ready' || (modelSettings.data?.models.length ?? 0) === 0}
+                  aria-label="整理上下文"
+                  title="手动压缩历史对话以释放上下文空间（也可在输入框输入 /compact）"
+                  onClick={() => void triggerCompact()}
+                >
+                  <Icon name="minimize" size="sm" />
+                  <span>整理上下文</span>
+                </Button>}
               </PromptInputTools>
               <DraftComposerSendButton draftKey={`agent:${agentId}`} onStop={active ? () => abort.mutate(active.turnId) : undefined} stopping={cancelling} busy={busy} locked={Boolean(submission)} idleLabel={sendLabel} disabled={!submission && (state.execution !== 'ready' || (modelSettings.data?.models.length ?? 0) === 0)} />
             </PromptInputFooter>

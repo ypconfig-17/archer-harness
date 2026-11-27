@@ -52,6 +52,8 @@ export const InferConfigSchema = z.object({
   maxTokens: z.number().int().positive().optional(),
   /** 开始任务时固定的上下文管理快照；任务内后续推理沿用首个请求。 */
   contextProfile: ContextProfileSchema.optional(),
+  /** 仅执行一次强制上下文整理并直接结束本轮，不继续调用主对话模型。 */
+  compactOnly: z.boolean().optional(),
 });
 export type InferConfig = z.infer<typeof InferConfigSchema>;
 

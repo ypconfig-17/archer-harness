@@ -45,6 +45,21 @@ export async function executeInference(effect: InferEffect, context: HandlerCont
     const preparation = await prepareInference(effect, context);
     if (!preparation || context.signal.aborted) return abortedOutcome(context);
     const managed = await manageContext(effect, context, preparation.references, request => call(request, 'compaction'));
+    if (effect.config?.compactOnly) {
+      // 手动压缩只提交摘要并结束本轮，不再触发一次常规问答推理。
+      const compactStep = managed.plan?.steps.find(step => step.kind === 'compact');
+      return {
+        status: 'completed',
+        result: {
+          content: compactStep
+            ? `已完成上下文整理（${compactStep.beforeTokens.toLocaleString('en-US')} → ${compactStep.afterTokens.toLocaleString('en-US')} tokens）。`
+            : '当前没有足够的历史对话需要整理，或整理后未能缩减上下文体积。',
+          stopReason: 'stop',
+          ...(managed.plan ? { contextPlan: managed.plan } : {}),
+        },
+        durationMs: elapsedMs(startedAt, context),
+      };
+    }
     const result = await call(managed.request, 'agent', preparation.preparations, managed.plan);
     return { status: 'completed', result: result.result!, durationMs: elapsedMs(startedAt, context) };
   } catch (error) {

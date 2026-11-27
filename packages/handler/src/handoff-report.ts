@@ -31,18 +31,10 @@ export function handoffReport(state: Pick<SessionState, 'turns' | 'compactions'>
       let metrics: { responseChars: number } | undefined;
       if (request.result) {
         try {
-          const payload = JSON.parse(request.request.messages[1]!.content) as { sourceStart: number; messages: unknown[] };
-          const covered = payload.sourceStart + payload.messages.length;
-          if (!Number.isSafeInteger(covered) || covered < 0 || covered > effect.effect.messages.length - effect.effect.promptPrefixCount) {
-            throw new Error('Invalid source range.');
-          }
           if (request.result.stopReason === 'length' || request.result.stopReason === 'toolUse' || request.result.toolCalls?.length) {
             throw new Error('Incomplete response.');
           }
-          const summary = validateContextHandoff(
-            request.result.content,
-            effect.effect.messages.slice(effect.effect.promptPrefixCount, effect.effect.promptPrefixCount + covered),
-          );
+          const summary = validateContextHandoff(request.result.content);
           metrics = { responseChars: summary.length };
           disposition = adopted.has(request.requestId) ? 'adopted' : 'not-adopted';
         } catch (error) {

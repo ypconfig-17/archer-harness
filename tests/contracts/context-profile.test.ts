@@ -10,7 +10,6 @@ import {
   isBuiltinContextProfile,
   resolveContextProfile,
   validateContextProfile,
-  type ContextCondition,
   type ContextProfile,
   type ContextStep,
 } from '@archer/contracts';
@@ -71,42 +70,23 @@ it('拒绝无法执行或会悄悄改变语义的配置', () => {
     { kind: 'trim-tool-results', id: 'trim-2', enabled: true, params: { minSavingsRatio: 0.3 } },
   ] });
   expect(validateContextProfile(twoTrims).map(issue => issue.message)).toEqual([expect.stringContaining('最多启用一个工具结果节选步骤')]);
-  let nested: ContextCondition = { kind: 'compare', metric: 'historyMessages', op: 'gte', value: 1 };
-  for (let depth = 0; depth < 5; depth++) nested = { kind: 'all', conditions: [nested] };
-  const deep = profile({ steps: [compactStep({ when: nested })] });
-  expect(validateContextProfile(deep).map(issue => issue.message)).toEqual([expect.stringContaining('最多嵌套 4 层')]);
   expect(validateContextProfile({ ...profile(), steps: [] }).map(issue => issue.message)).toEqual([expect.stringContaining('至少保留一个步骤')]);
   expect(validateContextProfile(profile({ id: 'Bad ID' })).map(issue => issue.message)).toEqual([expect.stringContaining('只能使用小写字母、数字和连字符')]);
 });
 
-it('步骤参数与条件结构使用同一份 Schema 校验', () => {
+it('步骤参数使用同一份 Schema 校验', () => {
   const invalidBudget = profile({ steps: [compactStep({}, { summaryBudgetTokens: 500 })] });
   expect(validateContextProfile(invalidBudget).map(issue => issue.message)).toEqual([expect.stringContaining('摘要预算至少 1,024')]);
   const negativeGrowth = profile({ steps: [compactStep({}, { growthTokens: 0 })] });
   expect(validateContextProfile(negativeGrowth).map(issue => issue.message)).toEqual([expect.stringContaining('增长阈值必须大于 0')]);
-  const emptyGroup = profile({ steps: [compactStep({ when: { kind: 'any', conditions: [] } })] });
-  expect(validateContextProfile(emptyGroup).map(issue => issue.message)).toEqual([expect.stringContaining('条件组至少包含一项')]);
 });
 
-it('API 与事实 Schema 拒绝重复步骤、多重节选和超深条件，不依赖页面预检', () => {
-  let deep: ContextCondition = { kind: 'compare', metric: 'historyMessages', op: 'gte', value: 1 };
-  for (let depth = 0; depth < 4; depth++) deep = { kind: 'all', conditions: [deep] };
-  const many: ContextCondition = {
-    kind: 'all',
-    conditions: Array.from({ length: 4 }, () => ({
-      kind: 'any',
-      conditions: Array.from({ length: 7 }, () => ({
-        kind: 'compare', metric: 'historyMessages', op: 'gte', value: 1,
-      })),
-    })),
-  };
+it('API 与事实 Schema 拒绝重复步骤与多重节选', () => {
   const invalidProfiles = [
     profile({ steps: [compactStep(), compactStep()] }),
     profile({ steps: ['trim-a', 'trim-b'].map(id => ({
       kind: 'trim-tool-results', id, enabled: true, params: { minSavingsRatio: 0.25 },
     })) }),
-    profile({ steps: [compactStep({ when: deep })] }),
-    profile({ steps: [compactStep({ when: many })] }),
   ];
   for (const invalid of invalidProfiles) {
     expect(ContextProfileSchema.safeParse(invalid).success).toBe(false);

@@ -103,7 +103,7 @@ it.each(['no-gain', 'invalid'] as const)('软阈值整理产生 %s 摘要时保�
   const original: InferEffect = { type: 'INFER', target, promptPrefixCount: 0, config: { contextProfile: defaultContextProfile() }, messages: [{ role: 'assistant', content: 'Old' }, { role: 'user', content: 'x'.repeat(22_500) }] };
   const model: Inference = {
     measure: request => ({ contextWindow: 30_000, maxOutputTokens: 4096, estimatedInputTokens: JSON.stringify(request.messages).length, method: 'test-text' }),
-    infer: async request => ({ content: request.messages[0]?.role === 'system' ? mode === 'invalid' ? '' : handoffFor(request) : 'Done.', usage: { promptTokens: 1, completionTokens: 1 } }),
+    infer: async request => ({ content: request.messages.at(-1)?.content.startsWith('Summarize the conversation above') ? mode === 'invalid' ? '' : handoffFor(request) : 'Done.', usage: { promptTokens: 1, completionTokens: 1 } }),
   };
   const outcome = await executeInference(original, executionContext(model, requests, adopted));
   expect(outcome?.status).toBe('completed');
@@ -181,7 +181,7 @@ it('容量充足时增长触发仍生成并采用摘要，采用后未覆盖历�
   ] };
   const model: Inference = {
     measure: request => ({ contextWindow: 1_000_000, maxOutputTokens: 100_000, estimatedInputTokens: JSON.stringify(request.messages).length, method: 'test-text' }),
-    infer: async request => ({ content: request.messages[0]?.role === 'system' ? handoffFor(request) : 'Done.', usage: { promptTokens: 1, completionTokens: 1 } }),
+    infer: async request => ({ content: request.messages.at(-1)?.content.startsWith('Summarize the conversation above') ? handoffFor(request) : 'Done.', usage: { promptTokens: 1, completionTokens: 1 } }),
   };
   const outcome = await executeInference(source, executionContext(model, requests, adopted));
   // 整理记录与普通结果一起提交，界面据此展示实际命中的快照与步骤。
@@ -233,7 +233,7 @@ it.each([22_500, 25_400])('无可用交接保留原文与用量，超窗则明�
   const original: InferEffect = { type: 'INFER', target, promptPrefixCount: 0, config: { contextProfile: defaultContextProfile() }, messages: [{ role: 'assistant', content: 'Old' }, { role: 'user', content: 'x'.repeat(size) }] };
   const model: Inference = {
     measure: request => ({ contextWindow: 30_000, maxOutputTokens: 4096, estimatedInputTokens: JSON.stringify(request.messages).length, method: 'test-text' }),
-    infer: async request => ({ content: request.messages[0]?.role === 'system' ? JSON.stringify({ version: 2, kind: 'no-handoff', reason: 'no-useful-information' }) : 'Done.', usage: { promptTokens: 1, completionTokens: 1 } }),
+    infer: async request => ({ content: request.messages.at(-1)?.content.startsWith('Summarize the conversation above') ? JSON.stringify({ version: 2, kind: 'no-handoff', reason: 'no-useful-information' }) : 'Done.', usage: { promptTokens: 1, completionTokens: 1 } }),
   };
   const outcome = await executeInference(original, executionContext(model, requests, adopted));
   expect(adopted).toEqual([]);
@@ -288,7 +288,7 @@ it.each(['no-plan', 'invalid', 'no-gain', 'limit', 'recovered-limit'] as const)(
   const model: Inference = {
     measure: request => ({ contextWindow: 10_000, maxOutputTokens: 1000, estimatedInputTokens: JSON.stringify(request.messages).length, method: 'chars' }),
     infer: async request => ({
-      content: request.messages[0]?.role === 'system'
+      content: request.messages.at(-1)?.content.startsWith('Summarize the conversation above')
         ? mode === 'no-gain' ? handoffFor(request) : ''
         : 'Done.',
       usage: { promptTokens: 1, completionTokens: 1 },
@@ -346,4 +346,87 @@ it('未显式指定摘要推理等级时自动选用模型支持的最低思考�
   };
   const planned = planCompaction(source, executionContext(model, [], []), 100);
   expect(planned?.request.config?.reasoning).toBe('low');
+});
+
+it('compactOnly 在未触及阈值时强制触发一次摘要并直接结束，不再调用主模型', async () => {
+  const source: InferEffect = {
+    type: 'INFER',
+    target,
+    promptPrefixCount: 1,
+    config: {
+      compactOnly: true,
+      contextProfile: compactProfile({ reserveTokens: 0, growthTokens: 90_000, keepRecentTokens: 10 }),
+    },
+    messages: [
+      { role: 'system', content: 'Sys' },
+      { role: 'user', content: 'U1' },
+      { role: 'assistant', content: 'A1 '.repeat(1000) },
+      { role: 'user', content: 'U2' },
+      { role: 'assistant', content: 'A2' },
+      { role: 'user', content: '/compact' },
+    ],
+  };
+  const requests: InferEffect[] = [];
+  const adopted: string[] = [];
+  const model: Inference = {
+    measure: request => ({
+      contextWindow: 100_000,
+      maxOutputTokens: 4_000,
+      estimatedInputTokens: JSON.stringify(request.messages).length,
+      method: 'test-bytes',
+    }),
+    infer: async request => ({
+      content: handoffFor(request),
+      usage: { promptTokens: 20, completionTokens: 10 },
+    }),
+  };
+
+  const outcome = await executeInference(source, executionContext(model, requests, adopted));
+  expect(outcome).toMatchObject({
+    status: 'completed',
+    result: {
+      stopReason: 'stop',
+      contextPlan: { steps: [{ kind: 'compact', reason: 'capacity' }] },
+    },
+  });
+  expect(outcome?.status === 'completed' && outcome.result.content).toContain('已完成上下文整理');
+  expect(adopted).toHaveLength(1);
+  // 只发起一次 compaction 推理请求，没有多余的 agent 推理。
+  expect(requests).toHaveLength(1);
+});
+
+it('compactOnly 在没有足够可压缩历史时直接返回提示，不调用主模型', async () => {
+  const source: InferEffect = {
+    type: 'INFER',
+    target,
+    promptPrefixCount: 1,
+    config: {
+      compactOnly: true,
+      contextProfile: compactProfile({ reserveTokens: 0, growthTokens: 90_000, keepRecentTokens: 50_000 }),
+    },
+    messages: [
+      { role: 'system', content: 'Sys' },
+      { role: 'user', content: '/compact' },
+    ],
+  };
+  const requests: InferEffect[] = [];
+  const adopted: string[] = [];
+  const model: Inference = {
+    measure: request => ({
+      contextWindow: 100_000,
+      maxOutputTokens: 4_000,
+      estimatedInputTokens: JSON.stringify(request.messages).length,
+      method: 'test-bytes',
+    }),
+    infer: async () => ({ content: 'unexpected' }),
+  };
+
+  const outcome = await executeInference(source, executionContext(model, requests, adopted));
+  expect(outcome).toMatchObject({
+    status: 'completed',
+    result: { stopReason: 'stop' },
+  });
+  expect(outcome?.status === 'completed' && outcome.result.content).toContain('当前没有足够的历史对话需要整理');
+  expect(adopted).toEqual([]);
+  expect(requests).toEqual([]);
 });

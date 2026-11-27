@@ -240,71 +240,119 @@ export async function manageContext(
   const failedSinceAdopted = hasFailedCompactionSinceAdopted(context.inferenceHistory, summary);
   let lastCompactionError: OperationRejected | undefined;
 
-  for (let pass = 0; pass < MAX_PASSES; pass++) {
-    const window = measureWindow(prepared, context.inference);
-    if (!window) break;
-    const uncovered = measureGrowth
-      ? measureUncoveredHistory(effect, context.inference, summary?.coveredMessageCount ?? 0)
-      : undefined;
-    const metrics: ContextMetrics = {
-      estimatedInputTokens: window.estimatedInputTokens,
-      inputLimit: window.inputLimit,
-      historyMessages: effect.messages.length - effect.promptPrefixCount,
-      ...(uncovered === undefined ? {} : { uncoveredTokens: uncovered }),
+  if (effect.config?.compactOnly) {
+    // 手动触发 /compact 时跳过增长线与冷却门控，直接尝试一次摘要并保留当前策略参数。
+    const compactStep = profile.steps.find(
+      (step): step is Extract<ContextStep, { kind: 'compact' }> => step.kind === 'compact',
+    ) ?? {
+      id: 'manual-compact',
+      kind: 'compact' as const,
+      enabled: true,
+      params: {
+        reserveTokens: 16_384,
+        growthTokens: 100_000,
+        keepRecentTokens: 20_000,
+        summaryBudgetTokens: 0,
+      },
     };
-
-    const selection = selectContextStep(profile, metrics, blocked);
-    if (!selection) break;
-    const { step, reason } = selection;
-    const beforeTokens = window.estimatedInputTokens;
-
-    if (step.kind === 'trim-tool-results') {
-      const outcome = applyTrimStep(prepared, context, profile, step, reason, beforeTokens);
-      if (!outcome) {
-        blocked.add(step.id);
-        continue;
-      }
-      prepared = outcome.prepared;
-      applied.push(outcome.recorded);
-      blocked.clear();
-      continue;
-    }
-
-    // 未逼近物理模型上限（85%）时，若自上次有效摘要后已有失败尝试，暂停在增长线或软封顶上重复空耗。
-    const nearPhysicalLimit = metrics.estimatedInputTokens > Math.floor(metrics.inputLimit * 0.85);
-    if (failedSinceAdopted && (reason === 'growth' || !nearPhysicalLimit)) {
-      blocked.add(step.id);
-      continue;
-    }
-
+    const beforeTokens = initialWindow.estimatedInputTokens;
+    const metrics: ContextMetrics = {
+      estimatedInputTokens: beforeTokens,
+      inputLimit: initialWindow.inputLimit,
+      historyMessages: effect.messages.length - effect.promptPrefixCount,
+    };
     const outcome = await applyCompactStep({
       effect,
       prepared,
       context,
       references,
       profile,
-      step,
-      reason,
+      step: compactStep,
+      reason: 'capacity',
       metrics,
       beforeTokens,
-      windowMethod: window.method,
-      windowInputLimit: window.inputLimit,
-      windowOutputReserve: window.outputReserve,
-      windowSafetyMargin: window.safetyMargin,
+      windowMethod: initialWindow.method,
+      windowInputLimit: initialWindow.inputLimit,
+      windowOutputReserve: initialWindow.outputReserve,
+      windowSafetyMargin: initialWindow.safetyMargin,
       summary,
       compactionRequests,
       callCompaction,
     });
-    if (outcome.status === 'blocked') {
-      if (outcome.error) lastCompactionError = outcome.error;
-      blocked.add(step.id);
-      continue;
+    if (outcome.status === 'adopted') {
+      summary = outcome.summary;
+      prepared = outcome.prepared;
+      applied.push(outcome.recorded);
+    } else if (outcome.error) {
+      lastCompactionError = outcome.error;
     }
+  } else {
+    for (let pass = 0; pass < MAX_PASSES; pass++) {
+      const window = measureWindow(prepared, context.inference);
+      if (!window) break;
+      const uncovered = measureGrowth
+        ? measureUncoveredHistory(effect, context.inference, summary?.coveredMessageCount ?? 0)
+        : undefined;
+      const metrics: ContextMetrics = {
+        estimatedInputTokens: window.estimatedInputTokens,
+        inputLimit: window.inputLimit,
+        historyMessages: effect.messages.length - effect.promptPrefixCount,
+        ...(uncovered === undefined ? {} : { uncoveredTokens: uncovered }),
+      };
 
-    summary = outcome.summary;
-    prepared = outcome.prepared;
-    applied.push(outcome.recorded);
-    blocked.clear();
+      const selection = selectContextStep(profile, metrics, blocked);
+      if (!selection) break;
+      const { step, reason } = selection;
+      const beforeTokens = window.estimatedInputTokens;
+
+      if (step.kind === 'trim-tool-results') {
+        const outcome = applyTrimStep(prepared, context, profile, step, reason, beforeTokens);
+        if (!outcome) {
+          blocked.add(step.id);
+          continue;
+        }
+        prepared = outcome.prepared;
+        applied.push(outcome.recorded);
+        blocked.clear();
+        continue;
+      }
+
+      // 未逼近物理模型上限（85%）时，若自上次有效摘要后已有失败尝试，暂停在增长线或软封顶上重复空耗。
+      const nearPhysicalLimit = metrics.estimatedInputTokens > Math.floor(metrics.inputLimit * 0.85);
+      if (failedSinceAdopted && (reason === 'growth' || !nearPhysicalLimit)) {
+        blocked.add(step.id);
+        continue;
+      }
+
+      const outcome = await applyCompactStep({
+        effect,
+        prepared,
+        context,
+        references,
+        profile,
+        step,
+        reason,
+        metrics,
+        beforeTokens,
+        windowMethod: window.method,
+        windowInputLimit: window.inputLimit,
+        windowOutputReserve: window.outputReserve,
+        windowSafetyMargin: window.safetyMargin,
+        summary,
+        compactionRequests,
+        callCompaction,
+      });
+      if (outcome.status === 'blocked') {
+        if (outcome.error) lastCompactionError = outcome.error;
+        blocked.add(step.id);
+        continue;
+      }
+
+      summary = outcome.summary;
+      prepared = outcome.prepared;
+      applied.push(outcome.recorded);
+      blocked.clear();
+    }
   }
 
   const finalWindow = measureWindow(prepared, context.inference);
