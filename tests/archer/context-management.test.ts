@@ -269,3 +269,32 @@ it('连续摘要保留历史索引和作用范围，继承引用仍重验；报�
     expect(() => replayAgent(agent.id, tampered)).toThrow('Invalid structured handoff');
   }
 });
+
+it('compactOnly 通过真实 Runtime 与 Journal 提交并可正常回放，不再要求普通模型响应', async () => {
+  const journal = new MemoryAgentJournal();
+  let agentCalls = 0;
+  let compactCalls = 0;
+  const inference: Inference = {
+    measure: effect => ({ ...measure(effect), contextWindow: 12_000 }),
+    infer: async effect => {
+      if (effect.messages.at(-1)?.content.startsWith('Summarize the conversation above')) {
+        compactCalls++;
+        return { content: handoffFor(effect), usage: { promptTokens: 40, completionTokens: 10 } };
+      }
+      agentCalls++;
+      return { content: 'Detailed analysis '.repeat(350), usage: { promptTokens: 50, completionTokens: 20 } };
+    },
+  };
+  const app = await application(journal, inference);
+  const agent = await app.agents.create({ id: 'compact-only', instructions: 'Keep concise.' });
+  for (let i = 0; i < 3; i++) await agent.prompt(`Request ${i}`);
+
+  await agent.prompt('/compact', { inference: { compactOnly: true } });
+  expect(compactCalls).toBe(1);
+  expect(agentCalls).toBe(3);
+
+  const events = await journal.read(agent.id);
+  const replayed = replayAgent(agent.id, events);
+  expect(replayed.compactions).toHaveLength(1);
+  expect(replayed.quarantine).toBeUndefined();
+});

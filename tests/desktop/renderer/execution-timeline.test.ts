@@ -1,7 +1,9 @@
+// @vitest-environment jsdom
 /** 执行流按真实顺序呈现，人工交互与计划只使用已提交事实。 */
-import { createElement } from 'react';
+import { act, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it } from 'vitest';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
 import { EventTimeline } from '../../../apps/desktop/renderer/src/ui/workspace/EventTimeline';
 import { useProgress } from '../../../apps/desktop/renderer/src/store/progress';
 import { CurrentPlan } from '../../../apps/desktop/renderer/src/ui/workspace/CurrentPlan';
@@ -212,6 +214,26 @@ function renderCompact(facts: TimelineEvent[], active = false) {
   return renderToStaticMarkup(createElement(EventTimeline, { events: facts, active, compact: true }));
 }
 
+vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+
+/** 经真实点击展开过程，覆盖关闭时未挂载、展开时保留记录顺序两个边界。 */
+async function expandedHistory(facts: TimelineEvent[]) {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(EventTimeline, { events: facts, active: false, compact: true })));
+    const trigger = host.querySelector<HTMLButtonElement>('.activity-history button[data-slot="trace-collapsible-trigger"]') ?? undefined;
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => trigger!.click());
+    expect(trigger?.getAttribute('aria-expanded')).toBe('true');
+    return host.innerHTML;
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+}
+
 function planFacts(steps: { text: string; status: 'pending' | 'in_progress' | 'completed' }[], revision = 1) {
   return [
     call('plan', { action: 'create', planId: 'work', expectedRevision: null }),
@@ -219,40 +241,20 @@ function planFacts(steps: { text: string; status: 'pending' | 'in_progress' | 'c
   ];
 }
 
-it('计划声明只保留一行事件，不进入执行摘要，调用明细默认收起', () => {
-  const facts = [
-    { type: 'turn.created', data: { createdAt: 1, allowShell: false } },
-    ...planFacts([
-      { text: '分析代码', status: 'completed' },
-      { text: '校验结果', status: 'in_progress' },
-    ]),
-    call('read', { path: '/src/a.ts' }), done('read', { output: 'source' }),
-  ];
-  const running = renderToStaticMarkup(createElement(EventTimeline, {
-    events: events(facts), active: true, compact: true, onInspectActivity: () => {},
-  }));
-  expect(running).not.toContain('role="progressbar"');
-  // 计划只占一行：摘要文案与步骤都不进入执行正文，步骤仅在点击后的展开区。
-  expect(running.match(/aria-label="计划事件"/g)).toHaveLength(1);
-  expect(running).toContain('已创建计划 · 检查代码');
-  expect(running).toContain('1/2 · 模型声明');
-  expect(running.replace(/<[^>]*>/g, '').match(/分析代码/g)).toHaveLength(1);
-  expect(running.indexOf('分析代码')).toBeGreaterThan(running.indexOf('data-slot="trace-collapsible-content"'));
-  // 进行中的 Turn 在工具调用间隙保持「执行中」，避免顶部摘要文案反复切换。
-  expect(running).toContain('执行中');
-  expect(running).toContain('查看全部活动');
-  expect(running).not.toContain('aria-label="简版执行记录"');
-  const finished = renderCompact(events([
-    ...facts,
-    { type: 'turn.completed', data: { completedAt: 3, summary: '完成' } },
-  ]));
-  expect(finished).toContain('aria-label="计划事件"');
-  // 调用明细仍需用户主动展开，累计摘要不连同明细一起摊开。
-  expect(finished).not.toContain('aria-label="简版执行记录"');
-  expect(finished).not.toContain('<details class="brief-activity" open');
+it('当前计划只在输入区显示，结束后从执行过程查看未完成的计划声明', async () => {
+  const facts = planFacts([
+    { text: '分析代码', status: 'completed' },
+    { text: '校验结果', status: 'in_progress' },
+  ]);
+  expect(renderCompact(events(facts), true)).not.toContain('计划事件');
+  const finished = events([...facts, { type: 'turn.completed', data: { completedAt: 3, summary: '完成' } }]);
+  expect(renderCompact(finished)).not.toContain('校验结果');
+  const opened = await expandedHistory(finished);
+  expect(opened).toContain('计划未完成 · 执行已结束');
+  expect(opened).toContain('结束时计划记录为 1/2');
 });
 
-it('纯进度更新不新增计划事件行，结构修订才多一行', () => {
+it('展开过程后纯进度更新不新增计划事件行，结构修订才多一行', async () => {
   const facts = events([
     ...planFacts([{ text: '分析代码', status: 'pending' }]),
     call('p2'), done('p2', { metadata: { plan: {
@@ -264,7 +266,7 @@ it('纯进度更新不新增计划事件行，结构修订才多一行', () => {
       steps: [{ text: '分析代码', status: 'completed' }, { text: '补充验证', status: 'in_progress' }],
     } } }),
   ]);
-  const markup = renderCompact(facts, true);
+  const markup = await expandedHistory(facts);
   expect(markup.match(/aria-label="计划事件"/g)).toHaveLength(2);
   expect(markup.match(/已创建计划|计划已完成/g)).toHaveLength(1);
   expect(markup.match(/已调整计划/g)).toHaveLength(1);
@@ -286,16 +288,13 @@ it('当前计划入口展示完整步骤，正文计划行只保留一行摘要'
   expect(dock).toContain('模型声明');
   expect(dock).toContain('5/8');
   const transcript = renderCompact(facts, true);
-  expect(transcript).toContain('aria-label="计划事件"');
-  expect(transcript).toContain('5/8 · 模型声明');
-  expect(transcript).not.toContain('progress-paragraph');
-  // 步骤只出现在计划事件的展开区，不会被投影成执行段落标题。
-  expect(transcript.indexOf('原始步骤 6')).toBeGreaterThan(transcript.indexOf('data-slot="trace-collapsible-content"'));
+  expect(transcript).not.toContain('aria-label="计划事件"');
+  expect(transcript).not.toContain('原始步骤 6');
 });
 
-it('Shell 调用只显示单行命令预览，完整参数留在调用详情', () => {
+it('Shell 调用只显示单行命令预览，完整参数留在调用详情', async () => {
   const command = 'pnpm --filter @archer/desktop test --runInBand --reporter=verbose';
-  const markup = renderCompact(events([
+  const markup = await expandedHistory(events([
     call('sh', { command, cwd: '/repo' }), done('sh', { output: 'ok' }),
   ]));
   expect(markup).toContain(`title="${command}"`);
@@ -303,8 +302,8 @@ it('Shell 调用只显示单行命令预览，完整参数留在调用详情', (
   expect(markup).toContain('执行命令');
 });
 
-it('折叠不改变工具活动顺序，失败调用在原位置可见', () => {
-  const markup = renderCompact(events([
+it('折叠不改变工具活动顺序，失败调用在原位置可见', async () => {
+  const markup = await expandedHistory(events([
     call('a', { path: '/src/a.txt' }), done('a', { output: 'a' }),
     call('b', { path: '/src/b.txt' }),
     { type: 'effect.failed', data: { effectId: 'b', effectType: 'CALL', error: { message: 'denied' } } },
@@ -320,21 +319,22 @@ it('没有公开反馈时只显示中性工具组，不生成阶段标题', () =
   ]));
   expect(markup).not.toContain('class="progress-paragraph"');
   expect(markup).not.toContain('has-prose');
-  expect(markup).toContain('工具活动 · 1 次调用');
+  expect(markup).toContain('已检查 1 项');
+  expect(markup).not.toContain('工具活动 · 1 次调用');
   expect(markup).not.toContain('正在分析');
   expect(markup).not.toContain('正在修复');
 });
 
-it('调用短行展示已记录耗时，摘要汇总文件修改数', () => {
-  const markup = renderCompact(events([
-    call('edit', { path: '/src/a.ts' }),
+it('调用短行展示操作与目标，异常或活动分组保留真实次数', async () => {
+  const markup = await expandedHistory(events([
+    callTool('edit', 'edit', { path: '/src/a.ts' }),
     { type: 'effect.completed', data: { effectId: 'edit', effectType: 'CALL', durationMs: 640, finishedAt: 2,
       result: { value: { metadata: { fileChange: { path: '/src/a.ts', after: 'next' } } } } } },
     call('read', { path: '/src/a.ts' }), done('read', { output: 'next' }),
   ]));
-  expect(markup).toContain('640 ms');
-  expect(markup).toContain('1 个文件修改');
-  expect(markup).toContain('工具活动 · 2 次调用');
+  expect(markup).toContain('编辑文件');
+  expect(markup).toContain('/src/a.ts');
+  expect(markup).not.toContain('已完成');
 });
 
 it('原始推理默认不进入主对话', () => {
@@ -358,7 +358,7 @@ it('Agent 头部在执行之前出现且最终答复不重复头部', () => {
   expect(html.indexOf('<strong>Archer</strong>')).toBeLessThan(html.indexOf('读取文件'));
 });
 
-it('简版人工交互前后共用一个累计执行摘要', () => {
+it('简版人工回执保持原位，终态只有一个执行回执', () => {
   const html = renderCompact(events([
     call('read'), done('read', { output: 'ok' }),
     call('ask', {}, 'human'), suspended,
@@ -367,8 +367,8 @@ it('简版人工交互前后共用一个累计执行摘要', () => {
     call('read-again'), done('read-again', { output: 'ok' }),
     { type: 'turn.completed', data: { summary: '完成', completedAt: 3 } },
   ]));
-  expect(html.match(/aria-label="本轮执行摘要"/g)).toHaveLength(1);
-  expect(html).toContain('此前 2 次调用已完成');
+  expect(html).not.toContain('本轮执行摘要');
+  expect(html.match(/查看执行过程/g)).toHaveLength(2);
   expect(html).toContain('已回答');
 });
 
@@ -381,7 +381,8 @@ it('简版累计摘要不替代人工交互前后的公开活动', () => {
     ...infer('after', '继续验证同名冲突'),
     call('read'), done('read', { output: 'ok' }),
   ]));
-  expect(html.indexOf('先检查资源读取')).toBeLessThan(html.indexOf('已回答'));
+  expect(html).not.toContain('先检查资源读取');
+  expect(html.indexOf('查看此前过程')).toBeLessThan(html.indexOf('已回答'));
   expect(html.indexOf('已回答')).toBeLessThan(html.indexOf('继续验证同名冲突'));
 });
 
@@ -393,11 +394,10 @@ it('简版公开反馈成为正文，连续工具分组且原始推理不泄漏�
     ...infer('next', '已定位问题，继续检查。'),
     call('three'), done('three', { output: 'ok' }),
   ]));
-  expect(html.match(/class="progress-paragraph"/g)).toHaveLength(2);
-  expect(html.match(/conversation-work-segment has-prose/g)).toHaveLength(2);
-  expect(html.match(/aria-label="工具活动"/g)).toHaveLength(2);
-  expect(html.indexOf('先核对资源读取。')).toBeLessThan(html.indexOf('工具活动 · 2'));
-  expect(html.indexOf('工具活动 · 2')).toBeLessThan(html.indexOf('已定位问题，继续检查。'));
+  expect(html.match(/class="progress-paragraph"/g)).toHaveLength(1);
+  expect(html).toContain('已定位问题，继续检查。');
+  expect(html).not.toContain('先核对资源读取。');
+  expect(html.match(/>查看此前过程</g)).toHaveLength(1);
 });
 
 const inferOpen = (effectId: string) => [
@@ -467,13 +467,17 @@ function callTool(effectId: string, capabilityId: string, input: unknown = {}) {
   } };
 }
 
-it('折叠工具组按真实调用类别汇总读取、修改与执行', () => {
-  const markup = renderCompact(events([
+it('展开过程明细保留原生 Trace 行与调用目标', async () => {
+  const markup = await expandedHistory(events([
     callTool('r', 'read', { path: '/src/a.ts' }), done('r', { output: 'a' }),
     callTool('w', 'edit', { path: '/src/b.ts' }), done('w', { output: 'b' }),
     callTool('x', 'bash', { command: 'pnpm test' }), done('x', { output: 'ok' }),
   ]));
-  expect(markup).toContain('读取 1 次 · 修改 1 次 · 执行 1 次');
+  expect(markup).toContain('读取文件');
+  expect(markup).toContain('/src/a.ts');
+  expect(markup).toContain('编辑文件');
+  expect(markup).toContain('/src/b.ts');
+  expect(markup).toContain('pnpm test');
 });
 
 it('失败与停止使用正文层级状态，不再生成输入框式错误卡片', () => {
@@ -564,7 +568,7 @@ it('等待提示跟随当前署名，真实思考流与正文分别替换等待�
   expect(interrupted).toContain('推理已中断，等待确认');
 });
 
-it('紧凑对话的署名与累计活动共享顶部行，正文保留在其下方', async () => {
+it('紧凑对话直接展示正式答复，操作统计归入唯一回执', async () => {
   const { JSDOM } = await import('jsdom');
   const markup = renderStreaming(events([
     call('read', { path: '/src/a.ts' }), done('read', { output: 'source' }),
@@ -572,10 +576,199 @@ it('紧凑对话的署名与累计活动共享顶部行，正文保留在其下�
     { type: 'turn.completed', data: { summary: '最终答复正文', completedAt: 3 } },
   ]), {}, false);
   const document = new JSDOM(markup).window.document;
-  const heading = document.querySelector('.workspace-turn-heading')!;
-  expect(heading.querySelector('.archer-message-header')?.textContent).toContain('Archer');
-  expect(heading.querySelector('[aria-label="本轮执行摘要"]')?.textContent).toContain('1 次调用');
-  expect(heading.textContent).toContain('查看全部活动');
-  expect(heading.textContent).not.toContain('最终答复正文');
-  expect(document.querySelectorAll('[aria-label="本轮执行摘要"]')).toHaveLength(1);
+  expect(document.querySelector('.workspace-turn-heading')).toBeNull();
+  expect(document.querySelectorAll('.turn-execution-receipt')).toHaveLength(1);
+  expect(markup.indexOf('查看执行过程')).toBeLessThan(markup.indexOf('最终答复正文'));
+  expect(document.querySelector('.archer-assistant-answer')?.textContent).toContain('执行详情');
+});
+
+it('四十次调用后保留上一句结果和当前动作，命令耗时从开始事实计算', () => {
+  const prior = Array.from({ length: 40 }, (_, index) => [
+    call(`r${index}`, { path: `previous-${index}.ts` }),
+    done(`r${index}`, { output: 'ok' }),
+  ]).flat();
+  const facts = events([
+    ...infer('first', '先读项目说明。'),
+    ...prior,
+    ...infer('compiled', '编译通过，现在验证订单流程。'),
+    callTool('test', 'shell', { command: 'mvn test' }),
+    { type: 'effect.started', data: { effectId: 'test', effectType: 'CALL', startedAt: 10, attempt: 1 } },
+  ]);
+  const markup = renderToStaticMarkup(createElement(EventTimeline, {
+    events: facts, compact: true, active: true, displayTime: 2010,
+  }));
+  const doc = new DOMParser().parseFromString(markup, 'text/html');
+  const action = doc.querySelector('.execution-stage-footer')!;
+  expect(action.textContent).toContain('mvn test');
+  expect(action.textContent).toContain('2.0 秒');
+  expect(doc.body.textContent).toContain('编译通过，现在验证订单流程。');
+  expect(doc.body.textContent).not.toMatch(/先读项目说明|previous-39|工具活动/);
+  expect(doc.querySelectorAll('.execution-stage-footer')).toHaveLength(1);
+  expect(doc.body.textContent?.match(/查看此前过程/g)).toHaveLength(1);
+});
+
+it('进入复核后候选正文只进入历史，重放只交付复核后的正式答复', async () => {
+  const facts = [
+    ...infer('progress', '正在验证结果。'),
+    callTool('write', 'write', { path: 'order.java' }), done('write', {}),
+    ...infer('candidate', '这是复核前的候选正文。'),
+    { type: 'completion.review.requested', data: { afterEffectId: 'write', requestedAt: 3 } },
+    ...inferOpen('review'),
+  ];
+  const waiting = renderStreaming(events(facts), {});
+  expect(waiting).toContain('正在验证结果。');
+  expect(waiting).not.toContain('候选正文');
+  const preview = renderStreaming(events(facts), { review: frame('review', '复核完成。', 'generating') });
+  expect(preview).toContain('生成中 · 未提交');
+  expect(preview).not.toContain('正在验证结果。');
+  const closed = events([
+    ...facts, infer('review', '复核完成。')[1]!,
+    { type: 'turn.completed', data: { stopReason: 'respond', completedAt: 9 } },
+  ]);
+  expect(renderCompact(closed)).not.toContain('候选正文');
+  const opened = await expandedHistory(closed);
+  expect(opened).toContain('这是复核前的候选正文。');
+  expect(opened.match(/复核完成。/g)).toHaveLength(1);
+});
+
+it('未知对账表单优先，批准后保留授权回执和命令自己的结果', () => {
+  const facts = [
+    call('ask', { command: 'mvn test' }), suspended,
+    { type: 'effect.unknown', data: { effectId: 'ask', lastKnownStatus: 'started', detectedAt: 2 } },
+  ];
+  const pending = renderToStaticMarkup(createElement(EventTimeline, {
+    compact: true, events: events(facts), active: true,
+    pendingInteraction: { turnId: 't', effectId: 'ask', content: createElement('button', null, '确认实际结果') },
+  }));
+  expect(pending.match(/确认实际结果/g)).toHaveLength(1);
+  expect(pending).not.toContain('execution-stage-footer');
+  const answered = renderCompact(events([
+    call('ask', { command: 'mvn test' }), suspended,
+    { type: 'effect.resumed', data: { effectId: 'ask', kind: 'human' } },
+    { type: 'effect.failed', data: { effectId: 'ask', effectType: 'CALL', error: { message: '测试失败' } } },
+  ]));
+  expect(answered).toContain('已授权本次命令');
+  expect(answered).toContain('测试失败');
+  expect(answered).not.toContain('已回答');
+});
+
+it('排队消息前后的进展按位置收敛，后一段不会移入前一段历史', () => {
+  const input = {
+    id: 'input', agentId: 'a', seq: 5, ts: 5,
+    fact: { scope: 'agent', event: { type: 'input.accepted', data: {
+      command: 'followUp', input: '用户追加问题', receivedAt: 5,
+    } } },
+  } as TimelineEvent;
+  const ordered = [
+    ...events(infer('before', '补充前的活动')), input,
+    ...events(infer('after', '补充后的进展')).map(item => ({ ...item, seq: item.seq + 6 })),
+  ];
+  const markup = renderCompact(ordered, true);
+  expect(markup).not.toContain('补充前的活动');
+  expect(markup.indexOf('查看此前过程')).toBeLessThan(markup.indexOf('用户追加问题'));
+  expect(markup.indexOf('用户追加问题')).toBeLessThan(markup.indexOf('补充后的进展'));
+});
+
+it('手动展开后终态不收走历史，手动关闭后可从最终回执重新查看', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    const facts = [
+      ...infer('previous', '先检查目录'), call('read'), done('read', {}),
+      ...infer('next', '开始验证'),
+    ];
+    await act(async () => root.render(createElement(EventTimeline, { events: events(facts), compact: true, active: true })));
+    const history = host.querySelector<HTMLButtonElement>('.activity-history button')!;
+    await act(async () => history.click());
+    expect(host.textContent).toContain('先检查目录');
+    await act(async () => root.render(createElement(EventTimeline, {
+      compact: true, active: false, events: events([
+        ...facts, ...infer('final', '验证完毕'),
+        { type: 'turn.completed', data: { stopReason: 'respond', completedAt: 12 } },
+      ]),
+    })));
+    const nextHistory = host.querySelector<HTMLButtonElement>('.activity-history button')!;
+    expect(nextHistory.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => nextHistory.click());
+    expect(host.textContent).not.toContain('先检查目录');
+    expect(host.textContent).toContain('验证完毕');
+    expect(host.querySelector('.activity-history')?.textContent).toContain('已检查 1 项');
+    expect(host.querySelector('.turn-execution-receipt')?.textContent).toContain('执行详情');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it('批量只读以一个当前动作展示，并明确本批子项数', () => {
+  const facts = events([{
+    type: 'effect.created', data: {
+      effectId: 'batch', createdAt: 1, effect: {
+        type: 'CALL_BATCH', calls: ['a.ts', 'b.ts'].map(path => ({ target, input: { path } })),
+      },
+    },
+  }]);
+  const markup = renderCompact(facts, true);
+  expect(markup).toContain('1 批 · 2 项');
+  expect(markup).toContain('等待执行');
+  expect(markup.match(/execution-stage-footer/g)).toHaveLength(1);
+});
+
+it('接到终态之后不再显示过期快照中的批准按钮', () => {
+  const markup = renderToStaticMarkup(createElement(EventTimeline, {
+    events: events([call('ask', { command: 'mvn test' }), suspended,
+      { type: 'turn.cancelled', data: { completedAt: 4, reason: 'user' } }]),
+    active: true, compact: true, pendingInteraction: {
+      turnId: 't', effectId: 'ask', content: createElement('button', null, '允许本次'),
+    },
+  }));
+  expect(markup).toContain('已停止');
+  expect(markup).not.toContain('允许本次');
+});
+
+it('结束后的历史过程写清搜索失败与计划记录，用户图片不露出冗余占位文本', async () => {
+  const searchFail = [
+    callTool('g1', 'grep', { pattern: 'foo' }),
+    { type: 'effect.failed', data: { effectId: 'g1', effectType: 'CALL', error: { message: 'timeout' }, finishedAt: 3, durationMs: 4 } },
+  ];
+  const plan = planFacts([
+    { text: '步骤一', status: 'pending' },
+    { text: '步骤二', status: 'pending' },
+  ]);
+  const timelineEvents: TimelineEvent[] = [
+    { id: 'u1', agentId: 'a', seq: 0, ts: 0, fact: { scope: 'agent', event: { type: 'input.accepted', data: { inputId: 'i1', command: 'send', receivedAt: 0, input: { content: [{ type: 'text', text: '看这张图' }, { type: 'image', mediaType: 'image/png', data: 'AAAA' }] } } } } } as TimelineEvent,
+    ...events([
+      ...searchFail,
+      ...plan,
+      ...infer('final', '最终结论'),
+      { type: 'turn.completed', data: { summary: '最终结论', completedAt: 10 } },
+    ]).map((event, idx) => ({ ...event, seq: idx + 1 }) as TimelineEvent),
+  ];
+  const html = renderToStaticMarkup(createElement(EventTimeline, {
+    compact: true,
+    active: false,
+    events: timelineEvents,
+  }));
+  expect(html).toContain('看这张图');
+  expect(html).not.toContain('[image]');
+  expect(html).toContain('查看大图');
+  expect(html).toContain('1 次搜索失败');
+  expect(html.indexOf('已检查 1 项')).toBeLessThan(html.indexOf('最终结论'));
+  const opened = await expandedHistory(timelineEvents);
+  expect(opened).toContain('结束时计划记录为 0/2');
+});
+
+it('简版纯问答不渲染底部完成栏，保留最终答复与悬停操作', () => {
+  const html = renderToStaticMarkup(createElement(EventTimeline, {
+    compact: true,
+    active: false,
+    events: events([
+      ...infer('final', '普通问答回复'),
+      { type: 'turn.completed', data: { summary: '普通问答回复', completedAt: 5 } },
+    ]),
+  }));
+  expect(html).toContain('普通问答回复');
+  expect(html).not.toContain('turn-execution-receipt');
+  expect(html).toContain('复制答复');
 });

@@ -26,26 +26,26 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('默认组合为深色、Graphite 与 Graphite Iris，未知标识回退默认', () => {
-  expect(DEFAULT_APPEARANCE).toBe('dark');
-  expect(DEFAULT_BASE_THEME).toBe('graphite');
+it('默认组合为浅色、Pure 与 Graphite Iris，未知标识回退默认', () => {
+  expect(DEFAULT_APPEARANCE).toBe('light');
+  expect(DEFAULT_BASE_THEME).toBe('pure');
   expect(DEFAULT_COLOR_THEME).toBe('graphite-iris');
   expect(DEFAULT_CUSTOM_ACCENT).toBe('#8793F6');
-  expect(BASE_THEMES.map(theme => theme.id)).toEqual(['graphite', 'midnight', 'slate', 'warm']);
-  expect(COLOR_THEMES.map(theme => theme.id)).toEqual(['graphite-iris', 'slate-teal', 'carbon-amber', 'dusty-rose']);
+  expect(BASE_THEMES.map(theme => theme.id)).toEqual(['pure', 'graphite', 'midnight', 'slate']);
+  expect(COLOR_THEMES.map(theme => theme.id)).toEqual(['graphite-iris', 'slate-teal', 'carbon-amber', 'dusty-rose', 'ink-black']);
   expect(isBaseTheme('slate')).toBe(true);
   expect(isBaseTheme('graphite-iris')).toBe(false);
   expect(isColorTheme('dusty-rose')).toBe(true);
   expect(isColorTheme('custom')).toBe(true);
   expect(isColorTheme('graphite')).toBe(false);
-  expect(baseThemeDefinition('unknown' as BaseTheme).id).toBe('graphite');
+  expect(baseThemeDefinition('unknown' as BaseTheme).id).toBe('pure');
   expect(colorThemeDefinition('unknown' as ColorTheme).id).toBe('graphite-iris');
 });
 
 it('跟随系统只改变明暗，界面主题与强调色保持不变', () => {
-  const selection = { appearance: 'system' as const, baseTheme: 'warm' as const, colorTheme: 'dusty-rose' as const, customAccent: DEFAULT_CUSTOM_ACCENT };
-  expect(resolveTheme(selection, true)).toEqual({ appearance: 'dark', baseTheme: 'warm', colorTheme: 'dusty-rose' });
-  expect(resolveTheme(selection, false)).toEqual({ appearance: 'light', baseTheme: 'warm', colorTheme: 'dusty-rose' });
+  const selection = { appearance: 'system' as const, baseTheme: 'pure' as const, colorTheme: 'dusty-rose' as const, customAccent: DEFAULT_CUSTOM_ACCENT };
+  expect(resolveTheme(selection, true)).toEqual({ appearance: 'dark', baseTheme: 'pure', colorTheme: 'dusty-rose' });
+  expect(resolveTheme(selection, false)).toEqual({ appearance: 'light', baseTheme: 'pure', colorTheme: 'dusty-rose' });
   expect(resolveTheme({ ...selection, appearance: 'light' }, true).appearance).toBe('light');
   expect(resolveTheme({ ...selection, appearance: 'dark' }, false).appearance).toBe('dark');
 });
@@ -117,14 +117,14 @@ it('三维偏好独立持久化，未知值回退默认且字号保持独立', a
   });
   store.getState().resetAppearance();
   expect(store.getState()).toMatchObject({
-    appearance: 'dark',
-    baseTheme: 'graphite',
+    appearance: 'light',
+    baseTheme: 'pure',
     colorTheme: 'graphite-iris',
     customAccent: DEFAULT_CUSTOM_ACCENT,
   });
   vi.resetModules();
   const restored = (await import('../../../apps/desktop/renderer/src/store/preferences')).usePreferences;
-  expect(restored.getState()).toMatchObject({ appearance: 'dark', baseTheme: 'graphite', fontSize: 'large' });
+  expect(restored.getState()).toMatchObject({ appearance: 'light', baseTheme: 'pure', fontSize: 'large' });
   const persisted = JSON.parse(saved.get('archer-preferences')!);
   persisted.state.baseTheme = 'unknown';
   persisted.state.colorTheme = 'unknown';
@@ -133,7 +133,7 @@ it('三维偏好独立持久化，未知值回退默认且字号保持独立', a
   vi.resetModules();
   const fallback = (await import('../../../apps/desktop/renderer/src/store/preferences')).usePreferences;
   expect(fallback.getState()).toMatchObject({
-    baseTheme: 'graphite',
+    baseTheme: 'pure',
     colorTheme: 'graphite-iris',
     customAccent: DEFAULT_CUSTOM_ACCENT,
     fontSize: 'large',

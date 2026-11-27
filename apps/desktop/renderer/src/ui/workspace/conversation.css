@@ -160,7 +160,7 @@
   min-height: 0;
   overflow: auto;
   overflow-anchor: none;
-  padding: var(--space-6) var(--workspace-inset) var(--space-8);
+  padding: var(--space-6) var(--workspace-inset) var(--space-10);
 }
 
 .conversation-width {
@@ -616,7 +616,7 @@
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding-block: var(--space-3);
+  padding-block: var(--space-1);
 }
 .workspace-turn-group + .workspace-turn-group {
   margin-top: var(--space-5);
@@ -662,15 +662,6 @@
   border-radius: var(--radius-small);
 }
 
-/*
- * 公开反馈与连续工具组成一个自然段落：段落之间 24px，
- * 正文与工具组之间 8px；不使用卡片、底面或边框制造阶段感。
- */
-/* 纯活动片段连续排列，间距收紧到 12px；含公开正文的片段仍保留 24px 段落停顿。 */
-.conversation-work-segment { margin-block: var(--space-3); min-width: 0; }
-.conversation-work-segment.has-prose { margin-block: var(--space-5); }
-.conversation-work-segment:first-child { margin-top: var(--space-1); }
-.conversation-work-segment:last-child { margin-bottom: var(--space-1); }
 /* 临时预览提示与正文同段落，只用辅助字号表达未提交，不引入状态卡或额外边框。 */
 .progress-preview-state {
   display: inline-block;
@@ -686,6 +677,16 @@
   padding-left: var(--space-3);
   color: var(--secondary);
   font: var(--type-caption);
+}
+/* Trace 树状引导线已自带左侧缩进与连接线，直展模式下不再叠加第二层缩进。 */
+.conversation-tool-group.is-flat {
+  margin-top: 0;
+  padding-left: 0;
+}
+.trace-target {
+  margin-left: var(--space-1);
+  color: var(--muted);
+  font-weight: var(--weight-regular);
 }
 /* 会话工具组内由父容器统一间距，避免独立行与折叠组切换时突然多出上下外边距。 */
 .conversation-tool-group .archer-activity-group {
@@ -937,58 +938,26 @@
   display: none;
 }
 
-/* 署名与累计活动共用一行；窄栏只换行，不隐藏事实或挤压阅读入口。 */
-.workspace-turn-heading {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  min-width: 0;
-}
-.workspace-turn-heading > .archer-message-header {
-  flex: none;
-}
-.workspace-turn-heading > .archer-turn-summary {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-}
-.workspace-turn-heading > .archer-turn-summary > strong {
-  order: 1;
-}
-.workspace-turn-heading > .archer-turn-summary > div {
-  order: 2;
-  margin-left: auto;
-}
-/* 按对话列自身宽度换行，确保打开右栏工作台挤窄中间列时也能自然折行。 */
-@container conversation (max-width: 640px) {
-  .workspace-turn-heading > .archer-turn-summary {
-    flex-basis: 100%;
-  }
-}
-
-/* 轮次之间保留清晰停顿，停止回执仍紧接前一执行内容。 */
+/* 轮次之间保留紧凑停顿，停止回执仍紧接前一执行内容。 */
 .workspace-turn-group + .workspace-turn-group {
-  margin-top: var(--space-4);
+  margin-top: var(--space-2);
 }
 .workspace-turn-group + .workspace-stop-group {
   margin-top: 0;
 }
 
-/* 终态正文使用紧凑间距，分割线只由下方执行回执负责。 */
+/* 终态正文与上方过程摘要保留适度留白，分割线只由下方执行回执负责。 */
 .turn-outcome {
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
 }
 .turn-outcome > .archer-assistant-answer {
   margin-top: 0;
 }
 
-/* 回执只设一条上边界，文件变更保持在线上方，展开详情不重复画线。 */
+/* 回执紧随文件变更下方，去掉多余分割线，保持终态收尾轻量。 */
 .turn-execution-receipt {
-  border-top: 1px solid var(--border);
-  margin-top: var(--space-5);
-  padding-top: var(--space-3);
+  margin-top: var(--space-2);
+  padding-top: 0;
 }
 .turn-execution-receipt .archer-turn-summary {
   margin-top: 0;

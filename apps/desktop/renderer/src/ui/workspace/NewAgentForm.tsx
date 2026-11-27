@@ -14,10 +14,6 @@ import {
   DropdownMenuTrigger,
   Icon,
   PromptInput,
-  PromptInputActionAddAttachments,
-  PromptInputActionMenu,
-  PromptInputActionMenuContent,
-  PromptInputActionMenuTrigger,
   PromptInputBody,
   PromptInputFooter,
   PromptInputTextarea,
@@ -174,12 +170,6 @@ export function NewAgentForm({
         </PromptInputBody>
         <PromptInputFooter className="composer-footer">
           <PromptInputTools className="composer-tools">
-            <PromptInputActionMenu>
-              <PromptInputActionMenuTrigger className="composer-attach" disabled={busy || locked} />
-              <PromptInputActionMenuContent>
-                <PromptInputActionAddAttachments label="添加图片或文本文件" disabled={busy || locked} />
-              </PromptInputActionMenuContent>
-            </PromptInputActionMenu>
             <ComposerControls workspace={workspace ?? undefined} disabled={busy || locked} commandMode={attempt?.commandMode ?? commandMode} onCommandModeChange={mode => useProjectPreferences.getState().setCommandMode(workspace, mode)} />
           </PromptInputTools>
           <ComposerSendButton busy={busy} locked={locked} draft={draft} disabled={!modelReady} idleLabel="开始对话" />

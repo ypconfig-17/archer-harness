@@ -1,6 +1,6 @@
 import type { EffectEntry } from '../../lib/conversation';
 import { contextStatus } from '../../lib/context-status';
-import { Icon } from '@archer/ui';
+import { Icon, Spinner } from '@archer/ui';
 
 /**
  * 压缩只是当前执行阶段：用一行状态表达，不另起醒目的内容卡片。
@@ -21,8 +21,8 @@ export function ContextCompactionStatus({ entry, cancelling = false, paused = fa
 
   return (
     <div className={`context-compaction-status ${failed ? 'is-error' : ''}`} role="status" aria-live="polite" title={description}>
-      {waiting ? <span className="execution-pulse" aria-hidden="true" /> : <Icon name={failed ? 'alert' : cancelling || paused ? 'clock' : 'info'} size="sm" />}
-      <span>{label}</span>
+      {waiting ? <Spinner size="xs" aria-hidden="true" /> : <Icon name={failed ? 'alert' : cancelling || paused ? 'clock' : 'info'} size="sm" />}
+      <span className={waiting ? 'ui-shimmer-text' : undefined}>{label}</span>
     </div>
   );
 }

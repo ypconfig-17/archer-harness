@@ -4,12 +4,12 @@
  */
 export type Appearance = 'light' | 'dark' | 'system';
 export type ResolvedAppearance = 'light' | 'dark';
-export type BaseTheme = 'graphite' | 'midnight' | 'slate' | 'warm';
-export type PresetColorTheme = 'graphite-iris' | 'slate-teal' | 'carbon-amber' | 'dusty-rose';
+export type BaseTheme = 'graphite' | 'midnight' | 'slate' | 'pure';
+export type PresetColorTheme = 'graphite-iris' | 'slate-teal' | 'carbon-amber' | 'dusty-rose' | 'ink-black';
 export type ColorTheme = PresetColorTheme | 'custom';
 
-export const DEFAULT_APPEARANCE: Appearance = 'dark';
-export const DEFAULT_BASE_THEME: BaseTheme = 'graphite';
+export const DEFAULT_APPEARANCE: Appearance = 'light';
+export const DEFAULT_BASE_THEME: BaseTheme = 'pure';
 export const DEFAULT_COLOR_THEME: ColorTheme = 'graphite-iris';
 export const DEFAULT_CUSTOM_ACCENT = '#8793F6';
 
@@ -30,11 +30,20 @@ export interface BaseThemeDefinition {
 /** 顺序即设置页展示顺序；新增界面主题需要同时追加对应 Token 块。 */
 export const BASE_THEMES: readonly BaseThemeDefinition[] = [
   {
+    id: 'pure',
+    label: 'Pure',
+    description: '纯净中性白',
+    preview: {
+      light: { background: '#FFFFFF', panel: '#FFFFFF', border: '#F0F0F3' },
+      dark: { background: '#09090B', panel: '#111113', border: '#27272A' },
+    },
+  },
+  {
     id: 'graphite',
     label: 'Graphite',
     description: '冷调石墨灰',
     preview: {
-      light: { background: '#F4F5F8', panel: '#FFFFFF', border: '#E3E6EE' },
+      light: { background: '#FAFAFA', panel: '#FFFFFF', border: '#F0F0F3' },
       dark: { background: '#0E1015', panel: '#191C23', border: '#303540' },
     },
   },
@@ -54,15 +63,6 @@ export const BASE_THEMES: readonly BaseThemeDefinition[] = [
     preview: {
       light: { background: '#EDF1F7', panel: '#FFFFFF', border: '#DBE2ED' },
       dark: { background: '#0C111A', panel: '#141C28', border: '#2B394B' },
-    },
-  },
-  {
-    id: 'warm',
-    label: 'Warm',
-    description: '柔和暖灰',
-    preview: {
-      light: { background: '#F7F4EF', panel: '#FFFDF9', border: '#E6DED3' },
-      dark: { background: '#100E0B', panel: '#1A1712', border: '#362F26' },
     },
   },
 ];
@@ -100,6 +100,12 @@ export const COLOR_THEMES: readonly ColorThemeDefinition[] = [
     label: 'Dusty Rose',
     description: '玫瑰',
     accent: { light: '#B24E71', dark: '#E28AA5' },
+  },
+  {
+    id: 'ink-black',
+    label: 'Ink Black',
+    description: '墨黑',
+    accent: { light: '#18181B', dark: '#F4F4F5' },
   },
 ];
 

@@ -425,9 +425,16 @@ export function applyTurn(
       }
       if (!validateEffectResult(effect.effect.type, fact.data.result).ok) corrupt('Effect 完成结果不符合协议');
       if (effect.effect.type === 'INFER' && fact.data.effectType === 'INFER') {
-        const confirmed = effect.inferenceRequests.find((item) => item.purpose === 'agent' && item.status === 'completed');
-        if (!confirmed?.result || canonicalJson(confirmed.result) !== canonicalJson(fact.data.result)) {
-          corrupt('INFER 完成必须复用已确认的普通模型响应');
+        if (effect.effect.config?.compactOnly) {
+          // 手动压缩只执行摘要并在本地收束，不再发起常规 agent 模型请求。
+          if (fact.data.result.stopReason !== 'stop' || fact.data.result.toolCalls?.length) {
+            corrupt('compactOnly 模式下 INFER 完成不能包含工具调用或截断');
+          }
+        } else {
+          const confirmed = effect.inferenceRequests.find((item) => item.purpose === 'agent' && item.status === 'completed');
+          if (!confirmed?.result || canonicalJson(confirmed.result) !== canonicalJson(fact.data.result)) {
+            corrupt('INFER 完成必须复用已确认的普通模型响应');
+          }
         }
       }
       effect.status = 'completed';

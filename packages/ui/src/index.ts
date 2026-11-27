@@ -89,6 +89,7 @@ export { Textarea } from './primitives/Textarea.js';
 export { Switch } from './primitives/Switch.js';
 export { Tabs } from './primitives/Tabs.js';
 export type { TabItem } from './primitives/Tabs.js';
+export { Progress } from './primitives/Progress.js';
 export { Tooltip } from './primitives/Tooltip.js';
 export { Spinner } from './ai/Spinner.js';
 export {
@@ -151,7 +152,7 @@ export {
 } from './primitives/Resizable.js';
 export { ScrollArea } from './primitives/ScrollArea.js';
 export { Field, FieldLabel, FieldDescription, FieldError, FieldGroup } from './primitives/Field.js';
-export { Message } from './ai/Message.js';
+export { Message, MessageActions, MessageAction } from './ai/Message.js';
 export { Sources, Source } from './ai/Sources.js';
 export { InlineCitation } from './ai/InlineCitation.js';
 export { Suggestions, Suggestion } from './ai/Suggestion.js';

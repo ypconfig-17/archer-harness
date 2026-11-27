@@ -66,17 +66,19 @@ export function AssistantAnswer({ children, actions, results }: {
   </section>;
 }
 
-export function InteractionRecord({ title, meta, icon, defaultOpen = false, children }: {
+export function InteractionRecord({ title, meta, icon, defaultOpen = false, keepMounted = true, children }: {
   title: ReactNode;
   meta?: ReactNode;
   icon?: ReactNode;
   defaultOpen?: boolean;
+  /** 长任务的过程按需挂载，避免关闭的记录重复排版整轮正文。 */
+  keepMounted?: boolean;
   children: ReactNode;
 }) {
   return <Collapsible className="archer-interaction-record" defaultOpen={defaultOpen}>
     <CollapsibleTrigger>{icon}<span>{title}</span>{meta && <span className="archer-interaction-meta">{meta}</span>}
       <span className="ui-disclosure-chevron"><Icon name="chevron-right" size="xs" /></span></CollapsibleTrigger>
-    <CollapsibleContent keepMounted>{children}</CollapsibleContent>
+    <CollapsibleContent keepMounted={keepMounted}>{children}</CollapsibleContent>
   </Collapsible>;
 }
 

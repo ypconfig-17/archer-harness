@@ -41,11 +41,13 @@ import { useQueries } from '@tanstack/react-query';
 import type { AgentSummary, HealthInfo, Snapshot, TurnStatus } from '@archer/contracts';
 import { client } from '../../lib/api';
 import { sidebarTurnStatus, sidebarStatusLabel } from '../../lib/sidebar-status';
+import { formatRelative, formatTime } from '../../lib/format';
 import { shortcutLabel } from '../../lib/platform';
 /** 会话行的状态全部来自摘要与已读取快照，不在导航里推断任务结果。 */
 interface ChatEntry {
   id: string;
   title: string;
+  updatedAt: number;
   active: boolean;
   status?: TurnStatus;
   queued: number;
@@ -120,6 +122,7 @@ export function Sidebar({
     list.push({
       id: agent.id,
       title,
+      updatedAt: agent.updatedAt,
       active: Boolean(agent.activeTurnId),
       status: sidebarTurnStatus(agent.activeTurnId, state?.activeTurn, latestTurns[index]?.data),
       // 摘要缺少条目时只在快照读取成功后展示队列长度，不用旧值冒充当前状态。
@@ -148,7 +151,7 @@ export function Sidebar({
   </div>
   </SidebarHeader>
   <SidebarContent className="p-0 gap-0 overflow-hidden">
-  <Button variant="secondary" className="new-chat" onClick={() => { closeDrawer(); onNew(); }} aria-label="新对话" title={`新对话 (${shortcutLabel('N')})`}>
+  <Button variant="ghost" className="new-chat" onClick={() => { closeDrawer(); onNew(); }} aria-label="新对话" title={`新对话 (${shortcutLabel('N')})`}>
     <Icon name="compose" size="md" />
     <span>新对话</span>
     <kbd>{shortcutLabel('N')}</kbd>
@@ -235,7 +238,6 @@ function WorkspaceGroup({ workspace, chats, selected, activeAgentId, searching, 
         title={workspace}
         aria-expanded={searching || open}
       >
-        <Icon name={searching || open ? 'chevron-down' : 'chevron-right'} size="xs" />
         <Icon name="folder" size="md" />
         <span className="workspace-select">{name}</span>
       </SidebarMenuButton>
@@ -284,15 +286,19 @@ function SidebarChat({ chat, selected, onSelect }: {
     }
   }
   return <SidebarMenuSubItem className={chat.queued > 0 ? 'chat-row has-queue' : 'chat-row'}>
-    <SidebarMenuSubButton
-      render={<button type="button" />}
-      isActive={selected}
-      onClick={onSelect}
-      title={chat.title}
-      aria-current={selected ? 'page' : undefined}
+    <Tooltip
+      side="right"
+      label={`${chat.title.slice(0, 36)}${chat.title.length > 36 ? '…' : ''} · ${formatRelative(chat.updatedAt)}（${formatTime(chat.updatedAt)}）`}
     >
-      <span className="chat-title">{chat.title}</span>
-    </SidebarMenuSubButton>
+      <SidebarMenuSubButton
+        render={<button type="button" />}
+        isActive={selected}
+        onClick={onSelect}
+        aria-current={selected ? 'page' : undefined}
+      >
+        <span className="chat-title">{chat.title}</span>
+      </SidebarMenuSubButton>
+    </Tooltip>
     {(sidebarStatusLabel(chat.status) || chat.queued > 0) && <SidebarMenuBadge className="chat-indicators">
       {chat.queued > 0 && <span className="chat-queued" title={`${chat.queued} 项排队`} aria-label={`${chat.queued} 项排队`}>{chat.queued}</span>}
       <span className="chat-status-slot">

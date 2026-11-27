@@ -27,29 +27,39 @@
   color: var(--muted);
   font: var(--type-caption);
 }
-/* 阶段回复与最终正文共用排版基线，不继承活动记录等外层的小字号。 */
-.archer-progress-paragraph,
+/* 过程说明退居次级阅读色，与最终答复拉开主次层级；正文尺度保持一致。 */
+.archer-progress-paragraph {
+  color: var(--secondary);
+  font: var(--type-body);
+  margin-block: var(--space-2);
+}
 .archer-assistant-answer {
   color: var(--text);
   font: var(--type-body);
 }
-.archer-progress-paragraph {
-  margin-block: var(--space-3);
-}
+/* 交互卡片采用单层边框与轻量阴影，保持与工作区一致的紧凑密度。 */
 .archer-interaction {
-  padding: var(--space-4);
-  border: 1px solid var(--border);
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  box-shadow: 0 1px 2px rgb(var(--shadow-tint) / 5%);
 }
 .archer-interaction header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   margin-bottom: var(--space-2);
+  color: var(--text);
+}
+.archer-interaction header svg {
+  margin-top: 2px;
+  flex-shrink: 0;
 }
 .archer-interaction header strong {
-  font: var(--type-ui);
-  font-weight: var(--weight-medium);
+  font-size: var(--size-navigation);
+  line-height: var(--line-ui);
+  font-weight: var(--weight-semibold);
 }
 .archer-interaction-meta {
   margin-left: auto;
@@ -58,8 +68,10 @@
 }
 .archer-interaction footer {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
+  margin-top: 10px;
 }
 
 .archer-viewport-shell {
@@ -138,11 +150,19 @@
   margin-left: 0;
 }
 .archer-assistant-answer {
-  margin-top: var(--space-5);
+  margin-top: var(--space-3);
 }
-.archer-answer-results,
-.archer-answer-actions {
+.archer-answer-results {
   margin-top: var(--space-2);
+}
+.archer-answer-actions {
+  margin-top: var(--space-1);
+  opacity: 0.55;
+  transition: opacity 120ms ease;
+}
+.archer-assistant-answer:hover .archer-answer-actions,
+.archer-assistant-answer:focus-within .archer-answer-actions {
+  opacity: 1;
 }
 .archer-interaction-record {
   margin-block: var(--space-3);
@@ -234,9 +254,12 @@
 
 .ui-message { min-width: 0; font: var(--type-body); color: var(--text); }
 .ui-message[data-role='user'] { width: fit-content; max-width: 85%; margin-left: auto; }
-.ui-message[data-role='user'] > .ui-message-body { padding: var(--space-3); background: var(--bubble); border-radius: var(--radius-panel); }
+.ui-message[data-role='user'] > .ui-message-body { padding: var(--space-2) var(--space-4); background: var(--bubble); border: 1px solid var(--border-soft); border-radius: calc(var(--radius-panel) + var(--space-1)); box-shadow: var(--shadow-composer); }
 .ui-message-body { overflow-wrap: anywhere; }
-.ui-message-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
+.ui-message-actions { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); color: var(--muted); font: var(--type-caption); }
+.ui-message[data-role='user'] > .ui-message-actions { opacity: 0; transition: opacity 120ms ease; }
+.ui-message[data-role='user']:hover > .ui-message-actions,
+.ui-message[data-role='user']:focus-within > .ui-message-actions { opacity: 1; }
 
 /* 记录标题共用按钮交互，视觉保持轻量行；明细仍独立承载正文。 */
 :is(.archer-interaction-record, .ui-record-surface) > [data-slot="collapsible-trigger"] {

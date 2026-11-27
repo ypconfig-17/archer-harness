@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../primitives/Icon.js';
 import { Spinner } from './Spinner.js';
 import {
@@ -71,15 +71,37 @@ export function Tool({
   );
 }
 
-/** 只接收已获准展示的文本；用户的展开选择优先于流式默认值。 */
+/** 只接收已获准展示的文本；流式思考期间自动展开，完成后自动收起并保留思考耗时。 */
 export function Reasoning({ text, running = false }: { text: string; running?: boolean }) {
   const [open, setOpen] = useState<boolean>();
+  const [duration, setDuration] = useState<number>();
+  const startedAt = useRef<number | undefined>(undefined);
+  const wasRunning = useRef(running);
+
+  useEffect(() => {
+    if (running) {
+      if (startedAt.current === undefined) startedAt.current = Date.now();
+      wasRunning.current = true;
+      return;
+    }
+    if (wasRunning.current) {
+      wasRunning.current = false;
+      if (startedAt.current !== undefined) {
+        const seconds = Math.max(1, Math.round((Date.now() - startedAt.current) / 1000));
+        setDuration(seconds);
+      }
+      // 思考结束时若未手动固定展开，则自动折叠回单行摘要。
+      setOpen(previous => (previous === true ? false : previous));
+    }
+  }, [running]);
+
   const line = (
     <TraceLine status={running ? 'running' : undefined}>
       <TraceIcon>
         {running ? <Spinner label="正在思考" /> : <Icon name="spark" size="sm" />}
       </TraceIcon>
       <TraceTitle>{running ? '正在思考' : '思考记录'}</TraceTitle>
+      {!running && duration !== undefined && <TraceDescription>{duration}s</TraceDescription>}
     </TraceLine>
   );
   if (!text) return line;

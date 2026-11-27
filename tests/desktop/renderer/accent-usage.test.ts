@@ -99,15 +99,15 @@ it('主页导航、当前活动、输入与主操作实际消费强调色', () =
   expect(readLibrary('ai/PromptInput.tsx')).toContain('variant = "default"');
 });
 
-it('会话选中使用浅强调背景，普通悬停保持中性', () => {
+it('会话选中使用中性浅表面，普通悬停保持中性', () => {
   const css = read('navigation/navigation.css');
-  // 选择跟随强调色 Token，避免固定色值破坏深浅主题与自定义强调色。
+  // 会话选中保持中性表面，避免与项目行的强调图标冲突。
   expect(
     declarations(css, '.app-sidebar [data-sidebar=\'menu-button\']:hover'),
   ).toContain('var(--surface-hover)');
   expect(
     declarations(css, '.app-sidebar [data-sidebar=\'menu-sub-button\'][data-active]'),
-  ).toContain('var(--accent-subtle)');
+  ).toContain('var(--surface-selected)');
   expect(declarations(css, '.search')).toContain('transparent');
   expect(css).not.toContain('inset 2px');
   // 不再维护第二套行与分组样式。
@@ -149,4 +149,12 @@ it('成功、失败、警告与暂停仍使用独立语义色，运行状态不�
     'theme/design-tokens.css',
   ].map(read).join('\n');
   expect(allCss).not.toContain('--run-active');
+});
+
+it('项目行不渲染折叠箭头，保持文件夹图标为首元素并由分组行控制展开', () => {
+  const sidebar = read('navigation/Sidebar.tsx');
+  expect(sidebar).toContain('render={<CollapsibleTrigger />}');
+  expect(sidebar).toContain('<Icon name="folder" size="md" />');
+  expect(sidebar).not.toContain('chevron-down');
+  expect(sidebar).not.toContain('chevron-right');
 });

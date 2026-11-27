@@ -196,14 +196,10 @@
 .conversation-column {
   position: relative;
 }
-/* 悬浮在滚动视口底部上方，避免插入文档流引起阅读内容跳动。 */
+/* 停靠在输入区上沿靠右位置，给正文阅读保留完整视口，不压住段落或表格。 */
 .jump-latest {
-  position: absolute;
-  left: 50%;
-  bottom: var(--space-3);
-  z-index: 3;
-  transform: translateX(-50%);
-  display: flex;
+  align-self: flex-end;
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--control-height);
@@ -215,12 +211,36 @@
   color: var(--secondary);
   font: var(--type-caption);
 }
+.user-image-trigger {
+  display: block;
+  margin-top: var(--space-2);
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-small);
+  background: var(--canvas);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.user-image-trigger img {
+  display: block;
+  max-width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+}
+.user-image-lightbox {
+  display: block;
+  max-width: 100%;
+  max-height: 75dvh;
+  margin: 0 auto;
+  object-fit: contain;
+}
+/* 外层仅负责间距与聚焦轮廓，显式清零边框与底色，由内部 InteractionCard 承担单层卡片表面。 */
 .pending-interaction {
-  padding: var(--space-4);
   margin-bottom: var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--panel);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   font: var(--type-ui);
 }
 .pending-interaction header {
@@ -229,7 +249,9 @@
   gap: 8px;
 }
 .pending-interaction p {
-  margin: 10px 0;
+  margin: 0 0 var(--space-2);
+  color: var(--secondary);
+  font: var(--type-navigation);
   line-height: var(--line-ui);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -242,26 +264,73 @@
   overflow: auto;
   line-height: var(--line-caption);
 }
+/* 选项列表下方的紧凑单行自定义输入，减少待确认卡片的纵向占用 */
+.pending-inline-answer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  min-height: 30px;
+  border-bottom: 1px solid var(--border-default);
+  transition: border-color var(--motion-fast) var(--ease-standard);
+}
+
+.pending-inline-answer:focus-within {
+  border-bottom-color: var(--accent);
+}
+
+.pending-inline-answer-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.pending-inline-answer input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  color: var(--text);
+  font: var(--type-navigation);
+}
+
+.pending-inline-answer input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 .pending-interaction textarea {
   display: block;
   width: 100%;
-  min-height: 56px;
+  min-height: 34px;
   max-height: 140px;
+  field-sizing: content;
   resize: vertical;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
-  background: var(--control-surface);
-  padding: 8px;
   background: var(--canvas);
+  padding: 6px 10px;
   color: var(--text);
-  margin-top: 8px;
+  font: var(--type-navigation);
+  line-height: var(--line-ui);
+  margin-top: var(--space-2);
 }
 .pending-options {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
+  gap: var(--space-1);
+  margin-top: 0;
   flex-direction: column;
   align-items: stretch;
 }
@@ -271,35 +340,43 @@
   align-items: start;
   gap: var(--space-2);
   width: 100%;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
+  padding: 6px 10px;
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--text);
+  cursor: pointer;
   text-align: left;
-  font: var(--type-ui);
+  font: var(--type-navigation);
+  line-height: var(--line-ui);
   overflow-wrap: anywhere;
+  transition: background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease;
+}
+.pending-option [data-slot="radio-group-item"] {
+  margin-top: 1px;
+}
+.pending-option:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
 }
 .pending-option[data-selected] {
   border-color: var(--accent);
-  background: var(--accent-subtle);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface-raised));
   color: var(--text);
 }
-.pending-answer-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 10px;
-  color: var(--secondary);
-  font-size: var(--size-caption);
-  line-height: var(--line-caption);
-}
-.pending-details {
-  margin-top: 10px;
+.pending-clear-choice {
+  align-self: flex-start;
+  padding-inline: var(--space-1);
   color: var(--muted);
-  font-size: var(--size-caption);
-  line-height: var(--line-caption);
+  font: var(--type-caption);
 }
-.pending-details > [data-slot="collapsible-trigger"] {
-  cursor: pointer;
+.pending-clear-choice:hover {
+  color: var(--text);
+}
+.pending-footer-hint {
+  margin-right: auto;
+  color: var(--muted);
+  font: var(--type-caption);
 }
 .composer-context {
   display: flex;
@@ -355,9 +432,9 @@
   margin-top: 12px;
 }
 
-/* 授权以单层容器承载判断信息，程序聚焦不叠加外环。 */
-.pending-interaction:focus { outline: none; }
-.pending-interaction:focus-visible { outline: 1px solid var(--border); outline-offset: var(--space-1); }
+/* 授权以单层卡片承担边界，容器自身程序聚焦不叠加外环，由内部控件各自承担 focus-visible。 */
+.pending-interaction:focus,
+.pending-interaction:focus-visible { outline: none; }
 .pending-command-kind {
   display: inline-flex;
   align-items: center;

@@ -1,7 +1,7 @@
 /** 技能包资源：只读清单、路径约束与受限读取；脚本只允许查看，不在这里执行。 */
-import { readdirSync, statSync } from 'node:fs';
-import { readFile, realpath, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { constants, lstatSync, readdirSync, statSync } from 'node:fs';
+import { open, realpath } from 'node:fs/promises';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { OperationRejected } from '@archer/contracts';
 import type { SkillResource } from '@archer/contracts';
 import { contentRevision } from './hash.js';
@@ -10,7 +10,8 @@ export const SKILL_RESOURCE_ROOTS = ['references', 'scripts', 'assets'] as const
 /** 只有参考文档和脚本正文可读；assets 用于展示或复制，不当作文本加载。 */
 export const SKILL_READABLE_ROOTS = ['references', 'scripts'] as const;
 export const SKILL_RESOURCE_LIST_LIMIT = 100;
-export const SKILL_RESOURCE_MAX_BYTES = 32_768;
+export const SKILL_RESOURCE_PAGE_BYTES = 32_768;
+export const SKILL_RESOURCE_MAX_BYTES = 262_144;
 
 export interface SkillResourceListing {
   readonly resources: readonly SkillResource[];
@@ -42,7 +43,12 @@ export function listSkillResources(directory: string): SkillResourceListing {
       resources.push({ path: next, size });
     }
   };
-  for (const root of SKILL_RESOURCE_ROOTS) visit(join(directory, root), root);
+  for (const root of SKILL_RESOURCE_ROOTS) {
+    const absolute = join(directory, root);
+    // 根目录本身也不能通过符号链接把其他目录的文件名写进能力声明。
+    try { if (lstatSync(absolute).isDirectory()) visit(absolute, root); }
+    catch (error) { if (!ignored(error)) throw error; }
+  }
   return { resources, truncated };
 }
 
@@ -61,32 +67,82 @@ export interface SkillResourceContent {
   readonly path: string;
   readonly content: string;
   readonly revision: string;
+  readonly nextOffset?: number;
 }
 
 /**
- * 读取前用 realpath 固定真实目标并校验仍在技能目录内，符号链接不能逃逸来源边界。
- * 上限按磁盘上的完整文件大小判断，不先读入内存。
+ * 文件大小与页大小分别限制 I/O 和模型输入。下一页须匹配整份文件的内容 revision，
+ * 防止文件修改后把两份不同快照拼成一份文档。
  */
-export async function readSkillResource(directory: string, path: string, signal: AbortSignal): Promise<SkillResourceContent> {
+export async function readSkillResource(
+  directory: string,
+  path: string,
+  signal: AbortSignal,
+  offset = 0,
+  expectedRevision?: string,
+): Promise<SkillResourceContent> {
   if (signal.aborted) throw new OperationRejected('Skill resource reading was cancelled before access.', 'ABORTED');
   const normalized = normalizeResourcePath(path);
-  const root = await realpath(directory);
+  const skillRoot = await realpath(directory);
+  const resourceRoot = join(skillRoot, normalized.split('/')[0]!);
   let target: string;
   try { target = await realpath(join(directory, ...normalized.split('/'))); }
   catch (error) {
     if (ignored(error)) throw new OperationRejected(`Skill resource ${normalized} does not exist.`, 'INVALID_ARGUMENT');
     throw error;
   }
-  if (!target.startsWith(`${root}/`)) {
-    throw new OperationRejected('Skill resource resolves outside its package.', 'PERMISSION_DENIED');
+  const resourcePath = relative(resourceRoot, target);
+  if (resourcePath === '..' || resourcePath.startsWith(`..${sep}`) || isAbsolute(resourcePath)) {
+    throw new OperationRejected('Skill resource resolves outside its allowed directory.', 'PERMISSION_DENIED');
   }
-  const info = await stat(target);
-  if (!info.isFile()) throw new OperationRejected('Skill resources must be regular files.', 'INVALID_ARGUMENT');
-  if (info.size > SKILL_RESOURCE_MAX_BYTES) {
-    throw new OperationRejected(`Skill resource ${normalized} exceeds the ${SKILL_RESOURCE_MAX_BYTES} byte limit.`, 'INVALID_ARGUMENT');
+  const file = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+  const bytes = await (async () => {
+    try {
+      const info = await file.stat();
+      if (!info.isFile()) throw new OperationRejected('Skill resources must be regular files.', 'INVALID_ARGUMENT');
+      if (info.size > SKILL_RESOURCE_MAX_BYTES) throw resourceTooLarge(normalized);
+      // 最多多读一个字节，即使文件并发增长也不会无界读取。
+      const buffer = Buffer.allocUnsafe(info.size + 1);
+      let count = 0;
+      while (count < buffer.length) {
+        signal.throwIfAborted();
+        const { bytesRead } = await file.read(buffer, count, buffer.length - count, count);
+        if (!bytesRead) break;
+        count += bytesRead;
+      }
+      if (count > SKILL_RESOURCE_MAX_BYTES) throw resourceTooLarge(normalized);
+      if (count > info.size || (await file.stat()).mtimeMs !== info.mtimeMs) {
+        throw new OperationRejected('Skill resource changed while reading. Retry from the beginning.', 'CONFLICT');
+      }
+      signal.throwIfAborted();
+      return buffer.subarray(0, count);
+    } finally {
+      await file.close();
+    }
+  })();
+  const revision = contentRevision(bytes);
+  if (offset > 0 && !expectedRevision) {
+    throw new OperationRejected('Pass the revision from the previous page when continuing.', 'INVALID_ARGUMENT');
   }
-  const bytes = await readFile(target, { signal });
-  const content = bytes.toString('utf8');
-  if (content.includes('\u0000')) throw new OperationRejected('Skill resources must be UTF-8 text.', 'INVALID_ARGUMENT');
-  return { path: normalized, content, revision: contentRevision(bytes) };
+  if (expectedRevision !== undefined && expectedRevision !== revision) {
+    throw new OperationRejected('Skill resource changed. Retry from the beginning.', 'CONFLICT');
+  }
+  const isContinuation = (index: number) => (bytes[index]! & 0xc0) === 0x80;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > bytes.length || isContinuation(offset)) {
+    throw new OperationRejected('Offset must be a valid UTF-8 byte boundary.', 'INVALID_ARGUMENT');
+  }
+  let end = Math.min(offset + SKILL_RESOURCE_PAGE_BYTES, bytes.length);
+  // 收回到完整 UTF-8 字符边界，中文等多字节字符不会跨页损坏。
+  while (end > offset && isContinuation(end)) end--;
+  let content: string;
+  try { content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(offset, end)); }
+  catch { throw new OperationRejected('Skill resources must be UTF-8 text.', 'INVALID_ARGUMENT'); }
+  if (content.includes('\u0000') || end === offset && offset < bytes.length) {
+    throw new OperationRejected('Skill resources must be UTF-8 text.', 'INVALID_ARGUMENT');
+  }
+  return { path: normalized, content, revision, ...(end < bytes.length ? { nextOffset: end } : {}) };
+}
+
+function resourceTooLarge(path: string) {
+  return new OperationRejected(`Skill resource ${path} exceeds the ${SKILL_RESOURCE_MAX_BYTES} byte limit.`, 'INVALID_ARGUMENT');
 }

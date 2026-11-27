@@ -3,8 +3,6 @@ import { settingsMatches } from '../../lib/settings-search';
 import {
   BASE_THEMES,
   COLOR_THEMES,
-  baseThemeDefinition,
-  colorThemeDefinition,
   normalizeHex,
   resolveTheme,
   themeAccentFill,
@@ -285,10 +283,6 @@ function AppearancePreferences() {
     colorTheme: prefs.colorTheme,
     customAccent: prefs.customAccent,
   }, systemDark).appearance;
-  const base = baseThemeDefinition(prefs.baseTheme);
-  const accentLabel = prefs.colorTheme === 'custom'
-    ? `自定义 ${prefs.customAccent}`
-    : colorThemeDefinition(prefs.colorTheme).label;
   const accentFill = themeAccentFill(prefs.colorTheme, prefs.customAccent, resolved);
 
   return <div className="appearance-page">
@@ -421,12 +415,11 @@ function AppearancePreferences() {
       <div className="appearance-reset">
         <div className="appearance-reset-copy">
           <strong>恢复默认外观</strong>
-          <span>深色 · Graphite · Graphite Iris</span>
+          <span>浅色 · Pure · Graphite Iris</span>
         </div>
         <Button variant="secondary" onClick={prefs.resetAppearance}>恢复默认</Button>
       </div>
     </div>
-    <AppearanceLivePreview combo={`${base.label} · ${accentLabel}`} />
   </div>;
 }
 
@@ -467,71 +460,6 @@ function CustomAccentEditor({ value, onChange }: { value: string; onChange(hex: 
       {valid ? '输入完整色值即可即时应用' : '请输入 #RRGGBB'}
     </span>
   </div>;
-}
-
-/** 实时预览复用真实主题 Token；组合名称只做说明，不参与配色计算。 */
-function AppearanceLivePreview({ combo }: { combo: string }) {
-  const [open, setOpen] = useState(true);
-  return <aside className="appearance-preview-dock" aria-label="主页实时预览">
-    <header className="appearance-preview-bar">
-      <Button variant="ghost" size="sm" className="appearance-preview-toggle"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <Icon name={open ? 'chevron-down' : 'chevron-right'} size="sm" />
-        <span>主页实时预览</span>
-      </Button>
-      <span className="appearance-preview-combo">{combo}</span>
-    </header>
-    {open && <div className="theme-preview" aria-hidden="true">
-      <div className="theme-preview-rail">
-        <span className="theme-preview-mark" />
-        <span className="theme-preview-rail-icon is-active"><Icon name="compose" size="sm" /></span>
-        <span className="theme-preview-rail-icon"><Icon name="drive" size="sm" /></span>
-        <span className="theme-preview-rail-icon"><Icon name="settings" size="sm" /></span>
-      </div>
-      <div className="theme-preview-nav">
-        <span className="theme-preview-brand">Archer</span>
-        <span className="theme-preview-nav-row is-selected"><Icon name="compose" size="xs" />新对话</span>
-        <span className="theme-preview-nav-row"><span className="theme-preview-dot is-running" />支付回调修复</span>
-        <span className="theme-preview-nav-row"><span className="theme-preview-dot" />上下文整理</span>
-        <span className="theme-preview-nav-label">今天</span>
-        <span className="theme-preview-nav-row is-muted">检查器布局</span>
-      </div>
-      <div className="theme-preview-main">
-        <div className="theme-preview-heading">
-          <span>支付回调修复</span>
-          <span className="theme-preview-badge is-running">运行中</span>
-        </div>
-        <div className="theme-preview-card">
-          <span className="theme-preview-avatar">A</span>
-          <div className="theme-preview-copy">
-            <span className="theme-preview-agent">Archer Agent</span>
-            <span className="theme-preview-line">把会话列表整理成按轮次分组，并保留执行详情。</span>
-          </div>
-        </div>
-        <div className="theme-preview-actions">
-          {/* 预览用真实按钮渲染，主题切换时反映的才是生产外观；预览不可聚焦。 */}
-          <Button variant="default" size="sm" tabIndex={-1} className="theme-preview-action">继续执行</Button>
-          <Button variant="secondary" size="sm" tabIndex={-1} className="theme-preview-action">查看详情</Button>
-          <span className="theme-preview-link">强调文字</span>
-        </div>
-        <div className="theme-preview-selected">
-          <Icon name="check" size="xs" />
-          <span>已选中的上下文条目</span>
-        </div>
-        <div className="theme-preview-input">
-          <span>描述下一步任务…</span>
-          <kbd>↵</kbd>
-        </div>
-        <div className="theme-preview-tags">
-          <span className="theme-preview-badge is-success">成功</span>
-          <span className="theme-preview-badge is-warning">等待</span>
-          <span className="theme-preview-badge is-danger">失败</span>
-        </div>
-      </div>
-    </div>}
-  </aside>;
 }
 
 /** 关于页保留最近读取的运行信息，同时单独呈现当前连接失败，避免把缓存误报为健康。 */

@@ -99,7 +99,8 @@ export function activitySections(
       const entry = item.entry;
       const isPending = item.turnId === pending?.turnId && entry.effectId === pending.effectId;
       ordinary = compact
-        ? !isPending && !declaredPlan(entry) && !isHumanInteraction(entry)
+        ? !isPending && !isHumanInteraction(entry) && !entry.humanRequest
+          && (entry.end?.type !== 'effect.unknown' || Boolean(entry.abandonedReason))
         : !isPending && !declaredPlan(entry) && !isHumanInteraction(entry)
         && (!entry.humanRequest || entry.humanRequest.resumed)
         && entry.end?.type !== 'effect.cancelled'
@@ -129,4 +130,29 @@ export function activityWindow(items: readonly ActivityItem[], ended: boolean) {
   if (calls.length <= 6) return { earlier: [] as readonly ActivityItem[], recent: items };
   const previous = calls[calls.length - 7]!;
   return { earlier: items.slice(0, previous + 1), recent: items.slice(previous + 1) };
+}
+
+
+/** 只采用已提交的公开正文。截断与错误推理只供活动页诊断。 */
+export function publicProgress(entry: EffectEntry) {
+  const end = entry.end;
+  if (end?.type !== 'effect.completed' || end.data.effectType !== 'INFER'
+    || end.data.result.stopReason === 'length') return '';
+  return assistantText(end.data.result.content);
+}
+
+/** 每个连续片段独立收敛，跨用户输入、审批或待对账记录均保留原位置。
+ * 工具开始不会顶掉上一句公开进展。只有收到新正文才用流式预览接替它。
+ */
+export function readingWindow(items: readonly ActivityItem[], current: boolean, finalEffectId?: string) {
+  const rows: ActivityItem[] = [];
+  let feedback: Extract<ActivityItem, { kind: 'effect' }> | undefined;
+  for (const item of items) {
+    if (item.kind === 'effect' && item.entry.effectType === 'INFER') {
+      if (item.entry.effectId === finalEffectId || !publicProgress(item.entry)) continue;
+      if (current && !item.entry.reviewCandidate) feedback = item;
+    }
+    rows.push(item);
+  }
+  return { rows, feedback };
 }

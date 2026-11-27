@@ -115,15 +115,61 @@ describe('本地技能包 Provider', () => {
     await writeFile(outside, 'secret');
     await mkdir(join(directory, 'review', 'references'), { recursive: true });
     await symlink(outside, join(directory, 'review', 'references', 'escape.md'));
-    await resource(directory, 'review', 'references/large.md', 'x'.repeat(32_769));
+    await resource(directory, 'review', 'references/large.md', 'x'.repeat(262_145));
     await resource(directory, 'review', 'references/binary.md', 'a\u0000b');
+    await writeFile(join(directory, 'review', 'references', 'invalid.md'), Buffer.from([0xc3, 0x28]));
+    await resource(directory, 'review', 'assets/logo.txt', 'logo');
+    await symlink(join(directory, 'review', 'assets', 'logo.txt'), join(directory, 'review', 'references', 'logo.txt'));
     const camp = await campOf(directory);
     const invoke = (path: string) => camp.resolve(reader(camp).ref, TOOL).invoke({ skill: 'review', path }, { signal: camp.signal });
     await expect(invoke('references/escape.md')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     await expect(invoke('references/large.md')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     await expect(invoke('references/binary.md')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(invoke('references/invalid.md')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(invoke('references/logo.txt')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     expect((camp.list(SKILL)[0]!.metadata.resources as Array<{ path: string }>).map(item => item.path))
-      .toEqual(['references/binary.md', 'references/large.md']);
+      .toEqual(['references/binary.md', 'references/invalid.md', 'references/large.md', 'assets/logo.txt']);
+  });
+
+  it('大资源按 UTF-8 字节分页，继续读取时校验整份文件 revision', async () => {
+    const directory = await root();
+    await package_(directory, 'review', document('review', 'Review changes.'));
+    const text = 'a'.repeat(32767) + '中文检查清单\n';
+    const file = await resource(directory, 'review', 'references/checklist.md', text);
+    const camp = await campOf(directory);
+    const invoke = (input: JsonObject) => camp.resolve(reader(camp).ref, TOOL).invoke(
+      { skill: 'review', path: 'references/checklist.md', ...input }, { signal: camp.signal },
+    ) as Promise<JsonObject>;
+    const first = await invoke({});
+    expect(first).toMatchObject({ output: 'a'.repeat(32767), nextOffset: 32767 });
+    await expect(invoke({ offset: first.nextOffset! })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    const second = await invoke({ offset: first.nextOffset!, revision: first.revision! });
+    expect(String(first.output) + String(second.output)).toBe(text);
+    expect(second.nextOffset).toBeUndefined();
+    await writeFile(file, text + '更新');
+    await expect(invoke({ offset: first.nextOffset!, revision: first.revision! }))
+      .rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('被替换的正文链接和包外资源目录不会被当作本技能内容', async () => {
+    const directory = await root();
+    const file = await package_(directory, 'review', document('review', 'Review changes.'));
+    const external = await root();
+    await writeFile(join(external, 'checklist.md'), 'Outside package.');
+    await symlink(external, join(directory, 'review', 'references'));
+    const camp = await campOf(directory);
+    const [entry] = camp.list(SKILL);
+    expect(entry!.metadata.resources).toBeUndefined();
+    await expect(camp.resolve(reader(camp).ref, TOOL).invoke(
+      { skill: 'review', path: 'references/checklist.md' }, { signal: camp.signal },
+    )).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    const outsideBody = join(external, 'SKILL.md');
+    await writeFile(outsideBody, document('review', 'Outside package.'));
+    await rm(file);
+    await symlink(outsideBody, file);
+    await expect(camp.resolve(entry!.ref, SKILL).load({ signal: camp.signal }))
+      .rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    expect(() => skillsProvider({ roots: [{ source: 'standard', directory }] })).toThrow(/regular SKILL.md/);
   });
 
   it('多个来源分别标记，跨来源重名或能力 ID 冲突明确失败', async () => {
@@ -211,15 +257,22 @@ describe('本地技能包 Provider', () => {
 it('两个真实技能走完发现、加载、读取资源并留下 CALL 事实', async () => {
   const standard = await root();
   await package_(standard, 'code-review', document('code-review', '审查代码质量、发现潜在问题。', 'Review checklist:\n1. Read the diff.\n2. Check types.'));
-  await package_(standard, 'test-generator', document('test-generator', '根据代码生成测试用例。', 'Generate tests:\nRead references/standards.md first.'));
-  await resource(standard, 'test-generator', 'references/standards.md', 'Testing standards: cover failures and boundaries.');
+  // 目录名与 frontmatter 名称不同，模型仍能从声明找到参考文件需要的目录 ID。
+  await package_(standard, 'test-pack', document('test-generator', '根据代码生成测试用例。', 'Generate tests:\nRead references/standards.md first.'));
+  await resource(standard, 'test-pack', 'references/standards.md', 'Testing standards: cover failures and boundaries.');
   const app = createArcher({
     camp: testCamp({ builtins: false, providers: [skillsProvider({ roots: [{ source: 'standard', directory: standard }] })], inference: {
       infer: async effect => {
         const last = effect.messages.at(-1);
         if (last?.role !== 'tool') return toolReply(effect, 'skills.code-review');
-        if (last.content.includes('Review checklist')) return toolReply(effect, 'skills.test-generator');
-        if (last.content.includes('Generate tests')) return toolReply(effect, 'skills.read-resource', { skill: 'test-generator', path: 'references/standards.md' });
+        if (last.content.includes('Review checklist')) return toolReply(effect, 'skills.test-pack');
+        if (last.content.includes('Generate tests')) {
+          const resourceTool = effect.tools?.find(tool => tool.target.capabilityId === SKILL_READ_CAPABILITY_ID);
+          expect(resourceTool?.parameters).toMatchObject({
+            properties: { skill: { enum: ['code-review', 'test-pack'], description: expect.stringContaining('test-generator → test-pack') } },
+          });
+          return toolReply(effect, 'skills.read-resource', { skill: 'test-pack', path: 'references/standards.md' });
+        }
         expect(last.content).toContain('Testing standards');
         return { content: 'Finished.' };
       },
@@ -235,12 +288,39 @@ it('两个真实技能走完发现、加载、读取资源并留下 CALL 事实'
     && item.fact.event.data.effect.type === 'CALL').map(item => (item.fact.event.data.effect as { target: { contractId: string; capabilityId: string } }).target);
   expect(calls).toMatchObject([
     { contractId: 'archer.skill@1', capabilityId: 'code-review' },
-    { contractId: 'archer.skill@1', capabilityId: 'test-generator' },
+    { contractId: 'archer.skill@1', capabilityId: 'test-pack' },
     { contractId: 'archer.tool@1', capabilityId: 'read-resource' },
   ]);
   const results = events.filter(item => item.fact.scope === 'turn' && item.fact.event.type === 'effect.completed');
   expect(JSON.stringify(results)).toContain('Review checklist');
   expect(JSON.stringify(results)).toContain('Testing standards');
+});
+
+it('接近 64 KiB 且含大量换行的有效技能能进入模型工具消息', async () => {
+  const directory = await root();
+  const body = 'text "with quotes"\\more\n'.repeat(2550).trim();
+  const file = document('large', 'Load the complete instructions.', body);
+  expect(Buffer.byteLength(file)).toBeLessThanOrEqual(65_536);
+  expect(Buffer.byteLength(JSON.stringify({ content: body }))).toBeGreaterThan(65_536);
+  await package_(directory, 'large', file);
+  const app = createArcher({ camp: testCamp({
+    builtins: false,
+    providers: [skillsProvider({ roots: [{ source: 'standard', directory }] })],
+    inference: {
+      infer: async effect => {
+        const last = effect.messages.at(-1);
+        if (last?.role !== 'tool') return toolReply(effect, 'skills.large');
+        expect(last.isError).toBeUndefined();
+        expect(JSON.parse(last.content)).toEqual({ content: body, revision: expect.stringMatching(/^[0-9a-f]{64}$/) });
+        return { content: 'Loaded.' };
+      },
+    },
+  }) });
+  cleanups.push(() => app.stop());
+  await app.start();
+  const agent = await app.agents.create({ id: 'large-skill', instructions: 'Load the skill.' });
+  await agent.prompt('Load large.');
+  expect((await agent.getState()).messages.at(-1)?.content).toBe('Loaded.');
 });
 it('容器刷新重新发现新增与删除技能，不重建 Camp', async () => {
   const directory = await root();

@@ -1,8 +1,10 @@
 /** 人工交互（ask）与任务计划（plan）工具的提示词与 Schema。 */
 import type { SchemaDescriptor } from '@archer/contracts';
 
-/** 人工交互工具的自描述。 */
-export const ASK_DESCRIPTION = 'Ask a human for input or approval. Execution waits for a persisted human response.';
+/** 人工交互工具的自描述；明确高返工成本歧义才反问，可自查或低风险默认值不打扰用户。 */
+export const ASK_DESCRIPTION = `Ask a human for input or approval. Execution waits for a persisted human response.
+Use when requirements are ambiguous or involve high-rework choices (e.g., new project stack, architecture, or auth), providing 2-4 concise options when applicable.
+Do not ask for information you can inspect from the workspace, or for trivial/easily reversible defaults.`;
 
 /** ask 工具摘要，供宿主界面展示 */
 export const ASK_SUMMARY = '向人类请求输入或确认，执行等待已提交的答复。';

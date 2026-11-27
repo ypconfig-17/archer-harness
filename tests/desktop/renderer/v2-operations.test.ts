@@ -64,7 +64,7 @@ describe('桌面端 V2 操作投影', () => {
 
     expect(operationCategory(entry)).toBe('read');
     expect(operationSummary(entry)).toEqual({
-      title: '并发只读调用',
+      title: '批量读取',
       target: 'src/a.ts、src/b.ts、src/c.ts 等 4 项',
       detail: '共 4 项',
     });

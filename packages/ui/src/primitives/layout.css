@@ -226,13 +226,13 @@
   @apply bg-muted rounded-2xl;
 }
 
-/* MARK: Radio / Label（设置页选择项） */
+/* MARK: Radio / Label（单选圆环保持清晰描边，避免未选中时呈现为实心灰点） */
 .cn-radio-group {
   @apply grid gap-3;
 }
 
 .cn-radio-group-item {
-  @apply bg-input/90 data-checked:bg-primary data-checked:text-primary-foreground border-transparent flex size-4 shrink-0 rounded-2xl border outline-none after:absolute after:-inset-x-3 after:-inset-y-2 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:border-ring focus-visible:ring-ring/30 focus-visible:ring-3;
+  @apply bg-background border-foreground/25 dark:bg-input/30 dark:border-foreground/30 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground flex size-4 shrink-0 rounded-full border shadow-2xs transition-colors outline-none after:absolute after:-inset-x-3 after:-inset-y-2 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:border-ring focus-visible:ring-ring/30 focus-visible:ring-3;
 }
 
 .cn-radio-group-indicator {

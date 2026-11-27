@@ -1,6 +1,6 @@
 /** 本地技能包 Provider：技能声明来自宿主声明的目录，正文与资源在按需加载时读取。 */
 import { homedir } from 'node:os';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { Contribution, JsonValue, Provider, SchemaDescriptor, Skill, SkillContent, SkillMetadata, Tool, ToolMetadata } from '@archer/contracts';
 import { ArcherError, OperationRejected, SKILL_CONTENT_MAX_BYTES, validateInput } from '@archer/contracts';
@@ -109,6 +109,12 @@ export function skillsProvider(options: SkillsProviderOptions): Provider {
         if (context.signal.aborted) {
           throw new OperationRejected('Skill loading was cancelled before reading.', 'ABORTED');
         }
+        // 正文重读与发现使用同一文件约束，防止用链接或特殊文件替换已注册的 SKILL.md。
+        const info = await lstat(item.file);
+        if (!info.isFile()) throw new OperationRejected('SKILL.md must be a regular file.', 'INVALID_ARGUMENT');
+        if (info.size > SKILL_CONTENT_MAX_BYTES) {
+          throw new OperationRejected(`Skill ${item.name} exceeds the ${SKILL_CONTENT_MAX_BYTES} byte limit.`, 'INVALID_ARGUMENT');
+        }
         const bytes = await readFile(item.file, { signal: context.signal });
         if (bytes.byteLength > SKILL_CONTENT_MAX_BYTES) {
           throw new OperationRejected(`Skill ${item.name} exceeds the ${SKILL_CONTENT_MAX_BYTES} byte limit.`, 'INVALID_ARGUMENT');
@@ -121,11 +127,21 @@ export function skillsProvider(options: SkillsProviderOptions): Provider {
 
   // 读取参考资源是同一 Provider 提供的独立工具能力。
   if (discovered.length) {
+    // 加载函数按 frontmatter 名称投影，资源工具按目录 ID 寻址；两者不同时显式声明对应关系。
+    const aliases = discovered.filter(item => item.id !== item.name)
+      .map(item => `${item.name} → ${item.id}`);
     const schema: SchemaDescriptor = {
       type: 'object',
       properties: {
-        skill: { type: 'string', enum: discovered.map(item => item.id) },
+        skill: {
+          type: 'string',
+          enum: discovered.map(item => item.id),
+          description: 'Package identifier from the enum.'
+            + (aliases.length ? ` Skill name to package identifier: ${aliases.join(', ')}.` : ''),
+        },
         path: { type: 'string', description: READ_RESOURCE_PATH_DESCRIPTION },
+        offset: { type: 'integer', minimum: 0, description: 'For continuation, use nextOffset from the previous page.' },
+        revision: { type: 'string', description: 'Use the revision from the previous page when continuing.' },
       },
       required: ['skill', 'path'],
       additionalProperties: false,
@@ -135,7 +151,6 @@ export function skillsProvider(options: SkillsProviderOptions): Provider {
       summary: READ_RESOURCE_SUMMARY,
       inputSchema: schema,
       execution: 'read',
-      resultView: 'output',
       invoke: async (input, context) => {
         const value = inputOf(schema, input);
         const item = byId.get(value.skill as string);
@@ -147,12 +162,15 @@ export function skillsProvider(options: SkillsProviderOptions): Provider {
           item.directory,
           value.path as string,
           context.signal,
+          value.offset as number | undefined,
+          value.revision as string | undefined,
         );
         return {
           output: resource.content,
           skill: item.id,
           path: resource.path,
           revision: resource.revision,
+          ...(resource.nextOffset === undefined ? {} : { nextOffset: resource.nextOffset }),
         };
       },
     });
@@ -167,3 +185,4 @@ export function skillsProvider(options: SkillsProviderOptions): Provider {
 }
 // 宿主管理入口与 Provider 共用同一格式校验，避免保存后产生无法启动的技能包。
 export { parseSkillFile, discoverSkills } from './manifest.js';
+export { SKILL_RESOURCE_MAX_BYTES, SKILL_RESOURCE_PAGE_BYTES } from './resources.js';

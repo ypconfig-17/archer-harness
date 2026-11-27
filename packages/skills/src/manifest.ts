@@ -1,5 +1,5 @@
 /** SKILL.md 前置元数据解析：只支持 Agent Skills 规范所需的 YAML 子集，不引入额外依赖。 */
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ArcherError, SKILL_CONTENT_MAX_BYTES } from '@archer/contracts';
 import type { SkillResource } from '@archer/contracts';
@@ -119,13 +119,14 @@ export function discoverSkills(rootDirectory: string): SkillManifest[] {
     const skillDirectory = join(directory, entry.name);
     const file = join(skillDirectory, SKILL_FILE_NAME);
     // 先按磁盘大小拒绝，避免为了校验而把超大文件读入内存。
-    let size: number;
-    try { size = statSync(file).size; }
+    let info;
+    try { info = lstatSync(file); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
       throw error;
     }
-    if (size > SKILL_CONTENT_MAX_BYTES) invalid(file, `exceeds the ${SKILL_CONTENT_MAX_BYTES} byte limit`);
+    if (!info.isFile()) invalid(file, 'requires a regular SKILL.md file');
+    if (info.size > SKILL_CONTENT_MAX_BYTES) invalid(file, `exceeds the ${SKILL_CONTENT_MAX_BYTES} byte limit`);
     const bytes = readFileSync(file);
     if (!CAPABILITY_ID.test(entry.name)) invalid(file, 'requires a directory name usable as a capability ID');
     const parsed = parseSkillFile(bytes.toString('utf8'), file);

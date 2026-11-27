@@ -31,6 +31,9 @@ it('客户端按固定引用读取技能正文与资源，拒绝过期引用与�
     const ref = providers.find(item => item.id === 'skills')!.capabilities.find(item => item.ref.capabilityId === 'review')!.ref;
     expect(await client.skillContent(ref)).toMatchObject({ content: 'Check correctness.' });
     expect(await client.skillResource(ref, 'references/checklist.md')).toMatchObject({ path: 'references/checklist.md', content: 'Cover failures and boundaries.' });
+    const large = '中文参考内容。\n'.repeat(4000);
+    await writeFile(join(directory, 'review', 'references', 'large.md'), large);
+    expect(await client.skillResource(ref, 'references/large.md')).toMatchObject({ content: large });
     await expect(client.skillContent({ ...ref, revision: '0'.repeat(64) })).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
     await expect(client.skillResource(ref, 'references/../SKILL.md')).rejects.toMatchObject({ status: 400 });
     await expect(client.skillResource(ref, 'assets/logo.png')).rejects.toMatchObject({ status: 400 });

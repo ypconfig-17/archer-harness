@@ -58,7 +58,7 @@ export function operationSummary(entry: EffectEntry): { title: string; target: s
     });
     const suffix = effect.calls.length > 3 ? ` 等 ${effect.calls.length} 项` : '';
     return {
-      title: '并发只读调用',
+      title: '批量读取',
       target: `${labels.join('、')}${suffix}`,
       detail: `共 ${effect.calls.length} 项`,
     };
@@ -116,7 +116,7 @@ export function operationDisplay(entry: EffectEntry) {
   const summary = operationSummary(entry);
   const icons = {
     '浏览目录': 'folder', '搜索内容': 'search', '查找文件': 'search',
-    '并发只读调用': 'search', '子 Agent 任务': 'spark',
+    '批量读取': 'search', '子 Agent 任务': 'spark',
     '执行命令': 'terminal', '编辑文件': 'pencil', '写入文件': 'pencil',
   } as const;
   const icon: IconName = entry.effectType === 'INFER' ? 'spark'

@@ -92,6 +92,13 @@ export const AGENT_SYSTEM_RULES = `## Operating rules
 - Lead with the answer.
   Explain behavior and boundaries in plain language, using a few decisive source references with
   verified line numbers when available.
+- For a simple question, usually answer in one to three sentences.
+- For routine implementation work, state the delivered result first. Usually add at most three
+  short points covering the location, verification, and remaining limitations as applicable.
+  Omit the sequence of actions already reported in progress updates.
+- For reviews, lead with the highest-impact findings and their evidence.
+  Preserve material failures, uncertainty, and all requested deliverables.
+  Follow explicit requests for depth, tutorials, or complete lists.
 - Keep explanations focused without reducing investigation depth.
   For architecture analysis, explain the governing abstractions, key execution and data flows, the
   reasons and costs of important design choices, and material risks supported by code.

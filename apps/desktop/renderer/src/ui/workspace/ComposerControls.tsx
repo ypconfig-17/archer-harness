@@ -116,7 +116,7 @@ function CommandModePicker({ value, disabled, onChange, workspace, currentTask }
   ] as const;
   return <DropdownMenu>
     <DropdownMenuTrigger
-      className="composer-picker command-picker"
+      className={`composer-picker command-picker${value === 'full' ? ' is-danger-mode' : ''}`}
       disabled={disabled}
       aria-label={currentTask ? '当前任务命令授权' : '项目命令授权'}
       title={`当前工作区：${workspace ?? '未选择'}。命令使用宿主权限。`}

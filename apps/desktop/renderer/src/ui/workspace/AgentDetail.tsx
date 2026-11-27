@@ -21,10 +21,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   PromptInput,
-  PromptInputActionAddAttachments,
-  PromptInputActionMenu,
-  PromptInputActionMenuContent,
-  PromptInputActionMenuTrigger,
   PromptInputBody,
   PromptInputFooter,
   PromptInputTools,
@@ -177,6 +173,18 @@ export function AgentDetail({
   const workspace = state?.workspace?.cwd ?? '工作区';
   // 工作台首页只报已确认事实：文件数来自当前任务已加载的工具回执。
   const changedFiles = useMemo(() => new Set(taskChanges(changeEntries).map(change => change.path)).size, [changeEntries]);
+  // 从最近一次已完成推理的真实用量与输入上限计算上下文占比，缺失时不伪造数字。
+  const contextPercent = useMemo(() => {
+    for (let index = events.length - 1; index >= 0; index--) {
+      const fact = events[index]!.fact;
+      if (fact.scope !== 'turn' || fact.event.type !== 'effect.completed' || fact.event.data.effectType !== 'INFER') continue;
+      const result = fact.event.data.result;
+      const used = result.usage?.promptTokens;
+      const limit = result.contextWindow?.inputLimit ?? result.contextPlan?.inputLimit;
+      if (used !== undefined && limit && limit > 0) return Math.min(100, Math.round((used / limit) * 100));
+    }
+    return undefined;
+  }, [events]);
   const workbenchEntries: readonly WorkbenchEntry[] = [
     { view: 'review', icon: 'file', title: '打开审阅', description: '查看本轮工具记录的文件增删行，无需 Git', meta: changedFiles ? `${changedFiles} 个文件` : '暂无变更' },
     { view: 'workspace', icon: 'git-branch', title: '打开工作区', description: '查看本地 Git 未提交改动，与任务记录无关', meta: '本地 Git' },
@@ -505,7 +513,12 @@ export function AgentDetail({
       </nav>}
       <div className="chat-scroll" ref={scroll} tabIndex={0} aria-label="对话记录" onWheel={event => {
           if (event.deltaY < 0) followScroll.current = false;
-        }} onTouchMove={() => { followScroll.current = false; }} onPointerDown={event => {
+        }} onTouchMove={() => { followScroll.current = false; }} onClickCapture={event => {
+          // 鼠标与键盘展开历史都表示主动阅读，后续流式帧不能把视口拉回底部。
+          if (event.target instanceof Element && event.target.closest('.activity-history button[aria-expanded="false"], .turn-execution-receipt button[aria-expanded="false"]')) {
+            followScroll.current = false;
+          }
+        }} onPointerDown={event => {
           if (event.target === event.currentTarget) followScroll.current = false;
         }} onKeyDown={event => {
           if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) followScroll.current = false;
@@ -544,13 +557,13 @@ export function AgentDetail({
           />}
         </div>
       </div>
-      {awayFromLatest && <Button variant="secondary" size="sm" className="jump-latest" onClick={() => {
-        followScroll.current = true;
-        setAwayFromLatest(false);
-        scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' });
-      }}><Icon name="arrow-down" size="sm" />回到最新</Button>}
       </div>
       <div className="composer-dock"><div className="conversation-width">
+          {awayFromLatest && <Button variant="secondary" size="sm" className="jump-latest" onClick={() => {
+            followScroll.current = true;
+            setAwayFromLatest(false);
+            scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' });
+          }}><Icon name="arrow-down" size="sm" />回到最新</Button>}
           <CurrentPlan events={events} turnId={active?.turnId} />
           {state.execution === 'blocked' && <div className="warning-banner" role="status">原执行能力暂不可用，或需要处理未确认的结果。请由宿主核查 Provider 配置与来源身份。</div>}
           {state.fault && <div className="error-banner" role="alert">暂时无法发送：{state.fault.message}</div>}
@@ -586,12 +599,6 @@ export function AgentDetail({
             </PromptInputBody>
             <PromptInputFooter className="composer-footer">
               <PromptInputTools className="composer-tools">
-                <PromptInputActionMenu>
-                  <PromptInputActionMenuTrigger className="composer-attach" disabled={busy || Boolean(submission)} />
-                  <PromptInputActionMenuContent>
-                    <PromptInputActionAddAttachments label="添加图片或文本文件" disabled={busy || Boolean(submission)} />
-                  </PromptInputActionMenuContent>
-                </PromptInputActionMenu>
                 {active && !submission && <Select items={[{ value: 'followUp', label: '排队下一任务' }, { value: 'steer', label: '补充当前任务' }]} value={mode} disabled={busy} onValueChange={value => setPreferred(String(value) as Mode)}>
                   <SelectTrigger size="sm" className="composer-picker task-mode-picker" aria-label="发送方式">
                     <SelectValue />
@@ -609,11 +616,11 @@ export function AgentDetail({
                   className="composer-picker"
                   disabled={busy || Boolean(submission) || state.execution !== 'ready' || (modelSettings.data?.models.length ?? 0) === 0}
                   aria-label="整理上下文"
-                  title="手动压缩历史对话以释放上下文空间（也可在输入框输入 /compact）"
+                  title={contextPercent !== undefined ? `当前上下文约占窗口 ${contextPercent}%（点击手动压缩，也可输入 /compact）` : '手动压缩历史对话以释放上下文空间（也可在输入框输入 /compact）'}
                   onClick={() => void triggerCompact()}
                 >
                   <Icon name="minimize" size="sm" />
-                  <span>整理上下文</span>
+                  <span>{contextPercent !== undefined ? `${contextPercent}% Context` : '整理上下文'}</span>
                 </Button>}
               </PromptInputTools>
               <DraftComposerSendButton draftKey={`agent:${agentId}`} onStop={active ? () => abort.mutate(active.turnId) : undefined} stopping={cancelling} busy={busy} locked={Boolean(submission)} idleLabel={sendLabel} disabled={!submission && (state.execution !== 'ready' || (modelSettings.data?.models.length ?? 0) === 0)} />

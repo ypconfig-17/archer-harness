@@ -1,6 +1,13 @@
 /** 已提交事件的纯展示投影，不负责执行与调度。 */
 import type { AgentEvent, Effect, EffectType, Snapshot, InferEffect, InferResult, ImageBlock } from '@archer/contracts';
-import { inputText } from './format';
+import { inputText, type DisplayInput } from './format';
+
+/** 用户气泡直接渲染图片缩略图，不再保留冗余的 `[image]` 文本占位。 */
+function userMessageText(input: DisplayInput): string {
+  if (typeof input === 'string') return input;
+  const nonImageBlocks = input.content.filter(block => block.type !== 'image');
+  return nonImageBlocks.length > 0 ? inputText({ content: nonImageBlocks }) : '';
+}
 
 export type TimelineEvent = Snapshot<AgentEvent>;
 type AgentScopeEvent = Omit<TimelineEvent, 'fact'> & { fact: Extract<TimelineEvent['fact'], { scope: 'agent' }> };
@@ -50,6 +57,7 @@ export interface EffectEntry {
   createdAt: number;
   startedAt?: number;
   attempt: number;
+  reviewCandidate?: boolean;
   started?: boolean;
   effect?: Snapshot<Effect>;
   effectType?: EffectType;
@@ -78,6 +86,7 @@ export type TimelineItem =
 export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
   const entries = new Map<string, EffectEntry>();
   const items: TimelineItem[] = [];
+  const lastInference = new Map<string, EffectEntry>();
 
   for (const event of events) {
     if (event.fact.scope === 'agent') {
@@ -91,7 +100,7 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
             kind: 'user',
             seq: event.seq,
             label: COMMAND_LABEL[fact.data.command],
-            text: inputText(fact.data.input),
+            text: userMessageText(fact.data.input),
             images: typeof fact.data.input === 'string' ? [] : fact.data.input.content.filter(block => block.type === 'image'),
             at: fact.data.receivedAt,
           });
@@ -109,7 +118,7 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
             kind: 'user',
             seq: event.seq,
             label: '引导',
-            text: inputText(fact.data.input),
+            text: userMessageText(fact.data.input),
             images: typeof fact.data.input === 'string' ? [] : fact.data.input.content.filter(block => block.type === 'image'),
             at: fact.data.receivedAt,
           });
@@ -214,7 +223,14 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
           effectType: fact.data.effect.type,
         };
         entries.set(fact.data.effectId, entry);
+        if (entry.effectType === 'INFER') lastInference.set(turnId, entry);
         items.push({ kind: 'effect', seq: event.seq, turnId, entry });
+        break;
+      }
+      case 'completion.review.requested': {
+        // afterEffectId 指向触发复核的文件操作；候选正文属于同轮最近一次推理。
+        const candidate = lastInference.get(turnId);
+        if (candidate) candidate.reviewCandidate = true;
         break;
       }
       case 'effect.started': {

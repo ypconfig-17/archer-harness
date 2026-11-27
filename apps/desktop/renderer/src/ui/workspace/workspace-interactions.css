@@ -108,7 +108,7 @@
 
 .activity-rows .process-commentary {
   font: var(--type-body);
-  color: var(--text);
+  color: var(--secondary);
 }
 
 .activity-rows .process-commentary p {
@@ -121,13 +121,29 @@
   font: var(--type-caption);
 }
 
+.activity-history .ui-trace-line:not([data-status]) {
+  color: var(--muted);
+}
+
 .activity-history > [data-slot="collapsible-trigger"] {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  width: fit-content;
   min-height: var(--activity-row-height);
+  padding: 0 var(--space-2) 0 0;
+  border-radius: var(--radius-small);
   cursor: pointer;
   list-style: none;
+  transition: color var(--motion-feedback) ease;
+}
+
+.activity-history > [data-slot="collapsible-trigger"]:hover {
+  color: var(--text);
+}
+
+.activity-history > [data-slot="collapsible-trigger"]:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .activity-history > [data-slot="collapsible-trigger"]::-webkit-details-marker { display: none; }
@@ -204,14 +220,14 @@
   margin-block: 0;
 }
 
-/* 新对话是主操作：抬起一级表面并带轻投影，与搜索、项目树形成三级层次。 */
+/* 新对话与下方导航保持同一平面，悬停才出轻量底色，避免顶部出现独立白框。 */
 .workbench .app-sidebar .new-chat {
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-control);
+  background: transparent;
+  box-shadow: none;
   color: var(--text);
   border-radius: var(--radius-control);
-  padding-inline: var(--space-3);
-  margin-bottom: var(--space-2);
+  padding-inline: var(--space-2);
+  margin-bottom: var(--space-1);
 }
 
 .workbench .app-sidebar .new-chat kbd { color: inherit; }
@@ -324,11 +340,9 @@
 .current-plan-dock.ui-record-surface > [data-slot="collapsible-trigger"] { flex-wrap: nowrap; }
 .current-plan-dock.ui-record-surface > [data-slot="collapsible-trigger"] > strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .current-plan-dock.ui-record-surface ol { padding: var(--space-2) var(--space-3); margin: 0; }
+/* 外层仅作布局容器，边框与卡片表面统一由 InteractionCard 承担，避免双层套娃边框。 */
 .pending-interaction {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--canvas);
-  padding: var(--space-4);
+  margin-bottom: var(--space-2);
   font: var(--type-ui);
 }
 

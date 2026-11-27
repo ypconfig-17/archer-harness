@@ -11,8 +11,10 @@ export function CurrentPlan({ events, turnId }: { events: readonly TimelineEvent
   if (!turnId || !plan) return null;
   const completed = plan.steps.filter(step => step.status === 'completed').length;
   if (completed === plan.steps.length) return null;
-  return <RecordDisclosure className="current-plan-dock" summary={<><Icon name="list" size="sm" /><span className="current-plan-label">当前计划</span><strong>{plan.title}</strong>
+  const stage = plan.steps.find(step => step.status === 'in_progress');
+  return <RecordDisclosure className="current-plan-dock" defaultOpen summary={<><Icon name="list" size="sm" /><span className="current-plan-label">当前计划</span><strong>{stage?.text ?? plan.title}</strong>
       <span>{completed}/{plan.steps.length} · 模型声明</span><Icon name="chevron-down" size="xs" /></>}>
+    {stage && <p>{plan.title}</p>}
     <ol>{plan.steps.map((step, index) => <li key={index} className={step.status === 'in_progress' ? 'is-current' : undefined}>
       <Icon name={step.status === 'completed' ? 'check' : step.status === 'in_progress' ? 'clock' : 'list'} size="xs" />
       <span>{step.text}</span>

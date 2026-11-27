@@ -61,6 +61,8 @@ Contract 声明版本、可序列化元数据和进程内接口。Provider 通�
 
 桌面端「能力来源」展示宿主已接入的 Provider、能力类型和用途。
 
+CLI 与 Server 启动时扫描 `~/.agents/skills` 和 `<HARNESS_DATA_DIR>/skills`。桌面使用内置 Server，可在「设置 → 能力来源 → skills」预览技能正文与参考文件。对话中可以直接说「用 code-review 技能审查这次改动」，模型会根据工具声明按需加载。桌面新建或导入的技能在重启后注册。依赖参考文件的技能应按完整目录放置，例如 `skills/code-review/SKILL.md` 和 `skills/code-review/references/checklist.md`。技能调用外部命令时，仍需要宿主安装对应程序，并符合本轮 Shell 授权。
+
 模型按 Function Calling 名称发起调用，Runtime 将其绑定到含 Provider ID、能力 ID、Contract ID 和来源 revision 的 `CapabilityRef`。执行和恢复沿用该引用。若需要重新分发而原来源无法解析，调用会进入阻塞状态，避免被交给同名的新实现。 [能力引用与执行边界](showcase/architecture.md#能力引用与执行边界)
 
 Camp 刷新 Provider 时先初始化候选，成功后发布新声明。已有借用继续保护旧实例，释放后才清理。 [刷新与借用导读](showcase/architecture.md#刷新时保持已有调用可用)

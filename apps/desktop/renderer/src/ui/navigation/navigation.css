@@ -3,10 +3,14 @@
   padding: var(--space-4) var(--space-3) 0;
 }
 
-/* 选择器需压过后导入的 .workbench .app-sidebar，macOS 才能透出系统毛玻璃。 */
+/* 选择器需压过后导入的 .workbench .app-sidebar；提高不透明度避免浅色下透出壁纸杂色，内层不再叠第二层底色。 */
 [data-platform='darwin'] .workbench .app-sidebar {
   padding-top: 46px;
-  background: color-mix(in srgb, var(--sidebar) 68%, transparent);
+  background: color-mix(in srgb, var(--sidebar) 92%, transparent);
+}
+
+.workbench .app-sidebar > [data-slot='sidebar-inner'] {
+  background: transparent;
 }
 
 /* Provider 只提供导航上下文，实际列宽交给公共 Resizable 面板。 */
@@ -172,8 +176,8 @@ kbd {
  * 不再维护第二套行、分组与折叠样式。
  */
 
-/* 侧栏图标与 14–16px 的导航文字相称；折叠箭头保持小尺寸。 */
-.app-sidebar [data-sidebar='menu-button'] > svg:not(.icon-mini),
+/* 侧栏图标与 14–16px 的导航文字相称；项目行直接以文件夹图标起头，不渲染折叠箭头。 */
+.app-sidebar [data-sidebar='menu-button'] > svg,
 .app-sidebar .new-chat > svg,
 .app-sidebar .search > svg,
 .app-sidebar .settings-entry > svg,
@@ -201,7 +205,7 @@ kbd {
   color: var(--text);
 }
 
-/* 当前项目只在与运行状态同族的强调色上留一处提示：箭头。 */
+/* 当前项目只在与运行状态同族的强调色上留一处提示：文件夹图标。 */
 .app-sidebar [data-sidebar='menu-button'][data-active] > svg:first-child {
   color: var(--accent-muted);
 }
@@ -213,9 +217,9 @@ kbd {
 }
 
 .app-sidebar [data-sidebar='menu-sub-button'][data-active] {
-  background: var(--accent-subtle);
+  background: var(--surface-selected);
   color: var(--text);
-  font-weight: var(--weight-regular);
+  font-weight: var(--weight-medium);
 }
 
 .app-sidebar [data-sidebar='menu-button'][data-active]:hover {
@@ -223,7 +227,7 @@ kbd {
 }
 
 .app-sidebar [data-sidebar='menu-sub-button'][data-active]:hover {
-  background: var(--accent-subtle-hover);
+  background: var(--surface-active);
 }
 
 /* 目录复用统一字阶，以缩进和 medium 区分层级，避免放大后压过会话内容。 */
@@ -234,6 +238,15 @@ kbd {
   /* 行高允许随文字大小偏好增长，避免固定高度裁切文字。 */
   height: auto;
   padding-block: var(--space-1);
+}
+
+/* 选中背景胶囊与目录行左右完全齐平，层级归属通过按钮内部左缩进表达（对齐目录文字起排线）。 */
+.app-sidebar [data-sidebar='menu-sub'] {
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-left: 0;
 }
 
 .app-sidebar [data-sidebar='menu-sub-button'] {
@@ -247,6 +260,7 @@ kbd {
   color: var(--secondary);
   height: auto;
   padding-block: 3px;
+  padding-left: calc(var(--space-2) + var(--icon-ui) + var(--space-2));
   /* 行尾为状态、排队数和「…」菜单预留固定空间，悬停时不挤动标题。 */
   padding-right: calc(var(--space-2) + var(--space-6) + var(--icon-small));
 }

@@ -46,6 +46,10 @@ it('人工选项保持互斥，清除后允许自定义回答', () => {
   act(() => clear.click());
   expect(radios[1]!.getAttribute('aria-checked')).toBe('false');
   expect(container.querySelector('[role="radiogroup"] [aria-checked="true"]')).toBeNull();
+  const inlineInput = container.querySelector<HTMLInputElement>('input[aria-label="回答内容"]');
+  expect(inlineInput).not.toBeNull();
+  expect(inlineInput!.placeholder).toBe('输入其他答案…');
+  expect(container.querySelector('textarea')).toBeNull();
 });
 
 it('未知结果必须先核查确认才能请求重试，勾选不会自动执行', () => {

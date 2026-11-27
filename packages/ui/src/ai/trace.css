@@ -143,15 +143,17 @@
 .archer-plan {
   margin-block: var(--space-3);
 }
-.archer-plan progress {
-  display: block;
-  width: 100%;
-  height: var(--space-1);
+.archer-plan [data-slot="progress"] {
   margin-block: var(--space-2) var(--space-3);
-  accent-color: var(--accent);
 }
-.archer-plan.is-completed progress {
-  accent-color: var(--success);
+.archer-plan [data-slot="progress-track"] {
+  background: var(--border-soft);
+}
+.archer-plan [data-slot="progress-indicator"] {
+  background: var(--accent);
+}
+.archer-plan.is-completed [data-slot="progress-indicator"] {
+  background: var(--success);
 }
 .archer-plan .ui-trace-line[data-plan-status='completed'] > .ui-trace-icon {
   color: var(--success);
@@ -161,39 +163,31 @@
   margin: 0;
 }
 
+.ui-shimmer-text {
+  background: linear-gradient(
+    90deg,
+    currentColor 0%,
+    color-mix(in srgb, currentColor 72%, var(--surface-raised)) 50%,
+    currentColor 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: ui-trace-shimmer 1.7s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ui-trace-chevron {
     transition: none;
   }
 
-  .ui-trace-line[data-status='running'] .ui-trace-title {
+  .ui-trace-line[data-status='running'] .ui-trace-title,
+  .ui-shimmer-text {
     background: none;
     -webkit-text-fill-color: currentColor;
     animation: none;
   }
-}
-
-.archer-plan progress {
-  appearance: none;
-  border: 0;
-  border-radius: var(--radius-small);
-  background: var(--border-soft);
-  overflow: hidden;
-}
-.archer-plan progress::-webkit-progress-bar {
-  background: var(--border-soft);
-}
-.archer-plan progress::-webkit-progress-value {
-  background: var(--accent);
-}
-.archer-plan progress::-moz-progress-bar {
-  background: var(--accent);
-}
-.archer-plan.is-completed progress::-webkit-progress-value {
-  background: var(--success);
-}
-.archer-plan.is-completed progress::-moz-progress-bar {
-  background: var(--success);
 }
 
 /* 紧凑阅读沿用上游 Trace 的就近信息与缩进语法，显式启用，不改变既有页面密度。 */
@@ -209,11 +203,20 @@
 }
 .ui-trace[data-density='compact'] .ui-trace-collapsible-trigger > .ui-trace-line {
   flex: 0 1 auto;
+  min-width: 0;
+}
+.ui-trace[data-density='compact'] .ui-trace-title {
+  flex: none;
 }
 .ui-trace[data-density='compact'] .ui-trace-description {
   margin-left: 0;
   max-width: none;
+  min-width: 0;
   flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 .ui-trace[data-density='compact'] .ui-trace-collapsible-content-inner {
   margin: var(--space-2) 0 var(--space-1) calc(var(--icon-small) / 2);

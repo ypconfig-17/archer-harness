@@ -73,11 +73,31 @@
 .execution-stage-footer {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
   gap: var(--icon-text-gap);
   margin-top: 0;
   padding-top: 0;
   color: var(--secondary);
+  font: var(--type-caption);
+}
+
+.execution-stage-footer > svg,
+.execution-stage-footer > .ui-spinner {
+  flex: none;
+}
+
+.execution-stage-footer > span[title],
+.execution-stage-footer > .execution-current-action {
+  display: block;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.execution-stage-footer small {
+  flex: none;
   font: var(--type-caption);
 }
 

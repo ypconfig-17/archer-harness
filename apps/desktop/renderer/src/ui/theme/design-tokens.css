@@ -183,25 +183,25 @@
  */
 :root {
   color-scheme: light;
-  --bg-app: #F4F5F8;
-  --bg-sidebar: #F1F2F6;
+  --bg-app: #FAFAFA;
+  --bg-sidebar: #FAFAFA;
   --bg-content: #FFFFFF;
-  --surface: #F7F8FB;
-  --surface-subtle: #F2F4F8;
+  --surface: #FAFAFA;
+  --surface-subtle: #F4F4F5;
   --surface-raised: #FFFFFF;
-  --surface-hover: #EAEDF4;
-  --surface-selected: #E0E2E9;
-  --surface-active: #D6D9E0;
+  --surface-hover: #F1F1F3;
+  --surface-selected: #EAEAEF;
+  --surface-active: #E2E2E7;
   --surface-overlay: #FFFFFF;
-  --surface-bubble: #EEF1F8;
-  --border-default: #E3E6EE;
-  --border-subtle: #EDEFF5;
-  --border-strong: #D3D8E3;
-  --text-primary: #232736;
-  --text-secondary: #525C6B;
-  --text-muted: #636D7C;
-  --text-disabled: #9AA2AF;
-  --code-background: #F6F7FA;
+  --surface-bubble: #FFFFFF;
+  --border-default: #F0F0F3;
+  --border-subtle: #F5F5F7;
+  --border-strong: #E2E2E8;
+  --text-primary: #27272A;
+  --text-secondary: #52525B;
+  --text-muted: #71717A;
+  --text-disabled: #A1A1AA;
+  --code-background: #F7F7F8;
   --on-danger: #FFFFFF;
 
   /* 阴影与遮罩取中性主题自己的色相，强调整色与明暗都不参与。 */
@@ -361,52 +361,52 @@
   --on-danger: #2A1013;
 }
 
-:root[data-base-theme="warm"] {
+:root[data-base-theme="pure"] {
   color-scheme: light;
-  --bg-app: #F7F4EF;
-  --bg-sidebar: #F2EEE7;
-  --bg-content: #FFFDF9;
-  --surface: #FAF7F2;
-  --surface-subtle: #F4F0E9;
-  --surface-raised: #FFFDF9;
-  --surface-hover: #ECE6DD;
-  --surface-selected: #E1DBD3;
-  --surface-active: #D8D2C9;
-  --surface-overlay: #FFFDF9;
-  --surface-bubble: #F3EDE4;
-  --border-default: #E6DED3;
-  --border-subtle: #EFE9E0;
-  --border-strong: #D7CBBB;
-  --text-primary: #2B241C;
-  --text-secondary: #5A5045;
-  --text-muted: #6B6155;
-  --text-disabled: #A69C8F;
-  --code-background: #F8F4EE;
+  --bg-app: #FFFFFF;
+  --bg-sidebar: #FAFAFA;
+  --bg-content: #FFFFFF;
+  --surface: #FAFAFA;
+  --surface-subtle: #F4F4F5;
+  --surface-raised: #FFFFFF;
+  --surface-hover: #F2F2F4;
+  --surface-selected: #EBEBEF;
+  --surface-active: #E4E4E9;
+  --surface-overlay: #FFFFFF;
+  --surface-bubble: #FFFFFF;
+  --border-default: #F0F0F3;
+  --border-subtle: #F5F5F7;
+  --border-strong: #E4E4E7;
+  --text-primary: #27272A;
+  --text-secondary: #52525B;
+  --text-muted: #71717A;
+  --text-disabled: #A1A1AA;
+  --code-background: #F7F7F8;
   --on-danger: #FFFFFF;
-  --shadow-tint: 92 74 54;
+  --shadow-tint: 24 24 27;
 }
 
-:root[data-base-theme="warm"][data-appearance="dark"] {
+:root[data-base-theme="pure"][data-appearance="dark"] {
   color-scheme: dark;
-  --bg-app: #100E0B;
-  --bg-sidebar: #15120E;
-  --bg-content: #1A1712;
-  --surface: #241F19;
-  --surface-subtle: #1F1B15;
-  --surface-raised: #2C261F;
-  --surface-hover: #322B24;
-  --surface-selected: #3A342D;
-  --surface-active: #423C34;
-  --surface-overlay: #26211A;
-  --surface-bubble: #241F18;
-  --border-default: #362F26;
-  --border-subtle: #2B251E;
-  --border-strong: #463D31;
-  --text-primary: #F0E9DE;
-  --text-secondary: #B5A997;
-  --text-muted: #9B8F7D;
-  --text-disabled: #6F6558;
-  --code-background: #1E1A14;
+  --bg-app: #09090B;
+  --bg-sidebar: #0D0D10;
+  --bg-content: #111113;
+  --surface: #18181B;
+  --surface-subtle: #141417;
+  --surface-raised: #202024;
+  --surface-hover: #242429;
+  --surface-selected: #2D2D33;
+  --surface-active: #34343B;
+  --surface-overlay: #1A1A1E;
+  --surface-bubble: #18181B;
+  --border-default: #27272A;
+  --border-subtle: #1F1F23;
+  --border-strong: #3F3F46;
+  --text-primary: #F4F4F5;
+  --text-secondary: #A1A1AA;
+  --text-muted: #8C8C96;
+  --text-disabled: #52525B;
+  --code-background: #161619;
   --on-danger: #2A1013;
   --shadow-tint: 0 0 0;
 }
@@ -463,6 +463,18 @@
   --accent-default: #E28AA5;
   --accent-text: #F0A6BE;
   --accent-foreground: #101218;
+}
+
+:root[data-theme="ink-black"]:not([data-appearance="dark"]) {
+  --accent-default: #18181B;
+  --accent-text: #18181B;
+  --accent-foreground: #FAFAFA;
+}
+
+:root[data-theme="ink-black"][data-appearance="dark"] {
+  --accent-default: #F4F4F5;
+  --accent-text: #E4E4E7;
+  --accent-foreground: #18181B;
 }
 
 /*
@@ -540,7 +552,8 @@
   --shadow-popover: var(--shadow-overlay);
   --surface-floating: var(--surface-overlay);
   --surface-frame: var(--bg-app);
-  --surface-composer: color-mix(in srgb, var(--surface-subtle) 80%, var(--surface));
+  /* 输入区与主阅读面保持同一底色，靠细边界与聚焦环区分控制层，避免出现灰块补丁。 */
+  --surface-composer: var(--bg-content);
 }
 
 /* 窗口与滚动回弹区域跟随当前界面主题；首帧版本由构建从本文件生成。 */

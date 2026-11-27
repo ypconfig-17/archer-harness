@@ -323,10 +323,12 @@
 }
 
 /* 授权只使用轻量警示，正文和主要操作仍遵循共享控件层级。 */
+.pending-interaction.pending-command .archer-interaction,
 .pending-interaction.pending-command {
   border-color: var(--warning-border);
 }
 
+.pending-interaction.pending-command .archer-interaction > header,
 .pending-interaction.pending-command > header {
   color: var(--warning);
 }

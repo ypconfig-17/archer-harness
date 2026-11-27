@@ -37,8 +37,8 @@ it('设置主体不是模态，具有返回应用、搜索与独立分类导航'
   expect(html).toContain('hidden="" aria-label="模型设置内容"');
   const appearance = html.slice(html.indexOf('aria-label="外观与主题内容"'));
   expect(appearance).toMatch(/role="radiogroup"[^>]*aria-label="界面主题"/);
-  expect(appearance).toContain('aria-label="主页实时预览"');
-  expect(appearance.match(/role="radio"/g)).toHaveLength(9);
+  expect(appearance).not.toContain('aria-label="主页实时预览"');
+  expect(appearance.match(/role="radio"/g)).toHaveLength(10);
   expect(appearance).toContain('Graphite Iris');
   expect(appearance).toContain('Dusty Rose');
   expect(appearance).toContain('恢复默认');

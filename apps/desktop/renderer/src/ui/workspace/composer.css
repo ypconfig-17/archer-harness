@@ -1,16 +1,15 @@
 .composer {
   background: var(--surface-composer);
   border: 1px solid var(--border);
-  border-radius: var(--radius-composer);
-  padding: var(--space-4);
-  box-shadow: none;
+  border-radius: calc(var(--radius-composer) + var(--space-1));
+  padding: var(--space-3) var(--space-4);
+  box-shadow: var(--shadow-composer);
   transition: border-color .16s ease, box-shadow .16s ease;
 }
 
-/* 输入区聚焦是主页最频繁的强调点：边界使用实心 Accent，并叠加统一焦点环。 */
+/* 输入区聚焦时仅强调外层描边，不叠加第二层焦点光圈，保持单一细边界。 */
 .composer:focus-within {
   border-color: var(--accent);
-  box-shadow: var(--focus-ring);
 }
 
 /* 官方 Input Group 只提供结构；输入区外观仍由 .composer 这一层表达，避免框中框。
@@ -33,7 +32,7 @@
 }
 
 .composer [data-slot='input-group-addon'][data-align='block-end'] {
-  padding: var(--space-3) 0 0;
+  padding: var(--space-2) 0 0;
 }
 
 .composer-tools {
@@ -46,12 +45,6 @@
   flex: 1;
 }
 
-/* 附件入口与三个选择器同高，发送键保留 32px 主操作体量。 */
-.composer-attach {
-  width: var(--control-icon-size);
-  height: var(--control-icon-size);
-}
-
 .composer textarea {
   display: block;
   width: 100%;
@@ -59,9 +52,9 @@
   outline: 0;
   resize: none;
   field-sizing: content;
-  min-height: var(--composer-empty-height);
+  min-height: var(--line-body);
   max-height: 240px;
-  padding: 0 var(--space-1) var(--space-1);
+  padding: 0 var(--space-1);
   font: var(--type-body);
   background: transparent;
   caret-color: var(--accent);
@@ -106,6 +99,10 @@
 .composer-picker:disabled {
   opacity: .55;
   cursor: not-allowed;
+}
+
+.composer-picker.is-danger-mode {
+  color: var(--warning);
 }
 
 .composer-picker svg {

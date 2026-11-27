@@ -98,19 +98,15 @@ function completedWithCall(): TimelineEvent[] {
   return [...base.slice(0, -1), ...call, base.at(-1)!].map((event, index) => ({ ...event, seq: index }) as TimelineEvent);
 }
 
-it('简洁对话提供默认折叠的累计摘要与独立完整活动入口', () => {
+it('简洁对话把历史并入最终答复下的折叠入口', () => {
   const html = renderToStaticMarkup(createElement(EventTimeline, {
     events: completedWithCall(), active: false, compact: true, onInspectActivity: () => {},
   }));
   expect(html).toContain('答复正文');
-  expect(html).toContain('查看全部活动');
-  expect(html).toContain('aria-label="本轮执行摘要"');
-  expect(html).toContain('data-tone="muted"');
-  expect(html).toContain('archer-activity-group');
-  expect(html).toContain('data-closed=""');
+  expect(html).toContain('查看执行过程');
+  expect(html).not.toContain('本轮执行摘要');
+  expect(html).not.toContain('archer-activity-group');
   expect(html).not.toContain('aria-expanded="true"');
-  expect(html).not.toContain('inference-activity-row');
-  expect(html).not.toContain('activity-history');
 });
 
 it('没有工具调用的问答不生成零调用摘要', () => {

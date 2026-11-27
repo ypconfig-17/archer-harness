@@ -412,9 +412,6 @@
   min-height: 0;
   padding: var(--space-5) var(--space-4);
   overflow: auto;
-  /* 细点阵只标示首页是选择面，不引入第二种底色。 */
-  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--border-default) 55%, transparent) 1px, transparent 0);
-  background-size: 18px 18px;
 }
 
 .workbench-home-inner {

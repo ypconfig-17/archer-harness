@@ -3,8 +3,9 @@ import { ProgressParagraph } from './ProgressParagraph';
 import { FinalAnswer } from '../ai-ui/conversation/Content';
 import { ActivityGroup } from './ActivityGroup';
 import {
-  AgentTurn, Button, Dialog, InteractionRecord, Message, MessageHeader, Plan, PlanHistory,
-  Reasoning, Spinner, Tool, Trace, TraceDescription, TurnSummary,
+  AgentTurn, Button, Dialog, InteractionRecord, Message, MessageAction, MessageActions, MessageHeader, Plan, PlanHistory,
+  Reasoning, Spinner, Tool, Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger,
+  TraceDescription, TraceIcon, TraceLine, TraceTitle, TurnSummary,
 } from '@archer/ui';
 import { taskErrorMessage } from '../../lib/task-error';
 import { contextStatus } from '../../lib/context-status';
@@ -12,7 +13,7 @@ import { ContextCompactionStatus } from './ContextCompaction';
 import { record } from '../../lib/operation';
 import type { InferenceProgress, Snapshot } from '@archer/contracts';
 /** 正式消息来自已提交事实，生成中的正文使用独立的临时预览。 */
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ElapsedTime } from './ElapsedTime';
 import { useEffectProgress } from '../../store/progress';
 
@@ -24,7 +25,7 @@ import { assistantText } from '../../lib/format';
 import { buildItems, type TimelineEvent, type EffectEntry } from '../../lib/conversation';
 import { commandResult, durationText, fileChange, operationDisplay, operationState, operationSummary } from '../../lib/operation';
 import { planRecords, taskChanges, type PlanRecord } from '../../lib/task-insights';
-import { activitySections, activityWindow, isHumanInteraction, turnPresentations, type TranscriptSection, type ActivityItem, type TurnPresentation } from '../../lib/transcript';
+import { activitySections, activityWindow, publicProgress, readingWindow, isHumanInteraction, turnPresentations, type TranscriptSection, type ActivityItem, type TurnPresentation } from '../../lib/transcript';
 import { traceStatus, traceTone } from './trace-status';
 
 const TimelineClock = createContext({ active: false, displayTime: undefined as number | undefined });
@@ -69,7 +70,7 @@ function useInferenceFrame(
 }
 
 export function EventTimeline({
-  events, active, agentId, progress, onInspectChanges, cancellingTurnId, executionPaused = false, pendingInteraction, compact = false, onInspectActivity, onInspectInvocation, displayTime,
+  events, active, agentId, progress, onInspectChanges, cancellingTurnId, executionPaused = false, pendingInteraction: pendingSnapshot, compact = false, onInspectActivity, onInspectInvocation, displayTime,
 }: {
   /** 固定预览可显式注入展示时钟，正式页面省略后按本机时间更新。 */
   displayTime?: number;
@@ -87,15 +88,41 @@ export function EventTimeline({
 }) {
   const items = useMemo(() => buildItems(events), [events]);
   const turns = useMemo(() => turnPresentations(items), [items]);
+  // 终态事实可能早于面板快照抵达；已经结束的 Turn 不再提供旧审批表单。
+  const pendingInteraction = pendingSnapshot && turns.get(pendingSnapshot.turnId)?.endedAt === undefined
+    ? pendingSnapshot : undefined;
   // 在分组前剔除已被当前状态替代的通知，避免空分组继续占据轮次间距。
+  const waitingSeq = useMemo(() => {
+    const latest = new Map<string, number>();
+    for (const event of events) {
+      const fact = event.fact;
+      if (fact.scope !== 'turn' || fact.event.type !== 'turn.status') continue;
+      if (fact.event.data.status === 'waiting') latest.set(fact.turnId, event.seq);
+      else latest.delete(fact.turnId);
+    }
+    return latest;
+  }, [events]);
   const visibleItems = useMemo(() => items.filter(item => {
     if (item.kind !== 'notice') return true;
+    if (item.text.startsWith('等待中') && item.turnId
+      && (pendingInteraction?.turnId === item.turnId || turns.get(item.turnId)?.endedAt !== undefined
+        || compact && waitingSeq.get(item.turnId) !== item.seq)) return false;
     if (item.text === 'Agent 已创建' || item.text.startsWith('执行配置已更新')) return false;
     if (item.text === '队列已暂停，恢复后可继续后续任务' || item.text === '队列已恢复') return false;
     return !(item.text === '已请求停止任务，等待执行确认'
       && item.turnId && turns.get(item.turnId)?.endedAt !== undefined);
-  }), [items, turns]);
+  }), [items, turns, compact, waitingSeq, pendingInteraction?.turnId]);
   const sections = useMemo(() => activitySections(visibleItems, pendingInteraction, compact), [visibleItems, pendingInteraction, compact]);
+  // 手动展开的片段在终态到达时仍留在阅读位置；收起后才并入答复下的回执。
+  const [openHistories, setOpenHistories] = useState<ReadonlySet<number>>(() => new Set());
+  function setHistoryOpen(seq: number, open: boolean) {
+    setOpenHistories(previous => {
+      const next = new Set(previous);
+      if (open) next.add(seq);
+      else next.delete(seq);
+      return next;
+    });
+  }
   const entriesByTurn = useMemo(() => {
     const grouped = new Map<string, EffectEntry[]>();
     for (const item of items) {
@@ -108,16 +135,32 @@ export function EventTimeline({
   }, [items]);
   const plans = useMemo(() => planRecords([...entriesByTurn.values()].flat()), [entriesByTurn]);
   const groups = useMemo(() => workspaceGroups(sections), [sections]);
-  const current = [...items].reverse().find(item => item.kind === 'effect');
-  const currentEntries = current?.kind === 'effect' ? entriesByTurn.get(current.turnId) ?? [] : [];
-  const currentTurn = current?.kind === 'effect' ? turns.get(current.turnId) : undefined;
+  // 当前状态锚定到所属 Turn，后续排队输入不会把运行行移到另一条用户消息下面。
+  const latestTurn = [...groups].reverse().find(group => turns.has(group.id));
+  const currentGroup = latestTurn && turns.get(latestTurn.id)?.endedAt === undefined ? latestTurn : undefined;
+  const currentEntries = currentGroup ? entriesByTurn.get(currentGroup.id) ?? [] : [];
   const pendingLocated = pendingInteraction && items.some(item => item.kind === 'effect'
     && item.turnId === pendingInteraction.turnId && item.entry.effectId === pendingInteraction.effectId);
   // 时钟配置不含逐秒状态；只有耗时文字订阅时钟，历史树不随秒针更新。
   const clock = useMemo(() => ({ active, displayTime }), [active, displayTime]);
+  const [previewImage, setPreviewImage] = useState<{ src: string; alt: string } | null>(null);
   if (!visibleItems.length && !pendingInteraction) return <div className="chat-empty"><Icon name="spark" size="lg" /><h2>{active ? '正在准备任务' : '工作区已就绪'}</h2><p>输入任务，开始这段对话。</p></div>;
-  return <TimelineClock.Provider value={clock}><InspectChanges.Provider value={onInspectChanges}><div className="transcript">{groups.map((group, index) => {
+  return <TimelineClock.Provider value={clock}><InspectChanges.Provider value={onInspectChanges}>
+    <Dialog open={previewImage !== null} onOpenChange={open => { if (!open) setPreviewImage(null); }}
+      title={previewImage?.alt ?? '图片预览'} size="large"
+      actions={<Button variant="secondary" onClick={() => setPreviewImage(null)}>关闭</Button>}>
+      {previewImage && <img src={previewImage.src} alt={previewImage.alt} className="user-image-lightbox" />}
+    </Dialog>
+    <div className="transcript">{groups.map((group, index) => {
     const startedAt = groupStartedAt(group.items);
+    const last = group.items.at(-1);
+    const hasInlineStatus = compact && (last?.kind === 'notice'
+      || last?.kind === 'effect' && last.entry.end?.type === 'effect.unknown');
+    const status = group === currentGroup && active && !pendingInteraction && !hasInlineStatus
+      ? <ExecutionStatus entries={currentEntries} agentId={agentId} progress={progress}
+          cancelling={Boolean(cancellingTurnId)} paused={executionPaused} compact={compact} onInspectInvocation={onInspectInvocation} />
+      : undefined;
+    const lastActivity = [...group.items].reverse().find(item => item.kind === 'activity');
     // 停止回执是系统状态；仅包含边界和通知的分组不冒充助手答复。
     const onlyStopped = group.items.some(item => item.kind === 'turn-end' && item.fact.type === 'turn.cancelled')
       && group.items.every(item => item.kind === 'turn-end' || item.kind === 'turn-start' || item.kind === 'notice');
@@ -128,80 +171,98 @@ export function EventTimeline({
         aria-label={hasAgentWork ? `工作记录 ${index + 1}` : '用户输入'}
         key={`${group.id}-${group.items[0]?.seq}`}
       >
-        {hasAgentWork && (
+        {!compact && hasAgentWork && (
           <div className="workspace-turn-heading">
             <AgentHeader startedAt={startedAt} />
-            {/* 累计摘要只投影到署名旁，正文和人工交互仍保留原发生顺序。 */}
-            {compact && group.items.some(item => item.kind === 'activity') && (
-              <ActivityFlow compact onInspectActivity={onInspectActivity}
-                items={sections.flatMap(section => section.kind === 'activity' && section.turnId === group.id ? section.items : [])}
-                turn={turns.get(group.id)} />
-            )}
           </div>
         )}
         {group.items.map(item => {
-    if (item.kind === 'activity') {
-      // 累计摘要只出现一次；活动仍在原发生处呈现，不能搬到人工交互之前。
-      return <div key={item.seq}>
-        {compact ? <ConversationActivity turnId={item.turnId} onInspectInvocation={onInspectInvocation} items={item.items} turn={turns.get(item.turnId)} agentId={agentId} progress={progress} />
-          : <ActivityFlow items={item.items} turn={turns.get(item.turnId)} agentId={agentId} progress={progress} />}
-      </div>;
-    }
-    if (item.kind === 'user') return <Message role="user" key={item.seq}
-      header={item.label !== '发送' ? <span className="input-kind">{item.label === '引导' ? '补充当前任务' : '排队下一任务'}</span> : undefined}
-      actions={<><time dateTime={new Date(item.at).toISOString()}>{new Date(item.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time><CopyMessageButton text={item.text} label="消息" /></>}>
-      {item.text}
-      {item.images?.map((image, index) => <img key={index} src={`data:${image.mediaType};base64,${image.data}`} alt={`用户图片 ${index + 1}`} style={{ maxWidth: '100%', maxHeight: 320, objectFit: 'contain' }} />)}
-    </Message>;
-    if (item.kind === 'notice') {
-      const ended = item.turnId && turns.get(item.turnId)?.endedAt !== undefined;
-      if (item.text.startsWith('等待中') && (ended || pendingInteraction?.turnId === item.turnId)) return null;
-      return <p key={item.seq} className={`conversation-notice ${item.tone}`}>{item.text}</p>;
-    }
-    const turn = turns.get(item.turnId);
-    if (item.kind === 'turn-start') return compact ? <span id={`turn-${item.turnId}`} key={item.seq} /> : <div className="turn-boundary" id={`turn-${item.turnId}`} key={item.seq}>
-      <span>任务 {item.turnId.split(':t').at(-1)}</span>
-      {item.note && <span>{item.note}</span>}
-    </div>;
-    if (item.kind === 'turn-end') {
-      const failed = item.fact.type === 'turn.failed';
-      const errorMessage = item.fact.type === 'turn.failed' ? item.fact.data.error.message : '';
-      const cancelReason = item.fact.type === 'turn.cancelled' ? item.fact.data.reason : undefined;
-      const stats = turn && <TurnStats outcome={item.fact.type === 'turn.completed' ? 'completed' : failed ? 'failed' : 'cancelled'} turn={turn} entries={entriesByTurn.get(item.turnId) ?? []} />;
-      const answer = turn?.answer ?? '任务已完成。';
-      // 完成展示最终正文；失败与停止只保留执行回执及必要原因，避免重复状态块。
-      return <div key={item.seq} className="turn-outcome">
-        {item.fact.type === 'turn.completed' ? <FinalAnswer text={answer} results={stats} /> : (
-          <div>
-            {stats}
-            {failed && <p className="turn-outcome-reason">{taskErrorMessage(errorMessage)}</p>}
-            {!failed && cancelReason && cancelReason !== 'aborted' && cancelReason !== 'user'
-              && <p className="turn-outcome-reason">停止原因：{cancelReason}</p>}
-          </div>
-        )}
-      </div>;
-    }
-    const entry = item.entry;
-    // 当前人工操作优先于效果类型展示，推理结果未知时的对账表单也必须可见。
-    const pending = pendingInteraction?.turnId === item.turnId && pendingInteraction.effectId === entry.effectId;
-    if (pending) return <div className="timeline-interaction" key={item.seq}>{pendingInteraction.content}</div>;
-    if (entry.effectType === 'INFER') return <div className="timeline-operation" key={item.seq}>
-      <ProcessNote entry={entry} agentId={agentId} progress={progress} final={turn?.finalEffectId === entry.effectId} />
-      <OperationCard entry={entry} />
-    </div>;
-    const plan = plans.get(entry.effectId);
-    // 计划声明不是执行段落：只保留一行轻量事件，完整步骤点击后阅读，当前计划仍在输入区。
-    if (plan) return <PlanEventRow key={item.seq} record={plan} ended={turn?.endedAt !== undefined} />;
-    if (isHumanInteraction(entry)) return <HumanRecord key={item.seq} entry={entry} />;
-    return <div className="timeline-operation" key={item.seq}>
-      <OperationCard entry={entry} />
-    </div>;
-  })}
+          if (item.kind === 'activity') {
+            if (!compact) return <ActivityFlow key={item.seq} items={item.items} turn={turns.get(item.turnId)}
+              agentId={agentId} progress={progress} />;
+            const turn = turns.get(item.turnId);
+            const ended = turn?.endedAt !== undefined;
+            const turnDuration = item === lastActivity && turn?.startedAt !== undefined && turn?.endedAt !== undefined
+              ? durationText(turn.endedAt - turn.startedAt) : undefined;
+            return <ConversationActivity key={item.seq} items={item.items} plans={plans}
+              current={group === currentGroup && item === last}
+              status={item === last ? status : undefined}
+              historyOpen={openHistories.has(item.seq)}
+              onHistoryOpen={open => setHistoryOpen(item.seq, open)}
+              ended={ended}
+              duration={turnDuration}
+              finalEffectId={turn?.finalEffectId} agentId={agentId}
+              progress={progress} onInspectInvocation={onInspectInvocation} />;
+          }
+          if (item.kind === 'user') return <Message role="user" key={item.seq}
+            header={item.label !== '发送' ? <span className="input-kind">{item.label === '引导' ? '补充当前任务' : '排队下一任务'}</span> : undefined}
+            actions={<><time dateTime={new Date(item.at).toISOString()}>{new Date(item.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time><CopyMessageButton text={item.text} label="消息" /></>}>
+            {item.text && <span>{item.text}</span>}
+            {item.images?.map((image, imageIndex) => {
+              const src = `data:${image.mediaType};base64,${image.data}`;
+              const alt = `用户图片 ${imageIndex + 1}`;
+              return (
+                <Button
+                  key={imageIndex}
+                  variant="ghost"
+                  className="user-image-trigger"
+                  aria-label={`查看大图：${alt}`}
+                  title="点击查看原图"
+                  onClick={() => setPreviewImage({ src, alt })}
+                >
+                  <img src={src} alt={alt} />
+                </Button>
+              );
+            })}
+          </Message>;
+          if (item.kind === 'notice') {
+            return <p key={item.seq} className={`conversation-notice ${item.tone}`}>{item.text}</p>;
+          }
+          const turn = turns.get(item.turnId);
+          if (item.kind === 'turn-start') return compact ? <span id={`turn-${item.turnId}`} key={item.seq} /> : <div className="turn-boundary" id={`turn-${item.turnId}`} key={item.seq}>
+            <span>任务 {item.turnId.split(':t').at(-1)}</span>
+            {item.note && <span>{item.note}</span>}
+          </div>;
+          if (item.kind === 'turn-end') {
+            const failed = item.fact.type === 'turn.failed';
+            const errorMessage = item.fact.type === 'turn.failed' ? item.fact.data.error.message : '';
+            const cancelReason = item.fact.type === 'turn.cancelled' ? item.fact.data.reason : undefined;
+            const stats = turn && <TurnStats compact={compact} onInspectActivity={onInspectActivity}
+              outcome={item.fact.type === 'turn.completed' ? 'completed' : failed ? 'failed' : 'cancelled'}
+              turn={turn} entries={entriesByTurn.get(item.turnId) ?? []} />;
+            const answer = turn?.answer ?? '任务已完成。';
+            // 完成展示最终正文；失败与停止只保留执行回执及必要原因，避免重复状态块。
+            return <div key={item.seq} className="turn-outcome">
+              {item.fact.type === 'turn.completed' ? <FinalAnswer text={answer} actions={<CopyMessageButton text={answer} label="答复" />} results={stats} /> : (
+                <div>
+                  {stats}
+                  {failed && <p className="turn-outcome-reason">{taskErrorMessage(errorMessage)}</p>}
+                  {!failed && cancelReason && cancelReason !== 'aborted' && cancelReason !== 'user'
+                    && <p className="turn-outcome-reason">停止原因：{cancelReason}</p>}
+                </div>
+              )}
+            </div>;
+          }
+          const entry = item.entry;
+          // 当前人工操作优先于效果类型展示，推理结果未知时的对账表单也必须可见。
+          const pending = pendingInteraction?.turnId === item.turnId && pendingInteraction.effectId === entry.effectId;
+          if (pending) return <div className="timeline-interaction" key={item.seq}>{pendingInteraction.content}</div>;
+          if (compact && entry.end?.type === 'effect.unknown') return <OperationCard key={item.seq} entry={entry} />;
+          if (entry.effectType === 'INFER') return <div className="timeline-operation" key={item.seq}>
+            <ProcessNote entry={entry} agentId={agentId} progress={progress} final={turn?.finalEffectId === entry.effectId} />
+            <OperationCard entry={entry} />
+          </div>;
+          const plan = plans.get(entry.effectId);
+          // 计划声明不是执行段落：只保留一行轻量事件，完整步骤点击后阅读，当前计划仍在输入区。
+          if (plan) return <PlanEventRow key={item.seq} record={plan} ended={turn?.endedAt !== undefined} />;
+          if (isHumanInteraction(entry)) return <HumanRecord key={item.seq} entry={entry} />;
+          if (compact && entry.humanRequest) return <HumanRecord key={item.seq} entry={entry} command />;
+          return <div className="timeline-operation" key={item.seq}>
+            <OperationCard entry={entry} />
+          </div>;
+        })}
         {/* 阶段提示属于当前工作轮，避免落在整轮外侧叠加底部留白。 */}
-        {index === groups.length - 1 && active && currentTurn?.endedAt === undefined && !pendingInteraction && (
-          <ExecutionStatus entries={currentEntries} agentId={agentId} progress={progress}
-            cancelling={Boolean(cancellingTurnId)} paused={executionPaused} />
-        )}
+        {(!compact || last?.kind !== 'activity') && status}
       </AgentTurn>
     );
   })}
@@ -213,99 +274,174 @@ export function EventTimeline({
   </div></InspectChanges.Provider></TimelineClock.Provider>;
 }
 
-/** 未提交的在途推理片段单独订阅自身 effectId，避免正文流式帧触发已提交段落与工具组重渲染。 */
-function StreamingWorkSegment({ entry, calls, agentId, progress, turnId, onInspectInvocation }: {
-  entry: EffectEntry;
-  calls: EffectEntry[];
-  agentId?: string;
-  progress?: Record<string, Snapshot<InferenceProgress>>;
-  turnId: string;
-  onInspectInvocation?(key: string): void;
-}) {
-  const frame = useInferenceFrame(agentId, entry.effectId, progress);
-  const content = inferenceContent(entry, frame);
-  if (!content.text && !calls.length) return null;
-  const streaming = !content.result && frame?.phase === 'generating';
-  const preview = content.result || !frame ? undefined : previewState(frame);
-  return (
-    <section className={`conversation-work-segment${content.text ? ' has-prose' : ''}`}>
-      {content.text && <ProgressParagraph text={content.text} preview={preview} streaming={streaming} effectId={entry.effectId} />}
-      {calls.length > 0 && <ActivityGroup entries={calls} onInspect={onInspectInvocation ? effectId => onInspectInvocation(`${turnId}/${effectId}`) : undefined} />}
-    </section>
-  );
-}
-
-/** 公开文本划定阅读段落；推理不充当反馈，也不跨越段落聚合工具。 */
-function ConversationActivity({ items, turn, agentId, progress, onInspectInvocation, turnId }: {
-  turnId: string;
-  onInspectInvocation?(key: string): void;
+/** 展开时复用历史工具组和声明组件；已结束过程直展调用明细，避免点击两次折叠。 */
+function ProcessRows({ items, plans, ended, flat = false }: {
   items: readonly ActivityItem[];
-  turn?: TurnPresentation;
-  agentId?: string;
-  progress?: Record<string, Snapshot<InferenceProgress>>;
+  plans: Map<string, PlanRecord>;
+  ended: boolean;
+  flat?: boolean;
+  onInspectInvocation?(key: string): void;
 }) {
-  type ActivityBlock =
-    | { kind: 'static'; key: string; text?: string; calls: EffectEntry[] }
-    | { kind: 'open-infer'; key: string; entry: EffectEntry; calls: EffectEntry[] };
-  const blocks: ActivityBlock[] = [];
+  const rows: ReactNode[] = [];
+  let calls: EffectEntry[] = [];
+  function flushCalls() {
+    const first = calls[0];
+    if (!first) return;
+    // 工具执行区直接渲染可就地展开的 OperationCard，单条点开即看参数与输出，不跳离当前对话。
+    rows.push(<ActivityGroup key={first.effectId} entries={calls} flat={flat}
+      renderEntry={entry => <OperationCard key={entry.effectId} entry={entry} />} />);
+    calls = [];
+  }
   for (const item of items) {
-    if (item.kind !== 'effect') continue;
-    if (item.entry.effectType === 'INFER') {
-      if (item.entry.effectId === turn?.finalEffectId) continue;
-      if (!item.entry.end) {
-        blocks.push({ kind: 'open-infer', key: item.entry.effectId, entry: item.entry, calls: [] });
-        continue;
-      }
-      const content = inferenceContent(item.entry);
-      if (content.text) {
-        blocks.push({ kind: 'static', key: item.entry.effectId, text: content.text, calls: [] });
-      }
+    if (item.kind === 'notice') {
+      flushCalls();
+      rows.push(<p key={item.seq} className="activity-notice">{item.text}</p>);
       continue;
     }
-    let block = blocks.at(-1);
-    if (!block) {
-      block = { kind: 'static', key: item.entry.effectId, calls: [] };
-      blocks.push(block);
+    const entry = item.entry;
+    const plan = plans.get(entry.effectId);
+    if (!plan && entry.effectType !== 'INFER') {
+      calls.push(entry);
+      continue;
     }
-    block.calls.push(item.entry);
+    flushCalls();
+    rows.push(plan
+      ? <PlanEventRow key={entry.effectId} record={plan} ended={ended} />
+      : <ProgressParagraph key={entry.effectId} text={publicProgress(entry)} effectId={entry.effectId} />);
   }
-  return <>{blocks.map(block => block.kind === 'open-infer'
-    ? <StreamingWorkSegment key={block.key} entry={block.entry} calls={block.calls} agentId={agentId} progress={progress} turnId={turnId} onInspectInvocation={onInspectInvocation} />
-    : <section className={`conversation-work-segment${block.text ? ' has-prose' : ''}`} key={block.key}>
-      {block.text && <ProgressParagraph text={block.text} effectId={block.key} />}
-      {block.calls.length > 0 && <ActivityGroup entries={block.calls} onInspect={onInspectInvocation ? effectId => onInspectInvocation(`${turnId}/${effectId}`) : undefined} />}
-    </section>)}</>;
+  flushCalls();
+  return <div className="activity-rows">{rows}</div>;
 }
 
-/**
- * 完成调用按原事件顺序折叠，未结束、失败和未知调用保持可见。
- * 没有公开反馈时只显示中性工具组，不根据命令或计划推断阶段名称。
- */
-/** 平铺活动只有一层阅读结构；早期/已结束记录按需展开，重要节点由外层保持原位。 */
-function ActivityFlow({ items, turn, agentId, progress, compact, onInspectActivity }: {
-  compact?: boolean;
-  onInspectActivity?(): void;
+/** 汇总过程里的失败与未知调用，给出可直接理解的文字说明。 */
+function processAttentionLabel(items: readonly ActivityItem[]): string | undefined {
+  const entries = items.flatMap(item => item.kind === 'effect' && item.entry.effectType !== 'INFER'
+    && ['error', 'warning'].includes(operationState(item.entry).tone) ? [item.entry] : []);
+  if (!entries.length) return undefined;
+  const unknownCount = entries.filter(entry => entry.end?.type === 'effect.unknown').length;
+  if (unknownCount === entries.length) return `${unknownCount} 项结果未知需确认`;
+  const searchCount = entries.filter(entry => entry.effect?.type === 'CALL'
+    && ['glob', 'grep', 'search'].includes(entry.effect.target.capabilityId)).length;
+  if (searchCount === entries.length) return `${searchCount} 次搜索失败`;
+  const commandCount = entries.filter(entry => entry.effect?.type === 'CALL'
+    && entry.effect.target.capabilityId === 'shell').length;
+  if (commandCount === entries.length) return `${commandCount} 次命令失败`;
+  return `${entries.length} 项调用需关注`;
+}
+
+/** 为已结束的执行过程生成语义化标题，避免只有机械的计数。 */
+function processActivityTitle(items: readonly ActivityItem[]): string {
+  const calls = items.flatMap(item => item.kind === 'effect' && item.entry.effectType !== 'INFER' ? [item.entry] : []);
+  if (!calls.length) return '查看执行过程';
+  const inspectCount = calls.filter(entry => entry.effect?.type === 'CALL'
+    && ['read', 'list', 'glob', 'grep', 'search', 'read-resource'].includes(entry.effect.target.capabilityId)).length;
+  if (inspectCount === calls.length) return `已检查 ${calls.length} 项`;
+  return `已执行 ${calls.length} 项操作`;
+}
+
+/** 统一进行中与已结束的阅读节奏：保留最近一条非复核里程碑与紧随其后的工具摘要，更早过程收进前置折叠行。 */
+function ConversationActivity({ items, current, ended, duration, finalEffectId, agentId, progress, plans, onInspectInvocation, status, historyOpen, onHistoryOpen }: {
+  historyOpen: boolean;
+  onHistoryOpen(open: boolean): void;
+  status?: ReactNode;
+  items: readonly ActivityItem[];
+  current: boolean;
+  ended: boolean;
+  duration?: string;
+  finalEffectId?: string;
+  agentId?: string;
+  progress?: Record<string, Snapshot<InferenceProgress>>;
+  plans: Map<string, PlanRecord>;
+  onInspectInvocation?(key: string): void;
+}) {
+  const latest = items.at(-1);
+  const entry = latest?.kind === 'effect' ? latest.entry : undefined;
+  const open = current && entry?.effectType === 'INFER' && !entry.end ? entry : undefined;
+  const frame = useInferenceFrame(agentId, open?.effectId, progress);
+  const { rows } = useMemo(() => readingWindow(items, current, finalEffectId), [items, current, finalEffectId]);
+
+  const splitIndex = useMemo(() => {
+    // 非当前活跃的早期分段（如人工交互或补充输入之前）整体收起，避免历史段落抢占当前进展。
+    if (!current && !ended) return rows.length;
+    if (frame?.content && open) return rows.length;
+    for (let index = rows.length - 1; index >= 0; index--) {
+      const item = rows[index]!;
+      if (item.kind === 'effect' && item.entry.effectType === 'INFER'
+        && !item.entry.reviewCandidate && publicProgress(item.entry)) {
+        return index;
+      }
+    }
+    return -1;
+  }, [rows, current, ended, frame?.content, open]);
+
+  const milestone = splitIndex >= 0 && splitIndex < rows.length
+    ? rows[splitIndex] as Extract<ActivityItem, { kind: 'effect' }>
+    : undefined;
+  const earlierRows = useMemo(() => (splitIndex > 0 ? rows.slice(0, splitIndex) : []), [rows, splitIndex]);
+  const trailingRows = useMemo(() => {
+    const start = milestone ? splitIndex + 1 : 0;
+    return rows.slice(start).filter(item => !(status && item === latest && latest.kind === 'effect' && !latest.entry.end));
+  }, [rows, milestone, splitIndex, status, latest]);
+
+  const trailingAttention = useMemo(() => processAttentionLabel(trailingRows), [trailingRows]);
+  const trailingTitle = useMemo(() => processActivityTitle(trailingRows), [trailingRows]);
+  const earlierAttention = useMemo(() => processAttentionLabel(earlierRows), [earlierRows]);
+  const earlierTitle = useMemo(() => processActivityTitle(earlierRows), [earlierRows]);
+  const [trailingOpen, setTrailingOpen] = useState(false);
+
+  if (ended && !rows.length) return null;
+
+  return <>
+    {earlierRows.length > 0 && <Trace density="compact" className="activity-history">
+      <TraceCollapsible open={historyOpen} onOpenChange={onHistoryOpen}>
+        <TraceCollapsibleTrigger aria-label={ended ? '查看执行过程' : '查看此前过程'}>
+          <TraceLine status={earlierAttention ? 'warning' : undefined}>
+            {earlierAttention && <TraceIcon><Icon name="alert" size="sm" /></TraceIcon>}
+            <TraceTitle>{ended ? earlierTitle : '查看此前过程'}</TraceTitle>
+            {ended && !trailingRows.length && duration && <TraceDescription>· {duration}</TraceDescription>}
+            {earlierAttention && <TraceDescription data-tone="error">· {earlierAttention}</TraceDescription>}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <ProcessRows items={earlierRows} plans={plans} ended={ended} flat onInspectInvocation={onInspectInvocation} />
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>}
+    {frame?.content && open
+      ? <ProgressParagraph key={open.effectId} text={frame.content} effectId={open.effectId}
+          preview={previewState(frame)} streaming={frame.phase === 'generating'} />
+      : milestone && <ProgressParagraph key={milestone.entry.effectId} text={publicProgress(milestone.entry)} effectId={milestone.entry.effectId} />}
+    {trailingRows.length > 0 && (
+      <Trace density="compact" className="activity-history">
+        <TraceCollapsible
+          open={milestone || !ended ? trailingOpen : historyOpen}
+          onOpenChange={milestone || !ended ? setTrailingOpen : onHistoryOpen}
+        >
+          <TraceCollapsibleTrigger aria-label="查看执行过程">
+            <TraceLine status={trailingAttention ? 'warning' : undefined}>
+              {trailingAttention && <TraceIcon><Icon name="alert" size="sm" /></TraceIcon>}
+              <TraceTitle>{trailingTitle}</TraceTitle>
+              {ended && duration && <TraceDescription>· {duration}</TraceDescription>}
+              {trailingAttention && <TraceDescription data-tone="error">· {trailingAttention}</TraceDescription>}
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent>
+            <ProcessRows items={trailingRows} plans={plans} ended={ended} flat onInspectInvocation={onInspectInvocation} />
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </Trace>
+    )}
+    {status}
+  </>;
+}
+
+/** 完整活动视图保留推理与调用的原始次序。 */
+function ActivityFlow({ items, turn, agentId, progress }: {
   items: readonly ActivityItem[];
   turn?: TurnPresentation;
   agentId?: string;
   progress?: Record<string, Snapshot<InferenceProgress>>;
 }) {
-  // 简版按原顺序展示真实调用；展开留在对话，只有独立入口进入完整调试视图。
-  if (compact) {
-    const calls = items.flatMap(item => item.kind === 'effect' && item.entry.effectType !== 'INFER' ? [item.entry] : []);
-    // 没有工具调用的公开反馈不生成零调用摘要，完整事实仍可从活动视图读取。
-    if (!calls.length) return null;
-    const attention = calls.filter(entry => ['error', 'warning'].includes(operationState(entry).tone)).length;
-    // 状态只说明此片段的调用结果；进行中的 Turn 在调用间隙保持「执行中」，避免摘要文案长短反复切换引发折行跳动。
-    const running = calls.some(entry => !entry.end);
-    const tone = attention > 0 ? 'warning' : running ? 'running' : 'ok';
-    const label = attention > 0
-      ? `${attention} 项需关注`
-      : running || turn?.endedAt === undefined
-        ? '执行中'
-        : `此前 ${calls.length} 次调用已完成`;
-    return <ExecutionSummary calls={calls} turn={turn} tone={tone} label={label} onInspectActivity={onInspectActivity} />;
-  }
   const ended = turn?.endedAt !== undefined;
   const { earlier, recent } = activityWindow(items, ended);
   const isVisible = (item: ActivityItem) => {
@@ -342,29 +478,6 @@ function ActivityFlow({ items, turn, agentId, progress, compact, onInspectActivi
     </Collapsible>}
     <div className="activity-rows">{renderItems(recent)}</div>
   </div>;
-}
-
-/**
- * 单轮累计摘要只保留一行入口，展开后按真实顺序回到全部调用。
- * 计划声明不进入摘要或段落；它只由输入区入口展示，避免阶段名称冒充执行事实。
- */
-function ExecutionSummary({ calls, turn, tone, label, onInspectActivity }: {
-  calls: readonly EffectEntry[];
-  turn?: TurnPresentation;
-  tone: 'warning' | 'running' | 'ok';
-  label: string;
-  onInspectActivity?(): void;
-}) {
-  const changedFiles = new Set(taskChanges(calls).map(change => change.path)).size;
-  return <TurnSummary
-    ariaLabel="本轮执行摘要"
-    label={<><Icon name={tone === 'warning' ? 'alert' : 'clock'} size="sm" />{label}</>}
-    tone={tone === 'warning' ? 'warning' : tone === 'running' ? 'running' : 'muted'}
-    calls={calls.length}
-    duration={turn?.startedAt !== undefined ? <TimelineDuration startedAt={turn.startedAt} endedAt={turn.endedAt} /> : undefined}
-    meta={changedFiles > 0 ? `${changedFiles} 个文件修改` : undefined}
-    actions={onInspectActivity && <Button variant="ghost" onClick={onInspectActivity}>查看全部活动<Icon name="chevron-right" size="xs" /></Button>}
-  />;
 }
 
 /** 推理与工具按所属效果原位交错；思考、公开进度各用统一 Trace 行。 */
@@ -409,19 +522,44 @@ function previewState(frame: Snapshot<InferenceProgress>) {
 
 function CopyMessageButton({ text, label }: { text: string; label: string }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle');
-  return <Button variant="ghost" size="sm" className="message-copy" aria-label={status === 'copied' ? `${label}已复制` : status === 'error' ? '复制失败，点击重试' : `复制${label}`} title={status === 'copied' ? '已复制' : status === 'error' ? '复制失败，点击重试' : `复制${label}`} onClick={() => {
-    void navigator.clipboard.writeText(text).then(() => setStatus('copied')).catch(() => setStatus('error'));
-  }}><Icon name={status === 'copied' ? 'check' : status === 'error' ? 'alert' : 'copy'} size="sm" /><span role="status">{status === 'copied' ? '已复制' : status === 'error' ? '复制失败' : ''}</span></Button>;
+  useEffect(() => {
+    if (status === 'idle') return;
+    const timer = window.setTimeout(() => setStatus('idle'), 1800);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+  const tip = status === 'copied' ? '已复制' : status === 'error' ? '复制失败，点击重试' : `复制${label}`;
+  return (
+    <MessageActions>
+      <MessageAction
+        className="message-copy"
+        tooltip={tip}
+        aria-label={status === 'copied' ? `${label}已复制` : status === 'error' ? '复制失败，点击重试' : `复制${label}`}
+        onClick={() => {
+          void navigator.clipboard.writeText(text).then(() => setStatus('copied')).catch(() => setStatus('error'));
+        }}
+      >
+        <Icon name={status === 'copied' ? 'check' : status === 'error' ? 'alert' : 'copy'} size="sm" />
+        <span role="status">{status === 'copied' ? '已复制' : status === 'error' ? '复制失败' : ''}</span>
+      </MessageAction>
+    </MessageActions>
+  );
 }
 
 /** 答复底部优先提供操作入口；模型与累计用量按需查看，不挤占正文阅读。 */
-function TurnStats({ turn, entries, outcome }: {
+function TurnStats({ turn, entries, outcome, compact, onInspectActivity }: {
+  compact?: boolean;
+  onInspectActivity?(): void;
   turn: TurnPresentation;
   entries: EffectEntry[];
   outcome: 'completed' | 'failed' | 'cancelled';
 }) {
   const attention = entries.filter(entry => entry.effectType !== 'INFER'
     && ['error', 'warning'].includes(operationState(entry).tone));
+  const hasFileChanges = taskChanges(entries).length > 0;
+  // 简版纯问答（无工具调用、无文件改动、无异常）不额外渲染底部完成栏，避免打断阅读节奏。
+  if (compact && outcome === 'completed' && turn.operations === 0 && attention.length === 0 && !hasFileChanges) {
+    return null;
+  }
   // 文件属于任务产出；状态与运行指标统一放在分割线后的回执区。
   return (
     <>
@@ -429,23 +567,28 @@ function TurnStats({ turn, entries, outcome }: {
       <div className="turn-execution-receipt">
         <TurnSummary
           status={outcome}
-          calls={turn.operations}
+          calls={compact ? undefined : turn.operations}
           duration={turn.startedAt !== undefined && turn.endedAt !== undefined ? durationText(turn.endedAt - turn.startedAt) : undefined}
-          attention={attention.length > 0 && <span className="turn-attention"
+          attention={!compact && attention.length > 0 && <span className="turn-attention"
             title="调用存在失败或未知结果；不代表整轮任务失败">
             <Icon name="alert" size="xs" />{attention.length} 项需关注
           </span>}
         >
           <InteractionRecord
+            keepMounted={!compact}
             title="执行详情"
             icon={<Icon name="info" size="sm" />}
-            meta={`${turn.inferenceSteps} 次推理`}
+            meta={compact ? undefined : `${turn.inferenceSteps} 次推理`}
           >
             <div className="turn-execution-summary">
               {turn.startedAt !== undefined && turn.endedAt !== undefined && <span>
                 <Icon name="clock" size="xs" />{durationText(turn.endedAt - turn.startedAt)}
               </span>}
-              <ExecutionRecords entries={entries} complete={turn.startedAt !== undefined} />
+              {compact ? <>
+                <span>{turn.startedAt === undefined ? '已加载 ' : ''}{turn.operations} 次工具调用</span>
+                {turn.operations > 0 && onInspectActivity && <Button variant="link" size="xs"
+                  onClick={onInspectActivity}>查看全部活动</Button>}
+              </> : <ExecutionRecords entries={entries} complete={turn.startedAt !== undefined} />}
             </div>
             <div className="turn-fact-groups">
               <section className="turn-fact-group">
@@ -507,8 +650,9 @@ function PlanEventRow({ record: { plan: declaration, previous, kind, versions },
     <Trace density="compact" aria-label="计划事件">
       <Plan
         title={`${ended && !complete ? '计划未完成 · 执行已结束' : complete && kind !== 'revised' ? '计划已完成' : kind === 'created' ? '已创建计划' : kind === 'snapshot' ? '已加载计划声明' : '已调整计划'} · ${declaration.title}`}
+        description={ended && !complete ? `结束时计划记录为 ${completed}/${plan.steps.length}` : undefined}
         icon={<Icon name={complete ? 'check' : 'list'} size="sm" />}
-        defaultOpen={!complete}
+        defaultOpen={!ended && !complete}
         executionStopped={ended}
         showProgress={false}
         showStepStatus={false}
@@ -554,7 +698,7 @@ function HumanRecord({ entry, command = false }: { entry: EffectEntry; command?:
     : undefined;
   const answered = result && typeof result.approved === 'boolean';
   const response = result && typeof result.response === 'string' ? result.response : '';
-  const label = command ? entry.humanRequest?.resumed ? '已授权本次命令' : '授权请求已结束'
+  const label = command ? entry.humanRequest?.resumed ? '已授权本次命令' : end ? '授权请求已结束' : '等待授权'
     : answered ? result.approved ? '已回答' : '已拒绝回答'
     : end ? '询问已结束 · 未记录回答' : entry.humanRequest?.resumed ? '回答已提交，正在同步记录' : '等待回答';
   return <InteractionRecord
@@ -566,6 +710,7 @@ function HumanRecord({ entry, command = false }: { entry: EffectEntry; command?:
     <div className="human-record-body">
       {question && <p>{question}</p>}
       {command && typeof input.command === 'string' && <pre><code>{input.command}</code></pre>}
+      {command && end && <p>{operationState(entry).label} · {operationState(entry).detail ?? operationSummary(entry).title}</p>}
       {response && <p className="human-response">{response}</p>}
       {end?.type === 'effect.cancelled' && <p>{end.data.reason}</p>}
     </div>
@@ -573,7 +718,9 @@ function HumanRecord({ entry, command = false }: { entry: EffectEntry; command?:
 }
 
 /** 整条执行流只有一个当前状态，等待卡片已表达暂停时不重复显示。 */
-function ExecutionStatus({ entries, agentId, progress, cancelling, paused }: {
+function ExecutionStatus({ entries, agentId, progress, cancelling, paused, compact, onInspectInvocation }: {
+  compact?: boolean;
+  onInspectInvocation?(key: string): void;
   entries: EffectEntry[];
   agentId?: string;
   progress?: Record<string, Snapshot<InferenceProgress>>;
@@ -588,21 +735,32 @@ function ExecutionStatus({ entries, agentId, progress, cancelling, paused }: {
     return <ContextCompactionStatus entry={current} cancelling={cancelling} paused={paused} />;
   }
   // 已收到正文时由原位流式预览承担反馈，不重复放一条普通等待状态。
-  if (!cancelling && !paused && frame?.phase === 'generating' && frame.content
+  if (!cancelling && !paused && frame && frame.phase !== 'interrupted' && frame.content
     && state?.tone !== 'warning' && state?.tone !== 'error') return null;
+  const action = compact && current && current.effectType !== 'INFER' ? operationDisplay(current) : undefined;
+  const last = entries.at(-1);
+  const diagnostic = !current && last && operationState(last).tone === 'error'
+    ? `${operationState(last).label} · ${operationSummary(last).target || operationSummary(last).title}` : undefined;
+  const target = current?.effect?.type === 'CALL_BATCH' ? `1 批 · ${current.effect.calls.length} 项` : action?.target;
   const stage = cancelling ? '正在等待停止确认…'
     : paused ? '执行已暂停，等待处理'
     : state?.tone === 'warning' || state?.tone === 'error' ? state.label
     : frame?.phase === 'interrupted' ? '推理已中断，等待确认'
     : current?.effectType === 'INFER' ? frame?.content ? '正在生成回复' : frame?.reasoning ? '正在思考…' : '等待模型响应…'
-    : current ? `正在${operationSummary(current).title}` : '正在处理任务';
+    : current && action ? `${state?.label} · ${action.title} ${target}`
+    : current ? `正在${operationSummary(current).title}` : diagnostic ?? '正在处理任务';
   // 当前阶段属于活动强调；警告与错误仍由独立语义色表达，避免把等待确认误画成普通进度。
-  const tone = state?.tone === 'warning' ? 'is-warning' : state?.tone === 'error' ? 'is-error' : 'is-active';
+  const tone = state?.tone === 'warning' ? 'is-warning' : state?.tone === 'error' || diagnostic ? 'is-error' : 'is-active';
   return <div className={`execution-stage-footer ${tone}`} role="status">
     {tone === 'is-active' && !paused && !cancelling && frame?.phase !== 'interrupted'
       ? <Spinner size="xs" />
       : <Icon name={tone === 'is-active' ? 'spark' : 'alert'} size="sm" />}
-    <span>{stage}</span>
+    {action && current && onInspectInvocation && !cancelling && !paused
+      ? <Button variant="link" size="xs" className="execution-current-action" title={stage}
+          onClick={() => onInspectInvocation(`${current.turnId}/${current.effectId}`)}>{stage}</Button>
+      : <span title={stage}>{stage}</span>}
+    {action && current?.startedAt !== undefined && !current.end && !current.suspendedReason
+      && <small><TimelineDuration startedAt={current.startedAt} /></small>}
   </div>;
 }
 

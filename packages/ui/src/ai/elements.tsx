@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Icon } from "../primitives/Icon.js";
+import { Progress } from "../primitives/Progress.js";
 import { Spinner } from "./Spinner.js";
 import {
   Trace,
@@ -92,6 +93,7 @@ export interface PlanStepView {
 /** 进度只计算传入的声明步骤，不能代表工具验证或任务成功。 */
 export function Plan({
   title,
+  description,
   steps,
   icon,
   defaultOpen = false,
@@ -101,6 +103,8 @@ export function Plan({
   children,
 }: {
   title: string;
+  /** 可选的自定义状态摘要；省略时按已完成步数与总数展示。 */
+  description?: string;
   steps: readonly PlanStepView[];
   icon?: ReactNode;
   defaultOpen?: boolean;
@@ -123,12 +127,12 @@ export function Plan({
           <TraceLine>
             {icon && <TraceIcon>{icon}</TraceIcon>}
             <TraceTitle>{title}</TraceTitle>
-            <TraceDescription>{`${completed}/${steps.length} · 模型声明`}</TraceDescription>
+            <TraceDescription>{description ?? `${completed}/${steps.length} · 模型声明`}</TraceDescription>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted>
           {showProgress && steps.length > 0 && (
-            <progress
+            <Progress
               aria-label="声明步骤完成数"
               value={completed}
               max={steps.length}

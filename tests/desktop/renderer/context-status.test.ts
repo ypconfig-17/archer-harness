@@ -56,7 +56,7 @@ it('等待提示隐藏摘要正文和虚构进度，停止与暂停覆盖加载�
   const current = entry([...initial, response]);
   const render = (props = {}) => renderToStaticMarkup(createElement(ContextCompactionStatus, { entry: current, ...props }));
   expect(render()).toContain('正在核验上下文摘要');
-  expect(render()).toContain('execution-pulse');
+  expect(render()).toContain('ui-spinner');
   expect(render()).not.toContain('private-summary-text');
   expect(render()).not.toContain('progressbar');
   expect(render({ cancelling: true })).toContain('正在等待停止确认');

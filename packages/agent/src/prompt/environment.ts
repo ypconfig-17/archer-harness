@@ -3,6 +3,11 @@ export const ENVIRONMENT_MODEL = `## Execution environment
 
 - Use the tools provided in this request directly.
   Their descriptions explain their purpose and boundaries; their schemas define valid arguments.
+- When a registered skill matches the task or the user names it, call its declared load function
+  before following the guidance.
+  For a link to another registered skill's SKILL.md, call that skill's load function.
+  Read linked references or scripts through the declared skill resource reader, using the target
+  skill's identifier and a path relative to that skill's package.
 - File paths in file-tool arguments refer to the configured workspace: use workspace-relative paths,
   or absolute host paths within that workspace.
   Use "." for its root.
