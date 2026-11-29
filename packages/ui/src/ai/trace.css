@@ -57,7 +57,7 @@
 }
 
 /* 运行标题只做克制的扫光提示；状态事实仍由宿主传入，动画不会自行推进。 */
-.ui-trace-line[data-status='running'] .ui-trace-title {
+.ui-trace-line[data-status="running"] .ui-trace-title {
   background: linear-gradient(
     90deg,
     currentColor 0%,
@@ -90,16 +90,16 @@
   overflow-wrap: anywhere;
 }
 
-.ui-trace-line[data-status='error'] {
+.ui-trace-line[data-status="error"] {
   color: var(--danger);
 }
-.ui-trace-line[data-status='warning'] {
+.ui-trace-line[data-status="warning"] {
   color: var(--warning);
 }
-.ui-trace-line[data-status='pending'] {
+.ui-trace-line[data-status="pending"] {
   color: var(--muted);
 }
-.ui-trace-line[data-status='running'] {
+.ui-trace-line[data-status="running"] {
   color: var(--accent-text);
 }
 /* 行入口复用触发器排版，但没有展开箭头；禁用时保持位置与字阶。 */
@@ -109,19 +109,19 @@
 .ui-trace-action:disabled {
   cursor: default;
 }
-.ui-trace-description[data-tone='ok'] {
+.ui-trace-description[data-tone="ok"] {
   color: var(--success);
 }
-.ui-trace-description[data-tone='warning'] {
+.ui-trace-description[data-tone="warning"] {
   color: var(--warning);
 }
-.ui-trace-description[data-tone='error'] {
+.ui-trace-description[data-tone="error"] {
   color: var(--danger);
 }
 .ui-trace-chevron {
   transition: transform 160ms;
 }
-.ui-trace-collapsible-trigger[aria-expanded='true'] > .ui-trace-chevron {
+.ui-trace-collapsible-trigger[aria-expanded="true"] > .ui-trace-chevron {
   transform: rotate(90deg);
 }
 
@@ -155,7 +155,7 @@
 .archer-plan.is-completed [data-slot="progress-indicator"] {
   background: var(--success);
 }
-.archer-plan .ui-trace-line[data-plan-status='completed'] > .ui-trace-icon {
+.archer-plan .ui-trace-line[data-plan-status="completed"] > .ui-trace-icon {
   color: var(--success);
 }
 .ui-reasoning-text {
@@ -182,7 +182,7 @@
     transition: none;
   }
 
-  .ui-trace-line[data-status='running'] .ui-trace-title,
+  .ui-trace-line[data-status="running"] .ui-trace-title,
   .ui-shimmer-text {
     background: none;
     -webkit-text-fill-color: currentColor;
@@ -191,24 +191,25 @@
 }
 
 /* 紧凑阅读沿用上游 Trace 的就近信息与缩进语法，显式启用，不改变既有页面密度。 */
-.ui-trace[data-density='compact'] {
+.ui-trace[data-density="compact"] {
   gap: var(--space-2);
 }
-.ui-trace[data-density='compact'] .ui-trace-line,
-.ui-trace[data-density='compact'] .ui-trace-collapsible-trigger {
+.ui-trace[data-density="compact"] .ui-trace-line,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger {
   min-height: 0;
   width: fit-content;
   max-width: 100%;
   font: var(--type-ui);
 }
-.ui-trace[data-density='compact'] .ui-trace-collapsible-trigger > .ui-trace-line {
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger > .ui-trace-line {
   flex: 0 1 auto;
   min-width: 0;
 }
-.ui-trace[data-density='compact'] .ui-trace-title {
+.ui-trace[data-density="compact"] .ui-trace-title {
   flex: none;
+  color: var(--muted);
 }
-.ui-trace[data-density='compact'] .ui-trace-description {
+.ui-trace[data-density="compact"] .ui-trace-description {
   margin-left: 0;
   max-width: none;
   min-width: 0;
@@ -217,30 +218,49 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow-wrap: normal;
+  color: var(--text);
+  font-weight: var(--weight-medium);
 }
-.ui-trace[data-density='compact'] .ui-trace-collapsible-content-inner {
+.ui-trace[data-density="compact"] .ui-trace-description[data-tone] {
+  flex: none;
+  font-weight: var(--weight-regular);
+}
+.ui-trace[data-density="compact"] .ui-trace-chevron {
+  opacity: 0.3;
+  transition:
+    opacity var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover .ui-trace-chevron,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[data-panel-open] .ui-trace-chevron {
+  opacity: 0.85;
+}
+.ui-trace[data-density="compact"] .ui-trace-collapsible-content-inner {
   margin: var(--space-2) 0 var(--space-1) calc(var(--icon-small) / 2);
   padding: 0 var(--space-1) 0 var(--space-4);
   border-left: 1px solid var(--border-soft);
 }
-.ui-trace[data-density='compact'] .ui-trace-collapsible-trigger:hover {
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover {
   background: transparent;
   color: var(--text);
 }
-.ui-trace[data-density='compact'] .ui-code-block {
+.ui-trace[data-density="compact"] .ui-code-block {
   background: var(--surface-subtle);
   border-color: transparent;
 }
 
-/* 紧凑并非缩小文字：正文沿用全局正文字号，辅助信息才降一级。 */
-.ui-trace[data-density='compact'] .ui-trace-line,
-.ui-trace[data-density='compact'] .ui-trace-collapsible-trigger {
-  font: var(--type-body);
+/* 紧凑并非缩小文字：动作与目标采用 13px 导航刻度拉开色阶，行尾辅助指标降一级。 */
+.ui-trace[data-density="compact"] .ui-trace-line,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger {
+  font: var(--type-navigation);
 }
-.ui-trace[data-density='compact'] .ui-trace-line[data-status='pending'] {
+.ui-trace[data-density="compact"] .ui-trace-line[data-status="pending"] {
   color: var(--secondary);
 }
-.ui-trace[data-density='compact'] .ui-trace-description {
+.ui-trace[data-density="compact"] .ui-trace-description {
+  font: var(--type-navigation);
+}
+.ui-trace[data-density="compact"] .ui-trace-description[data-tone] {
   font: var(--type-caption);
 }
 
@@ -289,7 +309,7 @@
 }
 
 /* 终态计划保留未完成声明，但不再用运行颜色和动画表示仍在执行。 */
-.ui-trace-line[data-plan-status='stopped'] {
+.ui-trace-line[data-plan-status="stopped"] {
   color: var(--muted);
 }
 

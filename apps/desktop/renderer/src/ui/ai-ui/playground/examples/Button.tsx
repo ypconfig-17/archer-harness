@@ -16,7 +16,9 @@ export default function Example({ state = 'default' }: { state?: string }) {
           <Icon name="spark" size="sm" />
           主要操作
         </Button>
-        <Button variant="secondary" disabled={disabled}>次要操作</Button>
+        <Button variant="secondary" disabled={disabled}>
+          次要操作
+        </Button>
         <Button variant="outline" disabled={disabled}>
           描边操作
         </Button>

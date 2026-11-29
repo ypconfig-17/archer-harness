@@ -16,16 +16,19 @@ export function messageMode(
  * 未确认请求只重放原提交，避免重试时解除后来提交的暂停或改写授权。
  * 服务端仍负责串行准入与 requestId 幂等，页面不推断任务是否执行。
  */
-export async function submitMessage(request: Submission, options: {
-  retry: boolean;
-  paused: boolean;
-  prepareAuthorization(): Promise<void>;
-  resumeQueue(): Promise<unknown>;
-  remember(): void;
-  send(request: Submission): Promise<unknown>;
-  steer(request: Submission): Promise<unknown>;
-  followUp(request: Submission): Promise<unknown>;
-}) {
+export async function submitMessage(
+  request: Submission,
+  options: {
+    retry: boolean;
+    paused: boolean;
+    prepareAuthorization(): Promise<void>;
+    resumeQueue(): Promise<unknown>;
+    remember(): void;
+    send(request: Submission): Promise<unknown>;
+    steer(request: Submission): Promise<unknown>;
+    followUp(request: Submission): Promise<unknown>;
+  },
+) {
   if (request.mode === 'send' && !options.retry) {
     await options.prepareAuthorization();
     if (options.paused) await options.resumeQueue();

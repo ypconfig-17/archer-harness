@@ -75,7 +75,11 @@ describe('只读工具批次并发', () => {
     expect(maxInFlight).toBe(3);
     const createdEffects = (await agent.events())
       .filter((e) => e.fact.scope === 'turn' && e.fact.event.type === 'effect.created')
-      .map((e) => (e.fact.scope === 'turn' && e.fact.event.type === 'effect.created' ? e.fact.event.data.effect.type : ''));
+      .map((e) =>
+        e.fact.scope === 'turn' && e.fact.event.type === 'effect.created'
+          ? e.fact.event.data.effect.type
+          : '',
+      );
     expect(createdEffects).toEqual(['INFER', 'CALL_BATCH', 'INFER']);
 
     const state = await agent.getState();
@@ -149,7 +153,11 @@ describe('只读工具批次并发', () => {
 
     const createdEffects = (await agent.events())
       .filter((e) => e.fact.scope === 'turn' && e.fact.event.type === 'effect.created')
-      .map((e) => (e.fact.scope === 'turn' && e.fact.event.type === 'effect.created' ? e.fact.event.data.effect.type : ''));
+      .map((e) =>
+        e.fact.scope === 'turn' && e.fact.event.type === 'effect.created'
+          ? e.fact.event.data.effect.type
+          : '',
+      );
     expect(createdEffects).toEqual(['INFER', 'CALL_BATCH', 'CALL', 'CALL', 'INFER']);
     expect(executionOrder.slice(2)).toEqual(['write:3', 'read:4']);
   });
@@ -159,7 +167,11 @@ describe('只读工具批次并发', () => {
 
     const readTool = tool({
       description: 'Read.',
-      inputSchema: { type: 'object', properties: { fail: { type: 'boolean' } }, required: ['fail'] },
+      inputSchema: {
+        type: 'object',
+        properties: { fail: { type: 'boolean' } },
+        required: ['fail'],
+      },
       execution: 'read',
       invoke: async (input) => {
         if ((input as { fail: boolean }).fail) throw new Error('Read boom');
@@ -207,7 +219,12 @@ describe('只读工具批次并发', () => {
   });
 
   it('authorization 中间件拒绝包含非只读能力的 CALL_BATCH', async () => {
-    const ref = { providerId: 'test', capabilityId: 'write', contractId: 'archer.tool@1', revision: 'r1' };
+    const ref = {
+      providerId: 'test',
+      capabilityId: 'write',
+      contractId: 'archer.tool@1',
+      revision: 'r1',
+    };
     const batch: CallBatchEffect = {
       type: 'CALL_BATCH',
       calls: [
@@ -225,20 +242,36 @@ describe('只读工具批次并发', () => {
       inferenceHistory: [],
       effectRequests: [],
       compactions: [],
-      executeInference: async () => { throw new Error('unused'); },
-      commitCompaction: async () => { throw new Error('unused'); },
+      executeInference: async () => {
+        throw new Error('unused');
+      },
+      commitCompaction: async () => {
+        throw new Error('unused');
+      },
       prepare: async () => null,
       target: null,
       targetError: null,
       batchTargets: [
-        { ref, metadata: { description: 'w', inputSchema: { type: 'object' }, execution: 'write' }, invoke: async () => null },
-        { ref, metadata: { description: 'r', inputSchema: { type: 'object' }, execution: 'read' }, invoke: async () => null },
+        {
+          ref,
+          metadata: { description: 'w', inputSchema: { type: 'object' }, execution: 'write' },
+          invoke: async () => null,
+        },
+        {
+          ref,
+          metadata: { description: 'r', inputSchema: { type: 'object' }, execution: 'read' },
+          invoke: async () => null,
+        },
       ],
       batchErrors: [null, null],
       isStopping: () => false,
     };
 
-    const handler = withAuthorization(async () => ({ status: 'completed', result: { results: [] }, durationMs: 0 }));
+    const handler = withAuthorization(async () => ({
+      status: 'completed',
+      result: { results: [] },
+      durationMs: 0,
+    }));
     const outcome = await handler(batch as Effect, context);
     expect(outcome).toMatchObject({ status: 'failed', error: { code: 'PERMISSION_DENIED' } });
   });

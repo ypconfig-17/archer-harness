@@ -1,5 +1,5 @@
-import { Icon } from "../primitives/Icon.js";
-import type { PlanStepView } from "./elements.js";
+import { Icon } from '../primitives/Icon.js';
+import type { PlanStepView } from './elements.js';
 import {
   Trace,
   TraceCollapsible,
@@ -9,7 +9,7 @@ import {
   TraceIcon,
   TraceTitle,
   TraceDescription,
-} from "./Trace.js";
+} from './Trace.js';
 
 export interface PlanVersionView {
   revision: number;
@@ -18,11 +18,7 @@ export interface PlanVersionView {
 }
 
 /** 版本只展示宿主声明的快照，不猜测步骤身份或生成不存在的阶段变化。 */
-export function PlanHistory({
-  versions,
-}: {
-  versions: readonly PlanVersionView[];
-}) {
+export function PlanHistory({ versions }: { versions: readonly PlanVersionView[] }) {
   if (!versions.length) return null;
   return (
     <Trace density="compact" className="ui-plan-history">
@@ -39,9 +35,7 @@ export function PlanHistory({
         <TraceCollapsibleContent keepMounted>
           <Trace>
             {versions.map((version) => {
-              const completed = version.steps.filter(
-                (step) => step.status === "completed",
-              ).length;
+              const completed = version.steps.filter((step) => step.status === 'completed').length;
               return (
                 <TraceCollapsible key={version.revision}>
                   <TraceCollapsibleTrigger>
@@ -57,19 +51,14 @@ export function PlanHistory({
                     <ol className="ui-plan-version-steps">
                       {version.steps.map((step) => (
                         <li key={step.id}>
-                          <Icon
-                            name={
-                              step.status === "completed" ? "check" : "clock"
-                            }
-                            size="sm"
-                          />
+                          <Icon name={step.status === 'completed' ? 'check' : 'clock'} size="sm" />
                           <span>{step.text}</span>
                           <small>
-                            {step.status === "completed"
-                              ? "已完成"
-                              : step.status === "running"
-                                ? "进行中"
-                                : "待处理"}
+                            {step.status === 'completed'
+                              ? '已完成'
+                              : step.status === 'running'
+                                ? '进行中'
+                                : '待处理'}
                           </small>
                         </li>
                       ))}

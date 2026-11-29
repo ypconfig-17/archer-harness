@@ -4,7 +4,9 @@
   border-radius: calc(var(--radius-composer) + var(--space-1));
   padding: var(--space-3) var(--space-4);
   box-shadow: var(--shadow-composer);
-  transition: border-color .16s ease, box-shadow .16s ease;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
 }
 
 /* 输入区聚焦时仅强调外层描边，不叠加第二层焦点光圈，保持单一细边界。 */
@@ -14,8 +16,8 @@
 
 /* 官方 Input Group 只提供结构；输入区外观仍由 .composer 这一层表达，避免框中框。
    官方 has-[control:focus-visible] 的焦点环权重更高，需同样命中该状态才能压掉第二层描边。 */
-.composer [data-slot='input-group'],
-.composer [data-slot='input-group']:has([data-slot='input-group-control']:focus-visible) {
+.composer [data-slot="input-group"],
+.composer [data-slot="input-group"]:has([data-slot="input-group-control"]:focus-visible) {
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -27,11 +29,11 @@
   box-shadow: none;
 }
 
-.composer [data-slot='input-group-addon'][data-align='block-start'] {
+.composer [data-slot="input-group-addon"][data-align="block-start"] {
   padding: 0 0 var(--space-2);
 }
 
-.composer [data-slot='input-group-addon'][data-align='block-end'] {
+.composer [data-slot="input-group-addon"][data-align="block-end"] {
   padding: var(--space-2) 0 0;
 }
 
@@ -43,6 +45,10 @@
 
 .composer-tools .composer-controls {
   flex: 1;
+}
+
+.composer [data-slot="input-group-addon"].composer-footer {
+  gap: var(--space-3);
 }
 
 .composer textarea {
@@ -69,11 +75,27 @@
 }
 
 .composer-controls {
-  flex-wrap: wrap;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  width: 100%;
+}
+
+.composer-controls-leading,
+.composer-controls-trailing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 100%;
   gap: var(--space-1);
   min-width: 0;
+}
+
+.composer-controls-trailing {
+  justify-content: flex-end;
+  margin-inline-start: auto;
 }
 
 /* 模型、思考与命令模式共用官方触发器骨架：同一高度、内距、字阶与图标节奏。 */
@@ -97,7 +119,7 @@
 }
 
 .composer-picker:disabled {
-  opacity: .55;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
@@ -110,13 +132,46 @@
 }
 
 /* 选中文本在触发器宽度内单行省略，箭头与文字之间不预留绝对定位空隙。 */
-.composer-picker [data-slot='select-value'] {
+.composer-picker [data-slot="select-value"] {
   min-width: 0;
   max-width: 168px;
 }
 
 .composer-control-label {
   flex: none;
+}
+
+.reasoning-picker > .composer-control-label {
+  margin-inline-end: calc(-1 * var(--space-1));
+}
+
+.composer-context-ring {
+  flex: none;
+  width: var(--icon-small);
+  height: var(--icon-small);
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) var(--context-usage), var(--border) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), currentColor 0);
+}
+
+.composer-context-popover {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.composer-context-popover > p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.composer-context-popover > .composer-context-count {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.composer-context-popover > button {
+  justify-self: end;
+  margin-top: var(--space-2);
 }
 
 .composer-select-content {
@@ -133,7 +188,7 @@
 }
 
 .send-button:not(:disabled):active {
-  transform: scale(.94);
+  transform: scale(0.94);
 }
 
 .composer-options > select {

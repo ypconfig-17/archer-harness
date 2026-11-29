@@ -35,7 +35,11 @@ type ContentSide = {
 class GitCommandError extends Error {
   readonly code?: string;
 
-  constructor(message: string, readonly stderr: string, code?: string) {
+  constructor(
+    message: string,
+    readonly stderr: string,
+    code?: string,
+  ) {
     super(message);
     this.name = 'GitCommandError';
     this.code = code;
@@ -67,7 +71,11 @@ export function parseGitStatus(output: string): GitStatusEntry[] {
 }
 
 /** 读取工作区未提交改动；缺少工作区或仓库时返回可展示的原因，不抛错。 */
-export async function readWorkspaceGitChanges(cwd: string | undefined, scope: 'all' | 'staged' | 'unstaged' = 'all', selectedPath?: string): Promise<WorkspaceGitChanges> {
+export async function readWorkspaceGitChanges(
+  cwd: string | undefined,
+  scope: 'all' | 'staged' | 'unstaged' = 'all',
+  selectedPath?: string,
+): Promise<WorkspaceGitChanges> {
   if (!cwd) return { available: false, reason: 'no-workspace', detail: '会话没有记录工作区目录' };
   let root: string;
   try {
@@ -76,9 +84,14 @@ export async function readWorkspaceGitChanges(cwd: string | undefined, scope: 'a
     if (isMissingGit(error)) {
       return { available: false, reason: 'git-unavailable', detail: '未找到 git 命令' };
     }
-    return { available: false, reason: 'not-a-repository', detail: `无法读取 Git 仓库：${messageOf(error)}` };
+    return {
+      available: false,
+      reason: 'not-a-repository',
+      detail: `无法读取 Git 仓库：${messageOf(error)}`,
+    };
   }
-  if (!root) return { available: false, reason: 'not-a-repository', detail: '工作区没有 Git 仓库根目录' };
+  if (!root)
+    return { available: false, reason: 'not-a-repository', detail: '工作区没有 Git 仓库根目录' };
 
   const branch = await currentBranch(root);
   const hasHead = await headExists(root);
@@ -86,25 +99,44 @@ export async function readWorkspaceGitChanges(cwd: string | undefined, scope: 'a
   try {
     status = await runGitText(root, ['status', '--porcelain=v1', '-z', '--untracked-files=normal']);
   } catch (error) {
-    return { available: false, reason: 'read-failed', detail: `读取 Git 状态失败：${messageOf(error)}` };
+    return {
+      available: false,
+      reason: 'read-failed',
+      detail: `读取 Git 状态失败：${messageOf(error)}`,
+    };
   }
 
   // 范围决定状态语义，避免暂存新增文件在未暂存视图仍标成新增。
-  const entries = parseGitStatus(status).filter(entry => scope === 'all'
-    || (scope === 'staged' ? entry.index !== ' ' && entry.index !== '?'
-      : entry.worktree !== ' ')).map(entry => scope === 'all' ? entry : {
-        ...entry,
-        index: scope === 'unstaged' && entry.index !== '?' ? ' ' : entry.index,
-        worktree: scope === 'staged' ? ' ' : entry.worktree,
-      });
+  const entries = parseGitStatus(status)
+    .filter(
+      (entry) =>
+        scope === 'all' ||
+        (scope === 'staged' ? entry.index !== ' ' && entry.index !== '?' : entry.worktree !== ' '),
+    )
+    .map((entry) =>
+      scope === 'all'
+        ? entry
+        : {
+            ...entry,
+            index: scope === 'unstaged' && entry.index !== '?' ? ' ' : entry.index,
+            worktree: scope === 'staged' ? ' ' : entry.worktree,
+          },
+    );
   const files: WorkspaceGitFile[] = [];
   let used = 0;
   for (const entry of entries.slice(0, MAX_FILES)) {
     // 列表不读取全文；详情路径只能命中 Git 已列出的条目。
-    const file = selectedPath === entry.path
-      ? await readEntry(root, entry, hasHead, MAX_CONTENT_BYTES - used, scope)
-      : { path: entry.path, status: gitStatusKind(entry), staged: entry.index !== ' ' && entry.index !== '?',
-          workingTree: entry.worktree !== ' ', binary: false, truncated: false };
+    const file =
+      selectedPath === entry.path
+        ? await readEntry(root, entry, hasHead, MAX_CONTENT_BYTES - used, scope)
+        : {
+            path: entry.path,
+            status: gitStatusKind(entry),
+            staged: entry.index !== ' ' && entry.index !== '?',
+            workingTree: entry.worktree !== ' ',
+            binary: false,
+            truncated: false,
+          };
     used += (file.before?.length ?? 0) + (file.after?.length ?? 0);
     files.push(file);
   }
@@ -130,7 +162,10 @@ async function readEntry(
   let before: ContentSide;
   let after: ContentSide;
   if (scope === 'staged') {
-    before = entry.index === 'A' ? { content: '' } : await readBlob(root, `HEAD:${entry.previousPath ?? entry.path}`, hasHead);
+    before =
+      entry.index === 'A'
+        ? { content: '' }
+        : await readBlob(root, `HEAD:${entry.previousPath ?? entry.path}`, hasHead);
     after = entry.index === 'D' ? { content: '' } : await readBlob(root, `:${entry.path}`, true);
   } else if (scope === 'unstaged' && status !== 'untracked') {
     before = await readBlob(root, `:${entry.path}`, true);
@@ -149,8 +184,9 @@ async function readEntry(
     after = await readWorktree(root, entry.path);
   }
   const binary = Boolean(before.binary || after.binary);
-  const beyondLimit = Boolean(before.truncated || after.truncated)
-    || Buffer.byteLength(before.content ?? '') + Buffer.byteLength(after.content ?? '') > budget;
+  const beyondLimit =
+    Boolean(before.truncated || after.truncated) ||
+    Buffer.byteLength(before.content ?? '') + Buffer.byteLength(after.content ?? '') > budget;
   const file: WorkspaceGitFile = {
     path: entry.path,
     ...(entry.previousPath ? { previousPath: entry.previousPath } : {}),
@@ -171,8 +207,12 @@ function gitStatusKind(entry: GitStatusEntry): WorkspaceGitFile['status'] {
   const { index, worktree } = entry;
   if (index === '?' && worktree === '?') return 'untracked';
   // 未合并标记优先于单侧增删，冲突文件不能显示成普通修改。
-  if (index === 'U' || worktree === 'U'
-    || (index === 'A' && worktree === 'A') || (index === 'D' && worktree === 'D')) {
+  if (
+    index === 'U' ||
+    worktree === 'U' ||
+    (index === 'A' && worktree === 'A') ||
+    (index === 'D' && worktree === 'D')
+  ) {
     return 'conflicted';
   }
   if (index === 'R' || worktree === 'R') return 'renamed';
@@ -237,23 +277,28 @@ async function headExists(root: string): Promise<boolean> {
 }
 
 function runGitText(cwd: string, args: readonly string[]): Promise<string> {
-  return runGit(cwd, args).then(result => result.stdout.toString('utf8'));
+  return runGit(cwd, args).then((result) => result.stdout.toString('utf8'));
 }
 
 function runGit(cwd: string, args: readonly string[]): Promise<{ stdout: Buffer; stderr: string }> {
   return new Promise((resolve, reject) => {
-    execFile('git', ['-C', cwd, '--no-pager', ...args], {
-      encoding: 'buffer',
-      timeout: GIT_TIMEOUT_MS,
-      maxBuffer: GIT_MAX_BUFFER,
-    }, (error, stdout, stderr) => {
-      if (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        reject(new GitCommandError(error.message, stderr.toString('utf8'), code));
-        return;
-      }
-      resolve({ stdout, stderr: stderr.toString('utf8') });
-    });
+    execFile(
+      'git',
+      ['-C', cwd, '--no-pager', ...args],
+      {
+        encoding: 'buffer',
+        timeout: GIT_TIMEOUT_MS,
+        maxBuffer: GIT_MAX_BUFFER,
+      },
+      (error, stdout, stderr) => {
+        if (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          reject(new GitCommandError(error.message, stderr.toString('utf8'), code));
+          return;
+        }
+        resolve({ stdout, stderr: stderr.toString('utf8') });
+      },
+    );
   });
 }
 

@@ -1,5 +1,13 @@
 /** 会话决策草稿与纯折叠基础设施，不解释模型输出。 */
-import type { AgentDraft, AgentInput, Effect, EffectResult, ErrorData, InferConfig,  TurnLimits } from '@archer/contracts';
+import type {
+  AgentDraft,
+  AgentInput,
+  Effect,
+  EffectResult,
+  ErrorData,
+  InferConfig,
+  TurnLimits,
+} from '@archer/contracts';
 import { ArcherError } from '@archer/contracts';
 import { foldAgentDraft, type SessionState, type SessionTurn } from './session.js';
 import type { SessionAgentPolicy } from './policies/function-call.js';
@@ -46,9 +54,11 @@ export interface AcceptedInput {
 // ─────────────────────────────────────────────
 
 function cloneValue<T>(value: T): T {
-  const clone = (globalThis as unknown as {
-    structuredClone: <V>(input: V) => V;
-  }).structuredClone;
+  const clone = (
+    globalThis as unknown as {
+      structuredClone: <V>(input: V) => V;
+    }
+  ).structuredClone;
   return clone(value);
 }
 
@@ -146,18 +156,39 @@ export function unapplySteering(builder: DraftBuilder, turn: SessionTurn, reason
 }
 /** 终止或转向时补齐未配对调用，避免下一次推理携带悬空工具请求。 */
 export function closeToolCalls(builder: DraftBuilder, turn: SessionTurn, reason: string): void {
-  const answered = new Set(builder.state.messages.filter(message => message.role === 'tool').map(message => message.toolCallId));
-  for (const message of builder.state.messages) for (const call of message.toolCalls ?? []) {
-    if (answered.has(call.id)) continue;
-    const execution = turn.effects.find(item => item.effect.type === 'CALL' && item.effect.toolCallId === call.id);
-    const completed = execution?.status === 'completed' && execution.effect.type === 'CALL';
-    const content = completed ? JSON.stringify((execution.result as import('@archer/contracts').CallResult).value)
-      : execution?.status === 'unknown' ? `Execution outcome is unknown. ${reason}`
-      : execution?.status === 'failed' ? execution.error?.message ?? reason
-      : `Call did not finish executing: ${reason}`;
-    builder.turn(turn.turnId, { type: 'message.appended', data: { message: { role: 'tool', content, toolCallId: call.id, toolName: call.name, isError: !completed } } });
-    answered.add(call.id);
-  }
+  const answered = new Set(
+    builder.state.messages
+      .filter((message) => message.role === 'tool')
+      .map((message) => message.toolCallId),
+  );
+  for (const message of builder.state.messages)
+    for (const call of message.toolCalls ?? []) {
+      if (answered.has(call.id)) continue;
+      const execution = turn.effects.find(
+        (item) => item.effect.type === 'CALL' && item.effect.toolCallId === call.id,
+      );
+      const completed = execution?.status === 'completed' && execution.effect.type === 'CALL';
+      const content = completed
+        ? JSON.stringify((execution.result as import('@archer/contracts').CallResult).value)
+        : execution?.status === 'unknown'
+          ? `Execution outcome is unknown. ${reason}`
+          : execution?.status === 'failed'
+            ? (execution.error?.message ?? reason)
+            : `Call did not finish executing: ${reason}`;
+      builder.turn(turn.turnId, {
+        type: 'message.appended',
+        data: {
+          message: {
+            role: 'tool',
+            content,
+            toolCallId: call.id,
+            toolName: call.name,
+            isError: !completed,
+          },
+        },
+      });
+      answered.add(call.id);
+    }
 }
 
 export function settleTurnCancellation(
@@ -173,7 +204,12 @@ export function settleTurnCancellation(
     data: { reason, completedAt: ctx.now },
   });
 }
-export function failTurn(builder: DraftBuilder, turn: SessionTurn, error: ErrorData, ctx: SessionContext): void {
+export function failTurn(
+  builder: DraftBuilder,
+  turn: SessionTurn,
+  error: ErrorData,
+  ctx: SessionContext,
+): void {
   closeToolCalls(builder, turn, error.message);
   builder.turn(turn.turnId, {
     type: 'turn.failed',

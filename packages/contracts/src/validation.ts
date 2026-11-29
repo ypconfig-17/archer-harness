@@ -14,20 +14,14 @@ import type { z } from 'zod';
 import type { AgentEvent, TurnEvent } from './agent-session.js';
 import type { EffectResultMap, EffectType } from './effect.js';
 import { AgentEventSchema, TurnEventSchema } from './agent-session.js';
-import {
-  EFFECT_RESULT_SCHEMAS,
-} from './effect.js';
+import { EFFECT_RESULT_SCHEMAS } from './effect.js';
 
 /** 校验结果；失败时保留 ZodError，交给调用方映射成领域错误 */
-export type Validation<T> =
-  | { ok: true; value: T }
-  | { ok: false; error: z.ZodError };
+export type Validation<T> = { ok: true; value: T } | { ok: false; error: z.ZodError };
 
 function validate<T>(schema: z.ZodType<T>, value: unknown): Validation<T> {
   const parsed = schema.safeParse(value);
-  return parsed.success
-    ? { ok: true, value: parsed.data }
-    : { ok: false, error: parsed.error };
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: parsed.error };
 }
 
 /** 按 Effect 类型校验结果 */
@@ -35,10 +29,7 @@ export function validateEffectResult<T extends EffectType>(
   type: T,
   value: unknown,
 ): Validation<EffectResultMap[T]> {
-  return validate(
-    EFFECT_RESULT_SCHEMAS[type] as unknown as z.ZodType<EffectResultMap[T]>,
-    value,
-  );
+  return validate(EFFECT_RESULT_SCHEMAS[type] as unknown as z.ZodType<EffectResultMap[T]>, value);
 }
 
 /** 校验已提交的 Agent 事件 */

@@ -28,7 +28,13 @@ function sessionEffect(
 
 function infer(messages: Message[], promptPrefixCount: number): SessionEffect {
   return sessionEffect('turn:e1', {
-    type: 'INFER', target: { providerId: 'inference', capabilityId: 'model', contractId: 'archer.inference@1', revision: 'test' },
+    type: 'INFER',
+    target: {
+      providerId: 'inference',
+      capabilityId: 'model',
+      contractId: 'archer.inference@1',
+      revision: 'test',
+    },
     messages,
     promptPrefixCount,
   });
@@ -47,13 +53,33 @@ describe('inferPrefixFor', () => {
 
   it('计数为一或没有 INFER 时返回对应的稳定结果', () => {
     expect(inferPrefixFor({ effects: [infer([system, task], 1)] })).toEqual([system]);
-    expect(inferPrefixFor({ effects: [sessionEffect('turn:e1', { type: 'CALL', target: { providerId: 'test', capabilityId: 'operation', contractId: 'archer.tool@1', revision: 'test-source' }, input: {} })] }))
-      .toEqual([]);
+    expect(
+      inferPrefixFor({
+        effects: [
+          sessionEffect('turn:e1', {
+            type: 'CALL',
+            target: {
+              providerId: 'test',
+              capabilityId: 'operation',
+              contractId: 'archer.tool@1',
+              revision: 'test-source',
+            },
+            input: {},
+          }),
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it('只读取第一个 INFER，不受后续推理快照影响', () => {
     const later = sessionEffect('turn:e2', {
-      type: 'INFER', target: { providerId: 'inference', capabilityId: 'model', contractId: 'archer.inference@1', revision: 'test' },
+      type: 'INFER',
+      target: {
+        providerId: 'inference',
+        capabilityId: 'model',
+        contractId: 'archer.inference@1',
+        revision: 'test',
+      },
       messages: [{ role: 'system', content: 'changed' }, task],
       promptPrefixCount: 1,
     });

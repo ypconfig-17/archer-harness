@@ -9,7 +9,7 @@ export function QueuePanel({
   resumePending,
   clearPending,
   onResume,
-  onClear
+  onClear,
 }: {
   paused: boolean;
   queued: readonly {
@@ -40,12 +40,25 @@ export function QueuePanel({
         {queued.length > 0 && (
           <div className="input-queue-actions">
             {paused && (
-              <Button variant="ghost" size="sm" className="input-queue-resume" onClick={onResume} disabled={disabled} aria-label="恢复队列">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="input-queue-resume"
+                onClick={onResume}
+                disabled={disabled}
+                aria-label="恢复队列"
+              >
                 <Icon name="corner" size="sm" />
                 {resumePending ? '恢复中…' : '恢复'}
               </Button>
             )}
-            <Button variant="ghost" size="sm" onClick={onClear} disabled={disabled} aria-label="清空队列">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onClear}
+              disabled={disabled}
+              aria-label="清空队列"
+            >
               <Icon name="trash" size="sm" />
               {clearPending ? '清空中…' : '清空'}
             </Button>
@@ -55,7 +68,7 @@ export function QueuePanel({
       <div className="input-queue-content" tabIndex={0} aria-label="待处理输入">
         {steering.length > 0 && (
           <ItemGroup className="input-queue-list" aria-label="待应用引导">
-            {steering.map(item => (
+            {steering.map((item) => (
               <Item key={item.inputId} size="xs" variant="default" role="listitem">
                 <ItemMedia>
                   <Icon name="corner" size="sm" />
@@ -75,7 +88,9 @@ export function QueuePanel({
             {queued.map((item, index) => (
               <Item key={item.inputId} size="xs" variant="default" role="listitem">
                 <ItemMedia>
-                  <span className="input-queue-order" aria-hidden="true">{index + 1}</span>
+                  <span className="input-queue-order" aria-hidden="true">
+                    {index + 1}
+                  </span>
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{inputText(item.input)}</ItemTitle>

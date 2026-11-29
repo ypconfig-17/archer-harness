@@ -28,11 +28,12 @@ export const readTool: ToolSpec = {
   async execute(context: ToolContext, payload: unknown): Promise<ToolOutput> {
     const inputPath = readString(payload, 'path');
     const offset = readInteger(payload, 'offset', 1) ?? 1;
-    const limit =
-      readInteger(payload, 'limit', 1, TOOL_READ_MAX_LIMIT) ?? TOOL_READ_DEFAULT_LIMIT;
+    const limit = readInteger(payload, 'limit', 1, TOOL_READ_MAX_LIMIT) ?? TOOL_READ_DEFAULT_LIMIT;
     const target = toolPath(inputPath);
     const result = unwrap(await context.files.inspect(target));
-    async function* chunks(): AsyncGenerator<string> { yield result.content; }
+    async function* chunks(): AsyncGenerator<string> {
+      yield result.content;
+    }
     const window = await buildReadWindow(
       chunks(),
       {
@@ -43,6 +44,18 @@ export const readTool: ToolSpec = {
       },
       inputPath,
     );
-    return { output: `${renderReadWindow(offset, window)}\n\n${toolTargetRevision(target, result.revision)}`, metadata: { read: { path: target, revision: result.revision, startLine: offset, endLine: window.lines.at(-1)?.number ?? offset, totalLines: window.totalLines, truncated: window.truncatedByBytes } } };
+    return {
+      output: `${renderReadWindow(offset, window)}\n\n${toolTargetRevision(target, result.revision)}`,
+      metadata: {
+        read: {
+          path: target,
+          revision: result.revision,
+          startLine: offset,
+          endLine: window.lines.at(-1)?.number ?? offset,
+          totalLines: window.totalLines,
+          truncated: window.truncatedByBytes,
+        },
+      },
+    };
   },
 };

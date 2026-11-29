@@ -8,7 +8,7 @@ describe('任务余额不足提示', () => {
     '{"error":{"code":"insufficient_balance_error"}}',
     '{"message":"Insufficient Balance"}',
     '402: Insufficient Balance',
-  ])('将明确的余额不足错误转成可操作提示：%s', message => {
+  ])('将明确的余额不足错误转成可操作提示：%s', (message) => {
     expect(taskErrorMessage(message)).toBe('模型服务余额不足，请充值或切换模型后重试。');
   });
 
@@ -19,7 +19,7 @@ describe('任务余额不足提示', () => {
     '工具输出包含 Insufficient Balance，但执行失败原因未知',
     'Network disconnected',
     '',
-  ])('未知错误保持原文，不猜测余额：%s', message => {
+  ])('未知错误保持原文，不猜测余额：%s', (message) => {
     expect(taskErrorMessage(message)).toBe(message);
   });
 });

@@ -6,7 +6,7 @@ import { cn } from '../lib/cn.js';
 import { Icon } from './Icon.js';
 
 const buttonVariants = cva(
-  "cn-button group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  'cn-button group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -60,7 +60,12 @@ export function FloatingSurface({ className = '', ...props }: HTMLAttributes<HTM
 }
 
 /** 浮层标题保持一致的阅读起点；关闭策略由业务决定，保存中可禁止退出。 */
-export function DialogHeader({ title, description, onClose, closeDisabled = false }: {
+export function DialogHeader({
+  title,
+  description,
+  onClose,
+  closeDisabled = false,
+}: {
   title: string;
   description?: ReactNode;
   onClose(): void;
@@ -91,11 +96,22 @@ export function DialogActions({ children }: { children: ReactNode }) {
 }
 
 export function FormField({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="ui-field"><span>{label}</span>{children}</label>;
+  return (
+    <label className="ui-field">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
 }
 
 /** 确认框默认聚焦取消；Esc 只关闭当前确认，不触发父设置窗口的退出流程。 */
-export function ConfirmDialog({ title, description, confirmLabel, onConfirm, onClose }: {
+export function ConfirmDialog({
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
+  onClose,
+}: {
   title: string;
   description: string;
   confirmLabel: string;
@@ -118,17 +134,23 @@ export function ConfirmDialog({ title, description, confirmLabel, onConfirm, onC
       data-size="medium"
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-description`}
-      onCancel={event => {
+      onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
         onClose();
       }}
     >
       <h2 id={`${id}-title`}>{title}</h2>
-      <p id={`${id}-description`} className="ui-confirm-copy">{description}</p>
+      <p id={`${id}-description`} className="ui-confirm-copy">
+        {description}
+      </p>
       <DialogActions>
-        <Button variant="secondary" onClick={onClose}>取消</Button>
-        <Button variant="destructive-solid" onClick={onConfirm}>{confirmLabel}</Button>
+        <Button variant="secondary" onClick={onClose}>
+          取消
+        </Button>
+        <Button variant="destructive-solid" onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
       </DialogActions>
     </dialog>
   );

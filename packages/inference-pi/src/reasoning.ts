@@ -6,13 +6,25 @@ export interface ModelReasoning {
   levels: readonly ReasoningLevel[];
   default: ReasoningLevel;
 }
-export function modelReasoning(model: Model<Api>, declaration?: { reasoningLevels?: ReasoningLevel[]; defaultReasoning?: ReasoningLevel }, routeDefault?: ModelThinkingLevel): ModelReasoning {
+export function modelReasoning(
+  model: Model<Api>,
+  declaration?: { reasoningLevels?: ReasoningLevel[]; defaultReasoning?: ReasoningLevel },
+  routeDefault?: ModelThinkingLevel,
+): ModelReasoning {
   const supported = getSupportedThinkingLevels(model);
   const levels = declaration?.reasoningLevels ?? supported;
-  if (!levels.length || new Set(levels).size !== levels.length || levels.some(level => !supported.includes(level))) throw new Error(`模型 ${model.id} 的推理等级配置超出实际支持范围：${supported.join(', ')}`);
+  if (
+    !levels.length ||
+    new Set(levels).size !== levels.length ||
+    levels.some((level) => !supported.includes(level))
+  )
+    throw new Error(`模型 ${model.id} 的推理等级配置超出实际支持范围：${supported.join(', ')}`);
   const configured = declaration?.defaultReasoning ?? (model.reasoning ? routeDefault : undefined);
-  const fallback = (['medium', 'high', 'low', 'minimal', 'xhigh', 'max', 'off'] as const).find(level => levels.includes(level))!;
+  const fallback = (['medium', 'high', 'low', 'minimal', 'xhigh', 'max', 'off'] as const).find(
+    (level) => levels.includes(level),
+  )!;
   const selected = configured ?? fallback;
-  if (!levels.includes(selected)) throw new Error(`模型 ${model.id} 不支持默认推理等级 ${selected}`);
+  if (!levels.includes(selected))
+    throw new Error(`模型 ${model.id} 不支持默认推理等级 ${selected}`);
   return { levels: [...levels], default: selected };
 }

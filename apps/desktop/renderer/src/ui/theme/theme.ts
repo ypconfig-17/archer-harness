@@ -5,7 +5,12 @@
 export type Appearance = 'light' | 'dark' | 'system';
 export type ResolvedAppearance = 'light' | 'dark';
 export type BaseTheme = 'graphite' | 'midnight' | 'slate' | 'pure';
-export type PresetColorTheme = 'graphite-iris' | 'slate-teal' | 'carbon-amber' | 'dusty-rose' | 'ink-black';
+export type PresetColorTheme =
+  | 'graphite-iris'
+  | 'slate-teal'
+  | 'carbon-amber'
+  | 'dusty-rose'
+  | 'ink-black';
 export type ColorTheme = PresetColorTheme | 'custom';
 
 export const DEFAULT_APPEARANCE: Appearance = 'light';
@@ -110,19 +115,19 @@ export const COLOR_THEMES: readonly ColorThemeDefinition[] = [
 ];
 
 export function isBaseTheme(value: unknown): value is BaseTheme {
-  return BASE_THEMES.some(theme => theme.id === value);
+  return BASE_THEMES.some((theme) => theme.id === value);
 }
 
 export function isColorTheme(value: unknown): value is ColorTheme {
-  return value === 'custom' || COLOR_THEMES.some(theme => theme.id === value);
+  return value === 'custom' || COLOR_THEMES.some((theme) => theme.id === value);
 }
 
 export function baseThemeDefinition(id: BaseTheme): BaseThemeDefinition {
-  return BASE_THEMES.find(theme => theme.id === id) ?? BASE_THEMES[0]!;
+  return BASE_THEMES.find((theme) => theme.id === id) ?? BASE_THEMES[0]!;
 }
 
 export function colorThemeDefinition(id: ColorTheme): ColorThemeDefinition {
-  return COLOR_THEMES.find(theme => theme.id === id) ?? COLOR_THEMES[0]!;
+  return COLOR_THEMES.find((theme) => theme.id === id) ?? COLOR_THEMES[0]!;
 }
 
 const HEX_PATTERN = /^#?([\da-f]{3}|[\da-f]{6})$/i;
@@ -132,18 +137,28 @@ export function normalizeHex(value: string): string | null {
   const match = HEX_PATTERN.exec(value.trim());
   if (!match) return null;
   const raw = match[1]!;
-  const full = raw.length === 3 ? raw.split('').map(char => char + char).join('') : raw;
+  const full =
+    raw.length === 3
+      ? raw
+          .split('')
+          .map((char) => char + char)
+          .join('')
+      : raw;
   return `#${full.toUpperCase()}`;
 }
 
 function hexChannels(hex: string): [number, number, number] {
-  return [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255) as [number, number, number];
+  return [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255) as [
+    number,
+    number,
+    number,
+  ];
 }
 
 function relativeLuminance(hex: string): number {
-  const [red, green, blue] = hexChannels(hex).map(value => (
-    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
-  ));
+  const [red, green, blue] = hexChannels(hex).map((value) =>
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+  );
   return red! * 0.2126 + green! * 0.7152 + blue! * 0.0722;
 }
 
@@ -156,14 +171,22 @@ export function contrastRatio(foreground: string, background: string): number {
 function mixHex(from: string, to: string, ratio: number): string {
   const source = hexChannels(from);
   const target = hexChannels(to);
-  return `#${[0, 1, 2].map(index => {
-    const value = Math.round((source[index]! + (target[index]! - source[index]!) * ratio) * 255);
-    return value.toString(16).padStart(2, '0');
-  }).join('').toUpperCase()}`;
+  return `#${[0, 1, 2]
+    .map((index) => {
+      const value = Math.round((source[index]! + (target[index]! - source[index]!) * ratio) * 255);
+      return value.toString(16).padStart(2, '0');
+    })
+    .join('')
+    .toUpperCase()}`;
 }
 
 /** 从原色向指定方向逐步混合，直到达到目标对比度；只调整明度，不改变色相。 */
-function ensureContrast(start: string, background: string, target: number, direction: string): string {
+function ensureContrast(
+  start: string,
+  background: string,
+  target: number,
+  direction: string,
+): string {
   for (let step = 0; step <= 100; step += 1) {
     const candidate = mixHex(start, direction, step / 100);
     if (contrastRatio(candidate, background) >= target) return candidate;
@@ -197,23 +220,39 @@ export function deriveAccent(value: string, appearance: ResolvedAppearance): Acc
     appearance === 'light' ? '#000000' : '#FFFFFF',
   );
   let fill = input;
-  let foreground = contrastRatio(ACCENT_LIGHT_TEXT, fill) >= contrastRatio(ACCENT_DARK_TEXT, fill)
-    ? ACCENT_LIGHT_TEXT
-    : ACCENT_DARK_TEXT;
-  if (contrastRatio(foreground, fill) < 4.5) {
-    fill = ensureContrast(fill, foreground, 4.5, foreground === ACCENT_LIGHT_TEXT ? '#000000' : '#FFFFFF');
-    foreground = contrastRatio(ACCENT_LIGHT_TEXT, fill) >= contrastRatio(ACCENT_DARK_TEXT, fill)
+  let foreground =
+    contrastRatio(ACCENT_LIGHT_TEXT, fill) >= contrastRatio(ACCENT_DARK_TEXT, fill)
       ? ACCENT_LIGHT_TEXT
       : ACCENT_DARK_TEXT;
+  if (contrastRatio(foreground, fill) < 4.5) {
+    fill = ensureContrast(
+      fill,
+      foreground,
+      4.5,
+      foreground === ACCENT_LIGHT_TEXT ? '#000000' : '#FFFFFF',
+    );
+    foreground =
+      contrastRatio(ACCENT_LIGHT_TEXT, fill) >= contrastRatio(ACCENT_DARK_TEXT, fill)
+        ? ACCENT_LIGHT_TEXT
+        : ACCENT_DARK_TEXT;
     if (contrastRatio(foreground, fill) < 4.5) {
-      fill = ensureContrast(fill, foreground, 4.5, foreground === ACCENT_LIGHT_TEXT ? '#000000' : '#FFFFFF');
+      fill = ensureContrast(
+        fill,
+        foreground,
+        4.5,
+        foreground === ACCENT_LIGHT_TEXT ? '#000000' : '#FFFFFF',
+      );
     }
   }
   return { default: fill, text, foreground };
 }
 
 /** 设置页色点与缩略卡取当前最终填充色，避免在组件里复制色值。 */
-export function themeAccentFill(theme: ColorTheme, customAccent: string, appearance: ResolvedAppearance): string {
+export function themeAccentFill(
+  theme: ColorTheme,
+  customAccent: string,
+  appearance: ResolvedAppearance,
+): string {
   if (theme === 'custom') return deriveAccent(customAccent, appearance).default;
   return colorThemeDefinition(theme).accent[appearance];
 }
@@ -233,9 +272,8 @@ export interface ResolvedTheme {
 
 export function resolveTheme(selection: ThemeSelection, systemDark: boolean): ResolvedTheme {
   return {
-    appearance: selection.appearance === 'system'
-      ? systemDark ? 'dark' : 'light'
-      : selection.appearance,
+    appearance:
+      selection.appearance === 'system' ? (systemDark ? 'dark' : 'light') : selection.appearance,
     baseTheme: selection.baseTheme,
     colorTheme: selection.colorTheme,
   };
@@ -253,7 +291,12 @@ export function applyTheme(selection: ThemeSelection, systemDark: boolean): Reso
   root.dataset.appearance = resolved.appearance;
   root.dataset.baseTheme = resolved.baseTheme;
   root.dataset.theme = resolved.colorTheme;
-  for (const token of ['--accent-custom', '--accent-default', '--accent-text', '--accent-foreground']) {
+  for (const token of [
+    '--accent-custom',
+    '--accent-default',
+    '--accent-text',
+    '--accent-foreground',
+  ]) {
     root.style.removeProperty(token);
   }
   if (resolved.colorTheme === 'custom') {

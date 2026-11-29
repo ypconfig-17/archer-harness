@@ -7,22 +7,13 @@ export default function Example({ state = 'default' }: { state?: string }) {
   return (
     <>
       <Suggestions label="快捷建议">
-        <Suggestion
-          disabled={state === 'disabled'}
-          onClick={() => setSelected('总结当前变更')}
-        >
+        <Suggestion disabled={state === 'disabled'} onClick={() => setSelected('总结当前变更')}>
           总结当前变更
         </Suggestion>
-        <Suggestion
-          disabled={state === 'disabled'}
-          onClick={() => setSelected('解释这次失败')}
-        >
+        <Suggestion disabled={state === 'disabled'} onClick={() => setSelected('解释这次失败')}>
           解释这次失败
         </Suggestion>
-        <Suggestion
-          disabled={state === 'disabled'}
-          onClick={() => setSelected('检查未提交记录')}
-        >
+        <Suggestion disabled={state === 'disabled'} onClick={() => setSelected('检查未提交记录')}>
           检查未提交记录
         </Suggestion>
       </Suggestions>

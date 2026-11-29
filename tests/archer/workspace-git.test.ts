@@ -13,7 +13,7 @@ import { parseGitStatus, readWorkspaceGitChanges } from '../../apps/server/src/w
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
 function gitAvailable(): boolean {
@@ -30,7 +30,8 @@ const hasGit = gitAvailable();
 async function repository(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'archer-git-'));
   roots.push(root);
-  const run = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { stdio: 'ignore' });
+  const run = (...args: string[]) =>
+    execFileSync('git', ['-C', root, ...args], { stdio: 'ignore' });
   run('init', '-q');
   await writeFile(join(root, 'tracked.txt'), 'one\ntwo\n');
   await writeFile(join(root, 'old-name.txt'), 'moved\n');
@@ -57,16 +58,25 @@ describe.skipIf(!hasGit)('读取工作区 Git 差异', () => {
     execFileSync('git', ['-C', root, 'mv', 'old-name.txt', 'new-name.txt']);
 
     const listing = await readWorkspaceGitChanges(root);
-    const changes = listing.available ? { ...listing, files: await Promise.all(listing.files.map(async file => {
-      const detail = await readWorkspaceGitChanges(root, 'all', file.path);
-      return detail.available ? detail.files.find(item => item.path === file.path)! : file;
-    })) } : listing;
+    const changes = listing.available
+      ? {
+          ...listing,
+          files: await Promise.all(
+            listing.files.map(async (file) => {
+              const detail = await readWorkspaceGitChanges(root, 'all', file.path);
+              return detail.available
+                ? detail.files.find((item) => item.path === file.path)!
+                : file;
+            }),
+          ),
+        }
+      : listing;
     expect(changes.available).toBe(true);
     if (!changes.available) return;
     expect(changes.root).toBe(await realpath(root));
     expect(changes.omitted).toBe(0);
 
-    const byPath = new Map(changes.files.map(file => [file.path, file]));
+    const byPath = new Map(changes.files.map((file) => [file.path, file]));
     expect(byPath.get('tracked.txt')).toMatchObject({
       status: 'modified',
       staged: false,
@@ -101,13 +111,22 @@ describe.skipIf(!hasGit)('读取工作区 Git 差异', () => {
     const root = await repository();
     await writeFile(join(root, 'blob.bin'), Buffer.from([0, 1, 2, 3]));
     const listing = await readWorkspaceGitChanges(root);
-    const changes = listing.available ? { ...listing, files: await Promise.all(listing.files.map(async file => {
-      const detail = await readWorkspaceGitChanges(root, 'all', file.path);
-      return detail.available ? detail.files.find(item => item.path === file.path)! : file;
-    })) } : listing;
+    const changes = listing.available
+      ? {
+          ...listing,
+          files: await Promise.all(
+            listing.files.map(async (file) => {
+              const detail = await readWorkspaceGitChanges(root, 'all', file.path);
+              return detail.available
+                ? detail.files.find((item) => item.path === file.path)!
+                : file;
+            }),
+          ),
+        }
+      : listing;
     expect(changes.available).toBe(true);
     if (!changes.available) return;
-    const file = changes.files.find(item => item.path === 'blob.bin');
+    const file = changes.files.find((item) => item.path === 'blob.bin');
     expect(file).toMatchObject({ status: 'untracked', binary: true, truncated: false });
     expect(file?.before).toBeUndefined();
     expect(file?.after).toBeUndefined();
@@ -153,7 +172,7 @@ it('HTTP 入口只按会话记录的工作区读取', async () => {
     const changes = await client.workspaceGitChanges(withWorkspace.id);
     expect(changes.available).toBe(true);
     if (!changes.available) return;
-    expect(changes.files.map(file => file.path)).toContain('tracked.txt');
+    expect(changes.files.map((file) => file.path)).toContain('tracked.txt');
   } finally {
     server.server.closeAllConnections();
     await server.close();
@@ -167,9 +186,18 @@ it.skipIf(!hasGit)('列表不传原文，暂存和未暂存分别使用 Index �
   execFileSync('git', ['-C', root, 'add', 'tracked.txt']);
   await writeFile(join(root, 'tracked.txt'), 'working\n');
   const list = await readWorkspaceGitChanges(root);
-  expect(list.available && list.files.every(file => file.before === undefined && file.after === undefined)).toBe(true);
+  expect(
+    list.available &&
+      list.files.every((file) => file.before === undefined && file.after === undefined),
+  ).toBe(true);
   const staged = await readWorkspaceGitChanges(root, 'staged', 'tracked.txt');
   const unstaged = await readWorkspaceGitChanges(root, 'unstaged', 'tracked.txt');
-  expect(staged.available && staged.files[0]).toMatchObject({ before: 'one\ntwo\n', after: 'staged\n' });
-  expect(unstaged.available && unstaged.files[0]).toMatchObject({ before: 'staged\n', after: 'working\n' });
+  expect(staged.available && staged.files[0]).toMatchObject({
+    before: 'one\ntwo\n',
+    after: 'staged\n',
+  });
+  expect(unstaged.available && unstaged.files[0]).toMatchObject({
+    before: 'staged\n',
+    after: 'working\n',
+  });
 });

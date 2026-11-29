@@ -52,7 +52,10 @@ function createIsolatedMemoryJournal(): AgentJournal {
     async append({ agentId, expectedSeq, drafts }) {
       const existing = store.get(agentId) ?? [];
       if (existing.length !== expectedSeq) {
-        throw new ArcherError('COMMIT_UNKNOWN', `Subagent journal seq mismatch: expected ${expectedSeq}, actual ${existing.length}`);
+        throw new ArcherError(
+          'COMMIT_UNKNOWN',
+          `Subagent journal seq mismatch: expected ${expectedSeq}, actual ${existing.length}`,
+        );
       }
       const turnSeqs = new Map<string, number>();
       for (const item of existing) {
@@ -91,7 +94,10 @@ function createIsolatedMemoryJournal(): AgentJournal {
   };
 }
 
-function withIsolatedJournal(base: Camp, journal: AgentJournal): { camp: Camp; journalRef: CapabilityRef } {
+function withIsolatedJournal(
+  base: Camp,
+  journal: AgentJournal,
+): { camp: Camp; journalRef: CapabilityRef } {
   const journalRef: CapabilityRef = {
     providerId: '__subagent_journal__',
     capabilityId: 'journal',
@@ -107,7 +113,9 @@ function withIsolatedJournal(base: Camp, journal: AgentJournal): { camp: Camp; j
     },
     list<I, M extends object>(contract: Contract<I, M>) {
       if (contract.id === JOURNAL.id) {
-        return [{ ref: journalRef, metadata: { description: 'Isolated subagent journal.' } }] as never;
+        return [
+          { ref: journalRef, metadata: { description: 'Isolated subagent journal.' } },
+        ] as never;
       }
       return base.list(contract);
     },

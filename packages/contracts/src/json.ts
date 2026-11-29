@@ -5,13 +5,7 @@
  * 这里的函数负责边界校验、规范化比较以及快照隔离。
  */
 
-export type JsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | JsonObject
-  | readonly JsonValue[];
+export type JsonValue = null | boolean | number | string | JsonObject | readonly JsonValue[];
 
 export interface JsonObject {
   readonly [key: string]: JsonValue;

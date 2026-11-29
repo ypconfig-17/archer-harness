@@ -3,61 +3,75 @@ import { ContextHandoffUnavailable, validateContextHandoff } from '@archer/contr
 import type { SessionState } from '@archer/agent';
 
 export function handoffReport(state: Pick<SessionState, 'turns' | 'compactions'>) {
-  const adopted = new Set(state.compactions.map(item => item.requestId));
+  const adopted = new Set(state.compactions.map((item) => item.requestId));
   const records = [];
   const measurements = [];
-  for (const turn of state.turns.values()) for (const effect of turn.effects) {
-    if (effect.effect.type !== 'INFER') continue;
-    for (const request of effect.inferenceRequests) {
-      const window = request.result?.contextWindow;
-      const usage = request.result?.usage;
-      if (window) {
-        measurements.push({
+  for (const turn of state.turns.values())
+    for (const effect of turn.effects) {
+      if (effect.effect.type !== 'INFER') continue;
+      for (const request of effect.inferenceRequests) {
+        const window = request.result?.contextWindow;
+        const usage = request.result?.usage;
+        if (window) {
+          measurements.push({
+            turnId: turn.turnId,
+            requestId: request.requestId,
+            purpose: request.purpose,
+            target: request.request.target,
+            config: request.request.config,
+            method: window.method,
+            estimatedInputTokens: window.estimatedInputTokens,
+            ...(usage
+              ? {
+                  promptTokens: usage.promptTokens,
+                  estimateToActualRatio:
+                    usage.promptTokens > 0
+                      ? window.estimatedInputTokens / usage.promptTokens
+                      : null,
+                }
+              : {}),
+          });
+        }
+        if (request.purpose !== 'compaction') continue;
+        let disposition = request.status === 'completed' ? 'invalid' : request.status;
+        let metrics: { responseChars: number } | undefined;
+        if (request.result) {
+          try {
+            if (
+              request.result.stopReason === 'length' ||
+              request.result.stopReason === 'toolUse' ||
+              request.result.toolCalls?.length
+            ) {
+              throw new Error('Incomplete response.');
+            }
+            const summary = validateContextHandoff(request.result.content);
+            metrics = { responseChars: summary.length };
+            disposition = adopted.has(request.requestId) ? 'adopted' : 'not-adopted';
+          } catch (error) {
+            if (error instanceof ContextHandoffUnavailable) disposition = 'no-handoff';
+          }
+        }
+        records.push({
           turnId: turn.turnId,
           requestId: request.requestId,
-          purpose: request.purpose,
-          target: request.request.target,
-          config: request.request.config,
-          method: window.method,
-          estimatedInputTokens: window.estimatedInputTokens,
-          ...(usage ? {
-            promptTokens: usage.promptTokens,
-            estimateToActualRatio: usage.promptTokens > 0 ? window.estimatedInputTokens / usage.promptTokens : null,
-          } : {}),
+          disposition,
+          ...(metrics ? { metrics } : {}),
+          ...(request.result?.usage ? { usage: request.result.usage } : {}),
         });
       }
-      if (request.purpose !== 'compaction') continue;
-      let disposition = request.status === 'completed' ? 'invalid' : request.status;
-      let metrics: { responseChars: number } | undefined;
-      if (request.result) {
-        try {
-          if (request.result.stopReason === 'length' || request.result.stopReason === 'toolUse' || request.result.toolCalls?.length) {
-            throw new Error('Incomplete response.');
-          }
-          const summary = validateContextHandoff(request.result.content);
-          metrics = { responseChars: summary.length };
-          disposition = adopted.has(request.requestId) ? 'adopted' : 'not-adopted';
-        } catch (error) {
-          if (error instanceof ContextHandoffUnavailable) disposition = 'no-handoff';
-        }
-      }
-      records.push({
-        turnId: turn.turnId,
-        requestId: request.requestId,
-        disposition,
-        ...(metrics ? { metrics } : {}),
-        ...(request.result?.usage ? { usage: request.result.usage } : {}),
-      });
     }
-  }
   return {
     measurements,
     semanticQuality: 'not-measured' as const,
     characterUnit: 'UTF-16' as const,
     requests: records.length,
-    adopted: records.filter(record => record.disposition === 'adopted').length,
-    requestsWithoutUsage: records.filter(record => !record.usage).length,
-    reportedTokens: records.reduce((sum, record) => sum + (record.usage ? record.usage.promptTokens + record.usage.completionTokens : 0), 0),
+    adopted: records.filter((record) => record.disposition === 'adopted').length,
+    requestsWithoutUsage: records.filter((record) => !record.usage).length,
+    reportedTokens: records.reduce(
+      (sum, record) =>
+        sum + (record.usage ? record.usage.promptTokens + record.usage.completionTokens : 0),
+      0,
+    ),
     records,
   };
 }

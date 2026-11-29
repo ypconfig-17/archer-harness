@@ -34,7 +34,10 @@ function mergeEvents(
   for (const event of incoming) bySeq.set(event.seq, event);
   const merged = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
   // 重复补齐不发布新引用，避免没有新事实也触发整页投影。
-  if (merged.length === existing.length && merged.every((event, index) => event === existing[index])) {
+  if (
+    merged.length === existing.length &&
+    merged.every((event, index) => event === existing[index])
+  ) {
     return existing as StoredEvent[];
   }
   return merged;
@@ -43,7 +46,8 @@ function mergeEvents(
 export const useAgentStreamStore = create<AgentStreamState>((set) => ({
   eventsByAgent: {},
   errorsByAgent: {},
-  setError: (agentId, error) => set(state => ({ errorsByAgent: { ...state.errorsByAgent, [agentId]: error } })),
+  setError: (agentId, error) =>
+    set((state) => ({ errorsByAgent: { ...state.errorsByAgent, [agentId]: error } })),
   appendEvents: (agentId, events) =>
     set((state) => {
       const existing = state.eventsByAgent[agentId] ?? [];

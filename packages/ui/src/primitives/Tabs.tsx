@@ -30,7 +30,11 @@ export function Tabs<Value extends string>({
   className?: string;
 }) {
   return (
-    <Primitive.Root className="ui-tabs-root" value={value} onValueChange={next => onChange(next as Value)}>
+    <Primitive.Root
+      className="ui-tabs-root"
+      value={value}
+      onValueChange={(next) => onChange(next as Value)}
+    >
       <Primitive.List aria-label={label} className={`ui-tabs ${className}`.trim()}>
         {items.map((item) => (
           <Primitive.Tab

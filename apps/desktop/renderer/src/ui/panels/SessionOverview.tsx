@@ -1,5 +1,12 @@
 /** 会话概览只列当前会话已知的字段，不推算进度或结果。 */
-export function SessionOverview({ workspace, execution, records, task, queued, changedFiles }: {
+export function SessionOverview({
+  workspace,
+  execution,
+  records,
+  task,
+  queued,
+  changedFiles,
+}: {
   workspace: string;
   execution: string;
   records: number;
@@ -18,7 +25,7 @@ export function SessionOverview({ workspace, execution, records, task, queued, c
   return (
     <section className="workbench-overview" aria-label="会话概览">
       <dl className="workbench-facts">
-        {facts.map(fact => (
+        {facts.map((fact) => (
           <div key={fact.label}>
             <dt>{fact.label}</dt>
             <dd className={fact.mono ? 'is-mono' : undefined}>{fact.value}</dd>

@@ -5,20 +5,39 @@ import { operationState, operationSummary, record } from './operation';
 import { capabilityLabel } from './capability';
 import { turnNumber } from './labels';
 
-export type EventFilter = 'all' | 'tools' | 'inference' | 'failure' | 'attention' | 'human' | 'agent';
+export type EventFilter =
+  | 'all'
+  | 'tools'
+  | 'inference'
+  | 'failure'
+  | 'attention'
+  | 'human'
+  | 'agent';
 
-export function eventNavigation(events: readonly TimelineEvent[], filter: EventFilter = 'all', toolKey = '') {
-  const entries = new Map(buildItems(events).flatMap(item => item.kind === 'effect'
-    ? [[JSON.stringify([item.turnId, item.entry.effectId]), item.entry] as const] : []));
+export function eventNavigation(
+  events: readonly TimelineEvent[],
+  filter: EventFilter = 'all',
+  toolKey = '',
+) {
+  const entries = new Map(
+    buildItems(events).flatMap((item) =>
+      item.kind === 'effect'
+        ? [[JSON.stringify([item.turnId, item.entry.effectId]), item.entry] as const]
+        : [],
+    ),
+  );
   const terminal = new Map<string, string>();
   for (const event of events) {
     if (event.fact.scope !== 'turn') continue;
     const type = event.fact.event.type;
     if (type === 'turn.completed' || type === 'turn.failed' || type === 'turn.cancelled') {
-      terminal.set(event.fact.turnId, type === 'turn.completed' ? '已完成' : type === 'turn.failed' ? '失败' : '已取消');
+      terminal.set(
+        event.fact.turnId,
+        type === 'turn.completed' ? '已完成' : type === 'turn.failed' ? '失败' : '已取消',
+      );
     }
   }
-  const rows = events.map(event => {
+  const rows = events.map((event) => {
     const view = describeEvent(event);
     const fact = event.fact.event;
     const data = record(fact.data);
@@ -34,13 +53,30 @@ export function eventNavigation(events: readonly TimelineEvent[], filter: EventF
         ? `${summary.title} · ${tool.providerId}`
         : capabilityLabel(tool)
       : undefined;
-    const human = fact.type === 'command.accepted' || fact.type === 'turn.authorization.changed'
-      || (fact.type === 'effect.resumed' && fact.data.kind === 'human');
+    const human =
+      fact.type === 'command.accepted' ||
+      fact.type === 'turn.authorization.changed' ||
+      (fact.type === 'effect.resumed' && fact.data.kind === 'human');
     return {
-      event, view, turnId, effectId, state,
-      title: effectType === 'INFER' ? '模型推理' : summary?.title ?? (effectId ? '操作记录（声明未加载）' : '任务记录'),
+      event,
+      view,
+      turnId,
+      effectId,
+      state,
+      title:
+        effectType === 'INFER'
+          ? '模型推理'
+          : (summary?.title ?? (effectId ? '操作记录（声明未加载）' : '任务记录')),
       target: summary?.target,
-      toolKey: entry?.effect?.type === 'CALL' ? JSON.stringify([entry.effect.target.providerId, entry.effect.target.capabilityId, entry.effect.target.contractId, entry.effect.target.revision]) : undefined,
+      toolKey:
+        entry?.effect?.type === 'CALL'
+          ? JSON.stringify([
+              entry.effect.target.providerId,
+              entry.effect.target.capabilityId,
+              entry.effect.target.contractId,
+              entry.effect.target.revision,
+            ])
+          : undefined,
       toolLabel,
       tools: effectType === 'CALL' || effectType === 'CALL_BATCH',
       inference: effectType === 'INFER',
@@ -50,10 +86,18 @@ export function eventNavigation(events: readonly TimelineEvent[], filter: EventF
       agent: event.fact.scope === 'agent',
     };
   });
-  type Row = typeof rows[number];
+  type Row = (typeof rows)[number];
   type Interaction = { id: string; title: string; target?: string; state?: string; rows: Row[] };
-  const groups: { id: string; label: string; status?: string; rows: Row[]; interactions: Interaction[] }[] = [];
-  for (const row of rows.filter(row => (filter === 'all' || row[filter]) && (!toolKey || row.toolKey === toolKey))) {
+  const groups: {
+    id: string;
+    label: string;
+    status?: string;
+    rows: Row[];
+    interactions: Interaction[];
+  }[] = [];
+  for (const row of rows.filter(
+    (row) => (filter === 'all' || row[filter]) && (!toolKey || row.toolKey === toolKey),
+  )) {
     const id = row.turnId ? `turn:${row.turnId}` : 'agent';
     let group = groups.at(-1);
     if (!group || group.id !== id) {
@@ -61,7 +105,8 @@ export function eventNavigation(events: readonly TimelineEvent[], filter: EventF
         id,
         label: row.turnId ? `任务 ${turnNumber(row.turnId)}` : '会话',
         status: row.turnId ? terminal.get(row.turnId) : undefined,
-        rows: [], interactions: [],
+        rows: [],
+        interactions: [],
       };
       groups.push(group);
     }
@@ -70,7 +115,14 @@ export function eventNavigation(events: readonly TimelineEvent[], filter: EventF
     const interactionId = row.effectId ? `effect:${row.effectId}` : 'unlinked';
     const previous = group.interactions.at(-1);
     if (previous?.id === interactionId) previous.rows.push(row);
-    else group.interactions.push({ id: interactionId, title: row.title, target: row.target, state: row.state, rows: [row] });
+    else
+      group.interactions.push({
+        id: interactionId,
+        title: row.title,
+        target: row.target,
+        state: row.state,
+        rows: [row],
+      });
   }
   return { rows, groups };
 }

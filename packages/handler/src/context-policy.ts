@@ -26,19 +26,32 @@ export interface ContextStepSelection {
  * 用“前缀 + 未覆盖历史”与“仅前缀”两次计量之差剥离系统提示、工具声明和协议开销，
  * 使增长阈值与固定开销和窗口大小无关。缺少计量能力时返回 undefined，退回容量线。
  */
-export function measureUncoveredHistory(effect: InferEffect, inference: Inference, coveredMessageCount: number): number | undefined {
+export function measureUncoveredHistory(
+  effect: InferEffect,
+  inference: Inference,
+  coveredMessageCount: number,
+): number | undefined {
   if (!inference.measure) return undefined;
   const prefix = effect.messages.slice(0, effect.promptPrefixCount);
   const uncovered = effect.messages.slice(effect.promptPrefixCount + coveredMessageCount);
   if (uncovered.length === 0) return 0;
   const base = inference.measure({ ...effect, messages: prefix });
   const grown = inference.measure({ ...effect, messages: [...prefix, ...uncovered] });
-  if (!base || !grown || !Number.isSafeInteger(base.estimatedInputTokens) || !Number.isSafeInteger(grown.estimatedInputTokens)) return undefined;
+  if (
+    !base ||
+    !grown ||
+    !Number.isSafeInteger(base.estimatedInputTokens) ||
+    !Number.isSafeInteger(grown.estimatedInputTokens)
+  )
+    return undefined;
   return Math.max(0, grown.estimatedInputTokens - base.estimatedInputTokens);
 }
 
 /** 若 Profile 指定了大窗口实用工作区上限，则与模型可用输入额度取小值。 */
-export function effectiveWindowLimit(profile: Pick<ContextProfile, 'targetWindowTokens'> | undefined, inputLimit: number): number {
+export function effectiveWindowLimit(
+  profile: Pick<ContextProfile, 'targetWindowTokens'> | undefined,
+  inputLimit: number,
+): number {
   return profile?.targetWindowTokens && profile.targetWindowTokens > 0
     ? Math.min(inputLimit, profile.targetWindowTokens)
     : inputLimit;
@@ -49,15 +62,22 @@ export function effectiveWindowLimit(profile: Pick<ContextProfile, 'targetWindow
  * - 摘要步骤在容量线或增长线命中时执行；容量线实际预留不超过有效工作区上限的 15%。
  * - 工具结果节选在有效工作区上限 85% 容量线启动，超窗仍明确记为补救。
  */
-function triggerReason(step: ContextStep, metrics: ContextMetrics, effectiveLimit: number): ContextStepReason | undefined {
+function triggerReason(
+  step: ContextStep,
+  metrics: ContextMetrics,
+  effectiveLimit: number,
+): ContextStepReason | undefined {
   if (step.kind === 'trim-tool-results') {
     if (metrics.estimatedInputTokens > metrics.inputLimit) return 'overflow';
     // 提前释放可重读的大结果，避免直到硬超窗或 1M 窗口深处才开始补救。
-    return metrics.estimatedInputTokens > Math.floor(effectiveLimit * 0.85) ? 'capacity' : undefined;
+    return metrics.estimatedInputTokens > Math.floor(effectiveLimit * 0.85)
+      ? 'capacity'
+      : undefined;
   }
   const reserve = Math.min(step.params.reserveTokens, Math.floor(effectiveLimit * 0.15));
   if (metrics.estimatedInputTokens > effectiveLimit - reserve) return 'capacity';
-  if (metrics.uncoveredTokens !== undefined && metrics.uncoveredTokens > step.params.growthTokens) return 'growth';
+  if (metrics.uncoveredTokens !== undefined && metrics.uncoveredTokens > step.params.growthTokens)
+    return 'growth';
   return undefined;
 }
 
@@ -91,5 +111,5 @@ export function recentTargetTokens(
 
 /** 只有启用摘要步骤时才需要计算未覆盖历史体积；否则跳过额外计量。 */
 export function needsUncoveredTokens(profile: ContextProfile): boolean {
-  return profile.steps.some(step => step.enabled && step.kind === 'compact');
+  return profile.steps.some((step) => step.enabled && step.kind === 'compact');
 }

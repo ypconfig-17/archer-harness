@@ -25,7 +25,10 @@ async function invokeTarget(
       ? {
           ...context.files,
           write: async () => {
-            throw new OperationRejected('Read-only execution cannot write files.', 'PERMISSION_DENIED');
+            throw new OperationRejected(
+              'Read-only execution cannot write files.',
+              'PERMISSION_DENIED',
+            );
           },
         }
       : context.files;
@@ -69,7 +72,10 @@ async function invokeTarget(
 }
 
 /** 能力调用失败按声明的执行语义归类，写入窗口异常保留未知。 */
-export async function call(effect: CallEffect, context: HandlerContext): Promise<SessionEffectOutcome | null> {
+export async function call(
+  effect: CallEffect,
+  context: HandlerContext,
+): Promise<SessionEffectOutcome | null> {
   if (context.signal.aborted) return abortedOutcome(context);
   const startedAt = context.now();
   const target = context.target!;
@@ -79,7 +85,11 @@ export async function call(effect: CallEffect, context: HandlerContext): Promise
   } catch (error) {
     if (context.signal.aborted && context.isStopping()) return null;
     if (target.metadata.execution === 'read' || error instanceof OperationRejected) {
-      return { status: 'failed', error: toErrorData(error), durationMs: elapsedMs(startedAt, context) };
+      return {
+        status: 'failed',
+        error: toErrorData(error),
+        durationMs: elapsedMs(startedAt, context),
+      };
     }
     return unknownSideEffect(error instanceof Error ? error.message : String(error));
   }
@@ -99,14 +109,20 @@ export async function callBatch(
     effect.calls.map(async (item, index): Promise<CallBatchItemResult> => {
       const target = targets[index];
       if (!target) {
-        return { status: 'failed', error: { code: 'EFFECT_UNSUPPORTED', message: 'Capability is unavailable.' } };
+        return {
+          status: 'failed',
+          error: { code: 'EFFECT_UNSUPPORTED', message: 'Capability is unavailable.' },
+        };
       }
       try {
         validateInput(target.metadata.inputSchema, item.input);
       } catch (error) {
         return {
           status: 'failed',
-          error: { code: 'INVALID_ARGUMENT', message: error instanceof Error ? error.message : String(error) },
+          error: {
+            code: 'INVALID_ARGUMENT',
+            message: error instanceof Error ? error.message : String(error),
+          },
         };
       }
       try {

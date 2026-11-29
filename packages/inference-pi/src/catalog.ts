@@ -115,10 +115,7 @@ function sharedCatalogApi(models: ReadonlyMap<string, Model<Api>>): string | und
 }
 
 /** 复制目录模型并应用路由级覆盖 */
-function withRouteOverrides(
-  model: Model<Api>,
-  request: RouteModelRequest,
-): Model<Api> {
+function withRouteOverrides(model: Model<Api>, request: RouteModelRequest): Model<Api> {
   return {
     ...model,
     provider: request.provider,
@@ -145,15 +142,15 @@ function resolveModel(
   const api = request.api ?? base?.api ?? sharedApi;
   if (api === undefined) {
     throw new Error(
-      `模型「${entry.id}」不在内置模型目录中，无法确定协议；`
-      + `请为服务「${request.provider}」填写协议`,
+      `模型「${entry.id}」不在内置模型目录中，无法确定协议；` +
+        `请为服务「${request.provider}」填写协议`,
     );
   }
   const baseUrl = request.baseURL ?? base?.baseUrl ?? providerBaseUrl;
   if (baseUrl === undefined) {
     throw new Error(
-      `模型「${entry.id}」不在内置模型目录中，无法确定 API 地址；`
-      + `请为服务「${request.provider}」填写 API 地址`,
+      `模型「${entry.id}」不在内置模型目录中，无法确定 API 地址；` +
+        `请为服务「${request.provider}」填写 API 地址`,
     );
   }
 
@@ -164,9 +161,7 @@ function resolveModel(
     api,
     provider: request.provider,
     baseUrl,
-    input: entry.input === undefined
-      ? base?.input ?? [...DEFAULT_INPUT]
-      : [...entry.input],
+    input: entry.input === undefined ? (base?.input ?? [...DEFAULT_INPUT]) : [...entry.input],
     cost: base?.cost ?? NO_COST,
     contextWindow: entry.contextWindow ?? base?.contextWindow ?? request.defaultContextWindow,
     maxTokens: entry.maxTokens ?? base?.maxTokens ?? request.defaultMaxTokens,
@@ -187,8 +182,8 @@ export function resolveRouteModels(request: RouteModelRequest): readonly Model<A
   if (request.models === undefined) {
     if (defaults.size === 0) {
       throw new Error(
-        `服务「${request.provider}」不在内置模型目录中，且没有添加模型；`
-        + '请使用内置服务标识，或至少添加一个模型',
+        `服务「${request.provider}」不在内置模型目录中，且没有添加模型；` +
+          '请使用内置服务标识，或至少添加一个模型',
       );
     }
     return [...defaults.values()].map((model) => withRouteOverrides(model, request));
@@ -198,14 +193,9 @@ export function resolveRouteModels(request: RouteModelRequest): readonly Model<A
   const seen = new Set<string>();
   const models: Model<Api>[] = [];
   for (const entry of request.models) {
-    models.push(resolveModel(
-      entry,
-      defaults.get(entry.id),
-      request,
-      sharedApi,
-      providerBaseUrl,
-      seen,
-    ));
+    models.push(
+      resolveModel(entry, defaults.get(entry.id), request, sharedApi, providerBaseUrl, seen),
+    );
   }
   return models;
 }

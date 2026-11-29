@@ -80,9 +80,9 @@ export async function buildReadWindow(
   if (lineBuffer.length > 0) flushLine();
 
   if (
-    !acc.truncatedByBytes
-    && request.offset > acc.totalLines
-    && !(acc.totalLines === 0 && request.offset === 1)
+    !acc.truncatedByBytes &&
+    request.offset > acc.totalLines &&
+    !(acc.totalLines === 0 && request.offset === 1)
   ) {
     throw new ToolInputError(
       toolReadOffsetOutOfRange(request.offset, acc.totalLines, displayPath),
@@ -99,33 +99,25 @@ export async function buildReadWindow(
 
 export function renderReadWindow(offset: number, result: ReadWindowResult): string {
   const endLine = result.lines.at(-1)?.number ?? Math.max(0, offset - 1);
-  const footer = toolReadFooter(
-    offset,
-    endLine,
-    result.totalLines,
-    result.truncatedByBytes,
-  );
+  const footer = toolReadFooter(offset, endLine, result.totalLines, result.truncatedByBytes);
   const body = result.lines.map((line) => toolReadLine(line.number, line.text)).join('\n');
   return body.length > 0 ? `${body}\n\n${footer}` : footer;
 }
 
-function consumeLine(
-  acc: WindowAccumulator,
-  rawLine: string,
-  request: ReadWindowRequest,
-): void {
+function consumeLine(acc: WindowAccumulator, rawLine: string, request: ReadWindowRequest): void {
   acc.totalLines += 1;
   if (
-    acc.truncatedByBytes
-    || acc.totalLines < request.offset
-    || acc.lines.length >= request.limit
+    acc.truncatedByBytes ||
+    acc.totalLines < request.offset ||
+    acc.lines.length >= request.limit
   ) {
     return;
   }
 
-  const text = rawLine.length > request.maxLineLength
-    ? `${rawLine.slice(0, request.maxLineLength)}${toolReadLineTruncated(request.maxLineLength)}`
-    : rawLine;
+  const text =
+    rawLine.length > request.maxLineLength
+      ? `${rawLine.slice(0, request.maxLineLength)}${toolReadLineTruncated(request.maxLineLength)}`
+      : rawLine;
   const bytes = Buffer.byteLength(text, 'utf8') + (acc.lines.length > 0 ? 1 : 0);
   if (acc.outputBytes + bytes > request.maxBytes) {
     acc.truncatedByBytes = true;

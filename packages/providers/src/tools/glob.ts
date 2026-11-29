@@ -29,25 +29,32 @@ export const globTool: ToolSpec = {
     const pattern = readString(payload, 'pattern');
     const inputPath = readString(payload, 'path');
     const maxResults =
-      readInteger(payload, 'maxResults', 1, TOOL_GLOB_MAX_RESULTS_LIMIT)
-      ?? TOOL_GLOB_DEFAULT_MAX_RESULTS;
+      readInteger(payload, 'maxResults', 1, TOOL_GLOB_MAX_RESULTS_LIMIT) ??
+      TOOL_GLOB_DEFAULT_MAX_RESULTS;
     const normalizedPattern = normalizeGlobPattern(pattern);
     const target = toolPath(inputPath);
     const matches: string[] = [];
     let truncated = false;
     await walkFiles(target, context, (file) => {
       if (!matchesGlob(file.relativePath, normalizedPattern)) return true;
-      if (matches.length >= maxResults) { truncated = true; return false; }
+      if (matches.length >= maxResults) {
+        truncated = true;
+        return false;
+      }
       matches.push(file.path);
       return true;
     });
     if (context.signal.aborted) throw toolCancelled();
 
     const paths = matches;
-    if (paths.length === 0) return { output: TOOL_GLOB_NO_MATCHES, metadata: { search: { count: 0, truncated: false } } };
+    if (paths.length === 0)
+      return { output: TOOL_GLOB_NO_MATCHES, metadata: { search: { count: 0, truncated: false } } };
 
-    return { metadata: { search: { count: paths.length, truncated } }, output: truncated
-      ? `${paths.join('\n')}\n\n${toolGlobTruncated(maxResults)}`
-      : paths.join('\n') };
+    return {
+      metadata: { search: { count: paths.length, truncated } },
+      output: truncated
+        ? `${paths.join('\n')}\n\n${toolGlobTruncated(maxResults)}`
+        : paths.join('\n'),
+    };
   },
 };

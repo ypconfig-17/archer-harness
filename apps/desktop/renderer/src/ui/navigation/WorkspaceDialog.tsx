@@ -59,7 +59,9 @@ export function WorkspaceDialog({
   return (
     <Dialog
       open
-      onOpenChange={() => { if (dismissable) onClose(); }}
+      onOpenChange={() => {
+        if (dismissable) onClose();
+      }}
       title="打开工作区"
       size="small"
       closeDisabled={!dismissable}
@@ -75,7 +77,9 @@ export function WorkspaceDialog({
           </div>
         )}
         {phase === 'failed' && (
-          <div className="workspace-dialog-note" role="alert">{error}</div>
+          <div className="workspace-dialog-note" role="alert">
+            {error}
+          </div>
         )}
         {phase === 'unsupported' && (
           <div className="workspace-dialog-state">
@@ -86,15 +90,23 @@ export function WorkspaceDialog({
         )}
       </div>
       <footer className="workspace-dialog-foot">
-        {phase === 'picking' && <span className="workspace-dialog-hint">选定目录后将作为工作区打开。</span>}
+        {phase === 'picking' && (
+          <span className="workspace-dialog-hint">选定目录后将作为工作区打开。</span>
+        )}
         <div className="workspace-dialog-actions">
           {phase === 'unsupported' && (
-            <Button variant="default" onClick={onClose}>关闭</Button>
+            <Button variant="default" onClick={onClose}>
+              关闭
+            </Button>
           )}
           {phase === 'failed' && (
             <>
-              <Button variant="secondary" onClick={() => void pick()}>重新选择</Button>
-              <Button variant="secondary" onClick={onClose}>取消</Button>
+              <Button variant="secondary" onClick={() => void pick()}>
+                重新选择
+              </Button>
+              <Button variant="secondary" onClick={onClose}>
+                取消
+              </Button>
             </>
           )}
         </div>

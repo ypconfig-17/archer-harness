@@ -54,7 +54,7 @@ export function roleIcon(role: RequestMessage['role']): IconName {
 export function messagePreview(message: RequestMessage): string {
   const text = message.content.replace(/\s+/g, ' ').trim();
   if (text) return text.slice(0, 96);
-  if (message.toolCalls?.length) return message.toolCalls.map(call => call.name).join(', ');
+  if (message.toolCalls?.length) return message.toolCalls.map((call) => call.name).join(', ');
   if (message.images?.length) return `${message.images.length} 张图片`;
   return '无正文';
 }
@@ -101,8 +101,8 @@ export function contextEntryGroups(request: ContextRequest): ContextEntryGroup[]
     unit: '条',
     category,
     entries: messages
-      .filter(item => item.message.role === role)
-      .map(item => messageEntry(item.message, item.index)),
+      .filter((item) => item.message.role === role)
+      .map((item) => messageEntry(item.message, item.index)),
   });
   const tools = request.effect.tools ?? [];
   const references: ContextEntry[] = [];
@@ -130,7 +130,9 @@ export function contextEntryGroups(request: ContextRequest): ContextEntryGroup[]
     references.push({
       key: 'projection',
       title: '上下文整理事实',
-      description: request.contextPlan ? `${request.contextPlan.steps.length} 个整理步骤` : '消息投影统计',
+      description: request.contextPlan
+        ? `${request.contextPlan.steps.length} 个整理步骤`
+        : '消息投影统计',
       icon: 'list',
       selection: { kind: 'projection' },
       searchText: JSON.stringify({
@@ -161,5 +163,5 @@ export function contextEntryGroups(request: ContextRequest): ContextEntryGroup[]
       entries: references,
     },
   ];
-  return all.filter(item => item.entries.length > 0);
+  return all.filter((item) => item.entries.length > 0);
 }

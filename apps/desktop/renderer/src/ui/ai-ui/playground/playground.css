@@ -18,17 +18,17 @@
 .explorer-sidebar {
   padding: var(--space-4);
 }
-.explorer-sidebar [data-slot='sidebar-header'] > strong {
+.explorer-sidebar [data-slot="sidebar-header"] > strong {
   font: var(--type-ui);
   font-weight: var(--weight-medium);
 }
-.explorer-sidebar [data-slot='sidebar-header'] > p,
-.explorer-sidebar [data-slot='sidebar-footer'] > p {
+.explorer-sidebar [data-slot="sidebar-header"] > p,
+.explorer-sidebar [data-slot="sidebar-footer"] > p {
   color: var(--muted);
   font: var(--type-caption);
   margin-block: var(--space-2);
 }
-.explorer-sidebar [data-slot='sidebar-group'] {
+.explorer-sidebar [data-slot="sidebar-group"] {
   margin-top: var(--space-4);
 }
 .explorer-main {
@@ -88,7 +88,9 @@
   color: var(--muted);
   font: var(--type-ui);
   cursor: pointer;
-  transition: color 160ms ease, border-color 160ms ease;
+  transition:
+    color 160ms ease,
+    border-color 160ms ease;
 }
 .explorer-tabs > button[aria-selected="true"] {
   border-bottom-color: var(--accent);
@@ -101,13 +103,13 @@
 .component-page [role="tabpanel"][hidden] {
   display: none;
 }
-.explorer-preview [data-slot='sidebar'] {
+.explorer-preview [data-slot="sidebar"] {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-composer);
   overflow: hidden;
 }
-.explorer-preview [data-slot='card'],
+.explorer-preview [data-slot="card"],
 .explorer-preview .ui-setting-group {
   width: min(100%, 460px);
 }
@@ -153,7 +155,7 @@
 .example-sidebar-provider {
   height: 100%;
 }
-.example-sidebar [data-slot='sidebar'] {
+.example-sidebar [data-slot="sidebar"] {
   width: 100%;
 }
 .example-viewport {
@@ -283,13 +285,13 @@
   }
   .demo-file-workspace,
   .demo-settings-provider {
-  display: block;
-  min-height: 0;
-}
-.demo-settings-sidebar {
-  width: 100%;
-}
-.demo-settings-workspace {
+    display: block;
+    min-height: 0;
+  }
+  .demo-settings-sidebar {
+    width: 100%;
+  }
+  .demo-settings-workspace {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -318,7 +320,9 @@
   text-align: left;
   cursor: pointer;
   box-shadow: var(--shadow-composer);
-  transition: background-color 160ms ease, border-color 160ms ease;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
 }
 .explorer-component-grid > button:hover {
   border-color: var(--accent-border);
@@ -398,7 +402,6 @@
 .plan-turn-demo .archer-plan {
   margin-block: 0;
 }
-
 
 @media (prefers-reduced-motion: reduce) {
   .explorer-tabs > button,

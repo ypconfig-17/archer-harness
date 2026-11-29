@@ -52,7 +52,10 @@ export function formatToolCallRejection(reason: string, toolNames: readonly stri
 }
 
 /** 整批未执行，原始调用保留在推理事实中，不转发非法消息结构。 */
-export function formatToolBatchRejection(reasons: readonly string[], toolNames: readonly string[]): string {
+export function formatToolBatchRejection(
+  reasons: readonly string[],
+  toolNames: readonly string[],
+): string {
   return [
     'No tool calls from this response were executed.',
     `Available function names for this request: ${JSON.stringify(toolNames)}.`,

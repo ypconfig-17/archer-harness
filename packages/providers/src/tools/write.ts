@@ -14,7 +14,13 @@ import {
 } from './prompt.js';
 import { readString, readText, readExpectedRevision } from './input.js';
 import { toolPath, unwrap } from './paths.js';
-import { ToolInputError, toolCancelled, type ToolContext, type ToolSpec, type ToolOutput } from './types.js';
+import {
+  ToolInputError,
+  toolCancelled,
+  type ToolContext,
+  type ToolSpec,
+  type ToolOutput,
+} from './types.js';
 
 export const writeTool: ToolSpec = {
   name: 'write',
@@ -27,12 +33,25 @@ export const writeTool: ToolSpec = {
     const content = readText(payload, 'content');
     if (context.signal.aborted) throw toolCancelled();
 
-    const result = unwrap(await context.files.write(toolPath(inputPath), content, readExpectedRevision(payload)));
+    const result = unwrap(
+      await context.files.write(toolPath(inputPath), content, readExpectedRevision(payload)),
+    );
     if (!result.ok) throw new ToolInputError(result.error.message, result.error.code);
     return {
       output: `${toolWriteOutput(inputPath, Buffer.byteLength(content, 'utf8'))}\n${toolTargetRevision(inputPath, result.revisionAfter)}`,
-      metadata: { fileChange: { revisionBefore: result.revisionBefore, revisionAfter: result.revisionAfter, path: toolPath(inputPath), after: content, ...(result.revisionBefore === null ? { before: null }
-        : typeof result.metadata?.before === 'string' ? { before: result.metadata.before } : {}) } },
+      metadata: {
+        fileChange: {
+          revisionBefore: result.revisionBefore,
+          revisionAfter: result.revisionAfter,
+          path: toolPath(inputPath),
+          after: content,
+          ...(result.revisionBefore === null
+            ? { before: null }
+            : typeof result.metadata?.before === 'string'
+              ? { before: result.metadata.before }
+              : {}),
+        },
+      },
     };
   },
 };

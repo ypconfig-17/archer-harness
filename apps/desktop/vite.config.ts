@@ -10,13 +10,16 @@ import { firstPaintCss } from './renderer/src/ui/theme/first-paint';
  * 背景值从 design-tokens.css 生成，index.html 只留占位注释，不再维护第二份色值。
  */
 function themeFirstPaint(): Plugin {
-  const tokens = fileURLToPath(new URL('./renderer/src/ui/theme/design-tokens.css', import.meta.url));
+  const tokens = fileURLToPath(
+    new URL('./renderer/src/ui/theme/design-tokens.css', import.meta.url),
+  );
   return {
     name: 'archer-theme-first-paint',
     transformIndexHtml: {
       order: 'pre',
       handler(html: string) {
-        if (!html.includes('<!--theme-first-paint-->')) throw new Error('index.html 缺少 <!--theme-first-paint--> 占位');
+        if (!html.includes('<!--theme-first-paint-->'))
+          throw new Error('index.html 缺少 <!--theme-first-paint--> 占位');
         const css = readFileSync(tokens, 'utf8');
         return html.replace('<!--theme-first-paint-->', `<style>${firstPaintCss(css)}</style>`);
       },

@@ -7,7 +7,10 @@ export default function Example({ state = 'default' }: { state?: string }) {
   return (
     <div className="ai-component-demo">
       <div className="ai-example-actions">
-        <Button variant="secondary" onClick={() => setOutput((value) => value + '\n收到一行演示输出')}>
+        <Button
+          variant="secondary"
+          onClick={() => setOutput((value) => value + '\n收到一行演示输出')}
+        >
           追加输出
         </Button>
       </div>

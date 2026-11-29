@@ -10,11 +10,7 @@ import type { Api, Model, ModelThinkingLevel } from '@earendil-works/pi-ai';
 import { z } from 'zod';
 import { ReasoningLevelSchema } from '@archer/contracts';
 import { modelReasoning, type ModelReasoning } from './reasoning.js';
-import {
-  MODALITIES,
-  resolveRouteModels,
-  THINKING_LEVELS,
-} from './catalog.js';
+import { MODALITIES, resolveRouteModels, THINKING_LEVELS } from './catalog.js';
 import { PI_PROTOCOL_IDS, type PiProtocol } from './protocols.js';
 
 /** 目录与声明都没有容量时的上下文回退值 */
@@ -96,9 +92,9 @@ export interface ResolvedPiConfig {
 /** 把配置问题压成一条可读消息，带出字段路径 */
 function formatIssues(error: z.ZodError): string {
   return error.issues
-    .map((issue) => (
-      issue.path.length === 0 ? issue.message : `${issue.path.join('.')}：${issue.message}`
-    ))
+    .map((issue) =>
+      issue.path.length === 0 ? issue.message : `${issue.path.join('.')}：${issue.message}`,
+    )
     .join('；');
 }
 
@@ -139,12 +135,12 @@ export function resolvePiConfig(config: PiInferenceConfig): ResolvedPiConfig {
       defaultMaxTokens: profile.defaultMaxTokens,
     });
     if (
-      profile.defaultModel !== undefined
-      && !models.some((model) => model.id === profile.defaultModel)
+      profile.defaultModel !== undefined &&
+      !models.some((model) => model.id === profile.defaultModel)
     ) {
       throw new Error(
-        `服务「${provider}」的默认模型「${profile.defaultModel}」不在模型列表中；`
-        + `可用模型：${models.map((model) => model.id).join(', ')}`,
+        `服务「${provider}」的默认模型「${profile.defaultModel}」不在模型列表中；` +
+          `可用模型：${models.map((model) => model.id).join(', ')}`,
       );
     }
     return {
@@ -154,7 +150,16 @@ export function resolvePiConfig(config: PiInferenceConfig): ResolvedPiConfig {
       ...(profile.baseURL === undefined ? {} : { baseURL: profile.baseURL }),
       ...(profile.apiKeyEnv === undefined ? {} : { apiKeyEnv: profile.apiKeyEnv }),
       models,
-      modelReasoning: Object.fromEntries(models.map(model => [model.id, modelReasoning(model, profile.models?.find(item => item.id === model.id), profile.reasoning)])),
+      modelReasoning: Object.fromEntries(
+        models.map((model) => [
+          model.id,
+          modelReasoning(
+            model,
+            profile.models?.find((item) => item.id === model.id),
+            profile.reasoning,
+          ),
+        ]),
+      ),
       ...(profile.defaultModel === undefined ? {} : { defaultModel: profile.defaultModel }),
       ...(profile.headers === undefined ? {} : { headers: profile.headers }),
       ...(profile.reasoning === undefined ? {} : { reasoning: profile.reasoning }),
@@ -163,19 +168,17 @@ export function resolvePiConfig(config: PiInferenceConfig): ResolvedPiConfig {
   });
 
   if (
-    config.defaultProvider !== undefined
-    && !Object.hasOwn(config.providers, config.defaultProvider)
+    config.defaultProvider !== undefined &&
+    !Object.hasOwn(config.providers, config.defaultProvider)
   ) {
     throw new Error(
-      `默认服务「${config.defaultProvider}」不是已配置的服务；`
-      + `可用服务：${entries.map(([provider]) => provider).join(', ')}`,
+      `默认服务「${config.defaultProvider}」不是已配置的服务；` +
+        `可用服务：${entries.map(([provider]) => provider).join(', ')}`,
     );
   }
 
   return {
-    ...(config.defaultProvider === undefined
-      ? {}
-      : { defaultProvider: config.defaultProvider }),
+    ...(config.defaultProvider === undefined ? {} : { defaultProvider: config.defaultProvider }),
     routes,
   };
 }

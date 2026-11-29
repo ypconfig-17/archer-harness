@@ -165,7 +165,7 @@ export interface SessionState {
 // ─────────────────────────────────────────────
 
 export function activeTurnOf(state: SessionState): SessionTurn | null {
-  return state.activeTurnId === null ? null : state.turns.get(state.activeTurnId) ?? null;
+  return state.activeTurnId === null ? null : (state.turns.get(state.activeTurnId) ?? null);
 }
 
 export function lastEffectOf(turn: SessionTurn): SessionEffect | null {

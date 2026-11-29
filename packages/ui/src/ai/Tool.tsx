@@ -38,11 +38,7 @@ export function Tool({
     <TraceLine status={status}>
       <TraceIcon>
         {icon ??
-          (status === 'running' ? (
-            <Spinner label="运行中" />
-          ) : (
-            <Icon name="terminal" size="sm" />
-          ))}
+          (status === 'running' ? <Spinner label="运行中" /> : <Icon name="terminal" size="sm" />)}
       </TraceIcon>
       <TraceTitle title={title}>{title}</TraceTitle>
       {description && <TraceDescription title={description}>{description}</TraceDescription>}
@@ -51,10 +47,7 @@ export function Tool({
   );
   if (onSelect) {
     return (
-      <TraceAction
-        onClick={onSelect}
-        aria-label={description ? `${title} ${description}` : title}
-      >
+      <TraceAction onClick={onSelect} aria-label={description ? `${title} ${description}` : title}>
         {line}
         <TraceIcon className="ui-trace-chevron">
           <Icon name="chevron-right" size="sm" />
@@ -91,7 +84,7 @@ export function Reasoning({ text, running = false }: { text: string; running?: b
         setDuration(seconds);
       }
       // 思考结束时若未手动固定展开，则自动折叠回单行摘要。
-      setOpen(previous => (previous === true ? false : previous));
+      setOpen((previous) => (previous === true ? false : previous));
     }
   }, [running]);
 

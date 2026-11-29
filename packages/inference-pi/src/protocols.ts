@@ -23,10 +23,7 @@ export const PI_PROTOCOLS = {
 export type PiProtocol = keyof typeof PI_PROTOCOLS;
 
 /** Zod 枚举需要的非空元组 */
-export const PI_PROTOCOL_IDS = Object.keys(PI_PROTOCOLS) as [
-  PiProtocol,
-  ...PiProtocol[],
-];
+export const PI_PROTOCOL_IDS = Object.keys(PI_PROTOCOLS) as [PiProtocol, ...PiProtocol[]];
 
 /** 取得协议实现；每个 provider 构造时加载一次 */
 export function protocolStreams(api: PiProtocol): ProviderStreams {

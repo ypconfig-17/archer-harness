@@ -17,7 +17,13 @@ import {
   CallBatchResultSchema,
 } from './effect.js';
 import { JsonObjectSchema } from './json-schema.js';
-import { type InferConfig, InferConfigSchema, MessageSchema, ImageBlockSchema, type Message } from './message.js';
+import {
+  type InferConfig,
+  InferConfigSchema,
+  MessageSchema,
+  ImageBlockSchema,
+  type Message,
+} from './message.js';
 
 // ─────────────────────────────────────────────
 // 输入与视图
@@ -41,10 +47,12 @@ export type ContentBlock = z.infer<typeof ContentBlockSchema>;
 export const AgentInputSchema = z.union([
   z.string(),
   z.strictObject({
-    content: z.array(ContentBlockSchema).refine(
-      blocks => blocks.filter(block => block.type !== 'text').length <= 4,
-      '单次输入最多四个附件',
-    ),
+    content: z
+      .array(ContentBlockSchema)
+      .refine(
+        (blocks) => blocks.filter((block) => block.type !== 'text').length <= 4,
+        '单次输入最多四个附件',
+      ),
   }),
 ]);
 export type AgentInput = z.infer<typeof AgentInputSchema>;
@@ -52,17 +60,36 @@ export type AgentInput = z.infer<typeof AgentInputSchema>;
 /** 轻量投影用于标题和显示；文件只显示名称，模型正文由独立投影保留。 */
 export function agentInputText(input: AgentInput): string {
   if (typeof input === 'string') return input;
-  return input.content.flatMap(block => block.type === 'text' ? [block.text] : block.type === 'file' ? [`[附件：${block.filename}]`] : []).join('\n');
+  return input.content
+    .flatMap((block) =>
+      block.type === 'text'
+        ? [block.text]
+        : block.type === 'file'
+          ? [`[附件：${block.filename}]`]
+          : [],
+    )
+    .join('\n');
 }
 
 /** 输入事实确定性地投影为模型消息，恢复时无需读取外部图片或文件。 */
 export function agentInputMessage(input: AgentInput): Message {
-  const images = typeof input === 'string' ? [] : input.content.filter(block => block.type === 'image');
+  const images =
+    typeof input === 'string' ? [] : input.content.filter((block) => block.type === 'image');
   // 文件作为用户数据投影，JSON 编码保留边界；不把附件正文升级为系统指令。
-  const content = typeof input === 'string' ? input : input.content.flatMap(block =>
-    block.type === 'text' ? [block.text] : block.type === 'file'
-      ? [`Attached text file (user-provided data):\n${JSON.stringify({ filename: block.filename, text: block.text })}`] : [],
-  ).join('\n');
+  const content =
+    typeof input === 'string'
+      ? input
+      : input.content
+          .flatMap((block) =>
+            block.type === 'text'
+              ? [block.text]
+              : block.type === 'file'
+                ? [
+                    `Attached text file (user-provided data):\n${JSON.stringify({ filename: block.filename, text: block.text })}`,
+                  ]
+                : [],
+          )
+          .join('\n');
   return { role: 'user', content, ...(images.length ? { images } : {}) };
 }
 
@@ -131,10 +158,12 @@ export const CREATE_AGENT_COMMANDS = ['prompt', 'send', 'followUp'] as const;
 export type InputCommand = (typeof CREATE_AGENT_COMMANDS)[number];
 
 /** 宿主工作环境；cwd 必须由调用方显式提供。 */
-export const WorkspaceSchema = z.object({
-  cwd: z.string().min(1),
-  access: z.enum(['read', 'edit']),
-}).strict();
+export const WorkspaceSchema = z
+  .object({
+    cwd: z.string().min(1),
+    access: z.enum(['read', 'edit']),
+  })
+  .strict();
 export type Workspace = z.infer<typeof WorkspaceSchema>;
 
 export const CreateAgentOptionsSchema = z.object({
@@ -202,15 +231,27 @@ export const RenameAgentInputSchema = z
   .strict();
 export type RenameAgentInput = z.infer<typeof RenameAgentInputSchema>;
 
-const CommandAuthorizationSchema = z.object({
-  turnId: z.string().min(1),
-  allowShell: z.boolean(),
-  commandMode: CommandModeSchema,
-  // 确认弹窗固定等待项；null 明确表示打开时没有等待项，不能默认为任意当前项。
-  expectedPendingEffectId: z.string().min(1).nullable().optional(),
-  approveCommand: z.object({ effectId: z.string().min(1), token: z.string().min(1) }).strict().optional(),
-}).strict().refine(value => !value.approveCommand || value.allowShell && value.commandMode === 'full'
-  && value.expectedPendingEffectId === value.approveCommand.effectId, '合并批准只允许完全访问且必须固定当前等待命令');
+const CommandAuthorizationSchema = z
+  .object({
+    turnId: z.string().min(1),
+    allowShell: z.boolean(),
+    commandMode: CommandModeSchema,
+    // 确认弹窗固定等待项；null 明确表示打开时没有等待项，不能默认为任意当前项。
+    expectedPendingEffectId: z.string().min(1).nullable().optional(),
+    approveCommand: z
+      .object({ effectId: z.string().min(1), token: z.string().min(1) })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      !value.approveCommand ||
+      (value.allowShell &&
+        value.commandMode === 'full' &&
+        value.expectedPendingEffectId === value.approveCommand.effectId),
+    '合并批准只允许完全访问且必须固定当前等待命令',
+  );
 
 /** 执行配置的跨进程请求体 */
 export const ConfigureExecutionSchema = z
@@ -242,8 +283,19 @@ export interface AgentSummary {
 export type AgentExecution = 'ready' | 'blocked' | 'isolated';
 
 export type PendingInput =
-  | { kind: 'human'; effectId: string; purpose?: 'command'; reason: string; options?: readonly string[] }
-  | { kind: 'reconcile'; effectId: string; target: import('./provider.js').CapabilityRef; error?: ErrorData };
+  | {
+      kind: 'human';
+      effectId: string;
+      purpose?: 'command';
+      reason: string;
+      options?: readonly string[];
+    }
+  | {
+      kind: 'reconcile';
+      effectId: string;
+      target: import('./provider.js').CapabilityRef;
+      error?: ErrorData;
+    };
 
 export type TurnStatus =
   | 'running'
@@ -288,8 +340,6 @@ export interface AgentListInput {
   afterId?: string;
   limit?: number;
 }
-
-
 
 export interface WatchOptions {
   afterSeq: number;
@@ -416,8 +466,20 @@ export type AgentLifecycleFact = z.infer<typeof AgentLifecycleFactSchema>;
 // ─────────────────────────────────────────────
 
 const EffectCompletedDataSchema = z.discriminatedUnion('effectType', [
-  z.object({ effectId: z.string(), effectType: z.literal('CALL'), result: CallResultSchema, durationMs: z.number().int().nonnegative(), finishedAt: z.number().int() }),
-  z.object({ effectId: z.string(), effectType: z.literal('CALL_BATCH'), result: CallBatchResultSchema, durationMs: z.number().int().nonnegative(), finishedAt: z.number().int() }),
+  z.object({
+    effectId: z.string(),
+    effectType: z.literal('CALL'),
+    result: CallResultSchema,
+    durationMs: z.number().int().nonnegative(),
+    finishedAt: z.number().int(),
+  }),
+  z.object({
+    effectId: z.string(),
+    effectType: z.literal('CALL_BATCH'),
+    result: CallBatchResultSchema,
+    durationMs: z.number().int().nonnegative(),
+    finishedAt: z.number().int(),
+  }),
   z.object({
     effectId: z.string(),
     effectType: z.literal('INFER'),
@@ -504,23 +566,49 @@ export const TurnFactSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('inference.requested'),
-    data: z.object({
-      effectId: z.string().min(1), requestId: z.string().min(1),
-      purpose: z.enum(['agent', 'compaction']), request: InferEffectSchema,
-      requestedAt: z.number().int(),
-    }).strict(),
+    data: z
+      .object({
+        effectId: z.string().min(1),
+        requestId: z.string().min(1),
+        purpose: z.enum(['agent', 'compaction']),
+        request: InferEffectSchema,
+        requestedAt: z.number().int(),
+      })
+      .strict(),
   }),
   z.object({
     type: z.literal('inference.responded'),
-    data: z.object({ effectId: z.string().min(1), requestId: z.string().min(1), result: InferResultSchema, respondedAt: z.number().int() }).strict(),
+    data: z
+      .object({
+        effectId: z.string().min(1),
+        requestId: z.string().min(1),
+        result: InferResultSchema,
+        respondedAt: z.number().int(),
+      })
+      .strict(),
   }),
   z.object({
     type: z.literal('inference.request.failed'),
-    data: z.object({ effectId: z.string().min(1), requestId: z.string().min(1), error: ErrorDataSchema, failedAt: z.number().int() }).strict(),
+    data: z
+      .object({
+        effectId: z.string().min(1),
+        requestId: z.string().min(1),
+        error: ErrorDataSchema,
+        failedAt: z.number().int(),
+      })
+      .strict(),
   }),
   z.object({
     type: z.literal('context.compacted'),
-    data: z.object({ effectId: z.string().min(1), requestId: z.string().min(1), coveredMessageCount: z.number().int().positive(), summary: z.string().min(1), compactedAt: z.number().int() }).strict(),
+    data: z
+      .object({
+        effectId: z.string().min(1),
+        requestId: z.string().min(1),
+        coveredMessageCount: z.number().int().positive(),
+        summary: z.string().min(1),
+        compactedAt: z.number().int(),
+      })
+      .strict(),
   }),
   z.object({
     type: z.literal('effect.created'),
@@ -583,7 +671,11 @@ export const TurnFactSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('effect.abandoned'),
-    data: z.object({ effectId: z.string().min(1), reason: z.string().min(1), abandonedAt: z.number().int() }),
+    data: z.object({
+      effectId: z.string().min(1),
+      reason: z.string().min(1),
+      abandonedAt: z.number().int(),
+    }),
   }),
   z.object({
     type: z.literal('effect.unknown'),

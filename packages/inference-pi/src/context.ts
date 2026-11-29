@@ -47,28 +47,68 @@ export function toPiContext(messages: readonly Message[], model: Model<Api>): Pi
         if (message.images?.length && !model.input.includes('image')) {
           throw new Error(`模型 ${model.id} 不支持图片输入`);
         }
-        history.push({ role: 'user', content: message.images?.length
-          ? [{ type: 'text', text: message.content }, ...message.images.map(image => ({
-              type: 'image' as const, data: image.data, mimeType: image.mediaType,
-            }))]
-          : message.content, timestamp: 0 });
+        history.push({
+          role: 'user',
+          content: message.images?.length
+            ? [
+                { type: 'text', text: message.content },
+                ...message.images.map((image) => ({
+                  type: 'image' as const,
+                  data: image.data,
+                  mimeType: image.mediaType,
+                })),
+              ]
+            : message.content,
+          timestamp: 0,
+        });
         break;
       case 'tool':
-        if (!message.toolCallId || !message.toolName) throw new Error('Tool result lacks call identity.');
-        history.push({ role: 'toolResult', toolCallId: message.toolCallId, toolName: message.toolName, content: [{ type: 'text', text: message.content }], isError: message.isError ?? false, timestamp: 0 });
+        if (!message.toolCallId || !message.toolName)
+          throw new Error('Tool result lacks call identity.');
+        history.push({
+          role: 'toolResult',
+          toolCallId: message.toolCallId,
+          toolName: message.toolName,
+          content: [{ type: 'text', text: message.content }],
+          isError: message.isError ?? false,
+          timestamp: 0,
+        });
         break;
       case 'assistant': {
         // 空回复不携带信息，发送空 assistant 消息反而可能被 provider 拒绝。
         if (message.content.length === 0 && !message.toolCalls?.length) break;
         const replay = message.reasoningReplay;
-        const replayable = replay && replay.api === model.api && replay.provider === model.provider && replay.model === model.id;
-        const thinking = replayable ? replay.blocks.map(block => {
-          if (message.reasoning === undefined || block.end > message.reasoning.length) throw new Error('Reasoning replay references missing text.');
-          return { type: 'thinking' as const, thinking: message.reasoning.slice(block.start, block.end), ...(block.signature === undefined ? {} : { thinkingSignature: block.signature }), ...(block.redacted === undefined ? {} : { redacted: block.redacted }) };
-        }) : [];
+        const replayable =
+          replay &&
+          replay.api === model.api &&
+          replay.provider === model.provider &&
+          replay.model === model.id;
+        const thinking = replayable
+          ? replay.blocks.map((block) => {
+              if (message.reasoning === undefined || block.end > message.reasoning.length)
+                throw new Error('Reasoning replay references missing text.');
+              return {
+                type: 'thinking' as const,
+                thinking: message.reasoning.slice(block.start, block.end),
+                ...(block.signature === undefined ? {} : { thinkingSignature: block.signature }),
+                ...(block.redacted === undefined ? {} : { redacted: block.redacted }),
+              };
+            })
+          : [];
         const assistant: AssistantMessage = {
           role: 'assistant',
-          content: [...thinking, ...(message.content ? [{ type: 'text' as const, text: message.content }] : []), ...(message.toolCalls ?? []).map(call => ({ type: 'toolCall' as const, id: call.id, name: call.name, arguments: call.input as Record<string, never>, ...(call.signature ? { thoughtSignature: call.signature } : {}), ...(call.namespace ? { namespace: call.namespace } : {}) }))],
+          content: [
+            ...thinking,
+            ...(message.content ? [{ type: 'text' as const, text: message.content }] : []),
+            ...(message.toolCalls ?? []).map((call) => ({
+              type: 'toolCall' as const,
+              id: call.id,
+              name: call.name,
+              arguments: call.input as Record<string, never>,
+              ...(call.signature ? { thoughtSignature: call.signature } : {}),
+              ...(call.namespace ? { namespace: call.namespace } : {}),
+            })),
+          ],
           api: model.api,
           provider: model.provider,
           model: model.id,

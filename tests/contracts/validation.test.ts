@@ -47,8 +47,12 @@ describe('parseLimitQuery', () => {
   });
 
   it('事件窗口使用独立上限', () => {
-    expect(parseLimitQuery(String(MAX_AGENT_EVENT_LIMIT), 200, MAX_AGENT_EVENT_LIMIT)).toBe(MAX_AGENT_EVENT_LIMIT);
-    expect(parseLimitQuery(String(MAX_AGENT_EVENT_LIMIT + 100), 200, MAX_AGENT_EVENT_LIMIT)).toBe(MAX_AGENT_EVENT_LIMIT);
+    expect(parseLimitQuery(String(MAX_AGENT_EVENT_LIMIT), 200, MAX_AGENT_EVENT_LIMIT)).toBe(
+      MAX_AGENT_EVENT_LIMIT,
+    );
+    expect(parseLimitQuery(String(MAX_AGENT_EVENT_LIMIT + 100), 200, MAX_AGENT_EVENT_LIMIT)).toBe(
+      MAX_AGENT_EVENT_LIMIT,
+    );
   });
 });
 
@@ -62,10 +66,20 @@ describe('validateEffectResult', () => {
 });
 
 describe('InferEffect promptPrefixCount', () => {
-  const base = { type: 'INFER', target: { providerId: 'inference', capabilityId: 'model', contractId: 'archer.inference@1', revision: 'test' }, messages: [{ role: 'system', content: 'rules' }] };
+  const base = {
+    type: 'INFER',
+    target: {
+      providerId: 'inference',
+      capabilityId: 'model',
+      contractId: 'archer.inference@1',
+      revision: 'test',
+    },
+    messages: [{ role: 'system', content: 'rules' }],
+  };
 
   it('显式零前缀或消息范围内的计数合法', () => {
-    for (const promptPrefixCount of [0, 1]) expect(EffectSchema.safeParse({ ...base, promptPrefixCount }).success).toBe(true);
+    for (const promptPrefixCount of [0, 1])
+      expect(EffectSchema.safeParse({ ...base, promptPrefixCount }).success).toBe(true);
   });
 
   it('缺失、非整数或超出消息范围的计数明确拒绝', () => {
@@ -78,8 +92,30 @@ describe('InferEffect promptPrefixCount', () => {
 
 describe('原生调用协议', () => {
   it('只接受可序列化输入，结果按 CALL 契约验证', () => {
-    expect(EffectSchema.safeParse({ type: 'CALL', target: { providerId: 'test', capabilityId: 'operation', contractId: 'archer.tool@1', revision: 'test-source' }, input: { content: '记忆' } }).success).toBe(true);
-    expect(EffectSchema.safeParse({ type: 'CALL', target: { providerId: 'test', capabilityId: 'operation', contractId: 'archer.tool@1', revision: 'test-source' }, input: { callback() {} } }).success).toBe(false);
+    expect(
+      EffectSchema.safeParse({
+        type: 'CALL',
+        target: {
+          providerId: 'test',
+          capabilityId: 'operation',
+          contractId: 'archer.tool@1',
+          revision: 'test-source',
+        },
+        input: { content: '记忆' },
+      }).success,
+    ).toBe(true);
+    expect(
+      EffectSchema.safeParse({
+        type: 'CALL',
+        target: {
+          providerId: 'test',
+          capabilityId: 'operation',
+          contractId: 'archer.tool@1',
+          revision: 'test-source',
+        },
+        input: { callback() {} },
+      }).success,
+    ).toBe(false);
     expect(validateEffectResult('CALL', { value: { saved: true } }).ok).toBe(true);
     expect(validateEffectResult('CALL', { value: undefined }).ok).toBe(false);
   });

@@ -29,25 +29,42 @@ export function listSkillResources(directory: string): SkillResourceListing {
   let truncated = false;
   const visit = (absolute: string, relative: string): void => {
     let entries;
-    try { entries = readdirSync(absolute, { withFileTypes: true }); }
-    catch (error) { if (ignored(error)) return; throw error; }
-    for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+    try {
+      entries = readdirSync(absolute, { withFileTypes: true });
+    } catch (error) {
+      if (ignored(error)) return;
+      throw error;
+    }
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
       if (truncated) return;
       const next = `${relative}/${entry.name}`;
-      if (entry.isDirectory()) { visit(join(absolute, entry.name), next); continue; }
+      if (entry.isDirectory()) {
+        visit(join(absolute, entry.name), next);
+        continue;
+      }
       if (!entry.isFile()) continue;
-      if (resources.length >= SKILL_RESOURCE_LIST_LIMIT) { truncated = true; return; }
+      if (resources.length >= SKILL_RESOURCE_LIST_LIMIT) {
+        truncated = true;
+        return;
+      }
       let size: number;
-      try { size = statSync(join(absolute, entry.name)).size; }
-      catch (error) { if (ignored(error)) continue; throw error; }
+      try {
+        size = statSync(join(absolute, entry.name)).size;
+      } catch (error) {
+        if (ignored(error)) continue;
+        throw error;
+      }
       resources.push({ path: next, size });
     }
   };
   for (const root of SKILL_RESOURCE_ROOTS) {
     const absolute = join(directory, root);
     // 根目录本身也不能通过符号链接把其他目录的文件名写进能力声明。
-    try { if (lstatSync(absolute).isDirectory()) visit(absolute, root); }
-    catch (error) { if (!ignored(error)) throw error; }
+    try {
+      if (lstatSync(absolute).isDirectory()) visit(absolute, root);
+    } catch (error) {
+      if (!ignored(error)) throw error;
+    }
   }
   return { resources, truncated };
 }
@@ -55,11 +72,18 @@ export function listSkillResources(directory: string): SkillResourceListing {
 /** 拒绝绝对路径、反斜杠、空段和上级目录；只接受 references/ 或 scripts/ 下的相对文件。 */
 function normalizeResourcePath(value: string): string {
   const segments = value.split('/');
-  const invalid = !value || value.includes('\\') || value.includes('\u0000')
-    || segments.some(segment => !segment || segment === '.' || segment === '..')
-    || !SKILL_READABLE_ROOTS.includes(segments[0] as typeof SKILL_READABLE_ROOTS[number])
-    || segments.length < 2;
-  if (invalid) throw new OperationRejected('Skill resources must be relative paths under references/ or scripts/.', 'INVALID_ARGUMENT');
+  const invalid =
+    !value ||
+    value.includes('\\') ||
+    value.includes('\u0000') ||
+    segments.some((segment) => !segment || segment === '.' || segment === '..') ||
+    !SKILL_READABLE_ROOTS.includes(segments[0] as (typeof SKILL_READABLE_ROOTS)[number]) ||
+    segments.length < 2;
+  if (invalid)
+    throw new OperationRejected(
+      'Skill resources must be relative paths under references/ or scripts/.',
+      'INVALID_ARGUMENT',
+    );
   return segments.join('/');
 }
 
@@ -81,25 +105,35 @@ export async function readSkillResource(
   offset = 0,
   expectedRevision?: string,
 ): Promise<SkillResourceContent> {
-  if (signal.aborted) throw new OperationRejected('Skill resource reading was cancelled before access.', 'ABORTED');
+  if (signal.aborted)
+    throw new OperationRejected('Skill resource reading was cancelled before access.', 'ABORTED');
   const normalized = normalizeResourcePath(path);
   const skillRoot = await realpath(directory);
   const resourceRoot = join(skillRoot, normalized.split('/')[0]!);
   let target: string;
-  try { target = await realpath(join(directory, ...normalized.split('/'))); }
-  catch (error) {
-    if (ignored(error)) throw new OperationRejected(`Skill resource ${normalized} does not exist.`, 'INVALID_ARGUMENT');
+  try {
+    target = await realpath(join(directory, ...normalized.split('/')));
+  } catch (error) {
+    if (ignored(error))
+      throw new OperationRejected(
+        `Skill resource ${normalized} does not exist.`,
+        'INVALID_ARGUMENT',
+      );
     throw error;
   }
   const resourcePath = relative(resourceRoot, target);
   if (resourcePath === '..' || resourcePath.startsWith(`..${sep}`) || isAbsolute(resourcePath)) {
-    throw new OperationRejected('Skill resource resolves outside its allowed directory.', 'PERMISSION_DENIED');
+    throw new OperationRejected(
+      'Skill resource resolves outside its allowed directory.',
+      'PERMISSION_DENIED',
+    );
   }
   const file = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   const bytes = await (async () => {
     try {
       const info = await file.stat();
-      if (!info.isFile()) throw new OperationRejected('Skill resources must be regular files.', 'INVALID_ARGUMENT');
+      if (!info.isFile())
+        throw new OperationRejected('Skill resources must be regular files.', 'INVALID_ARGUMENT');
       if (info.size > SKILL_RESOURCE_MAX_BYTES) throw resourceTooLarge(normalized);
       // 最多多读一个字节，即使文件并发增长也不会无界读取。
       const buffer = Buffer.allocUnsafe(info.size + 1);
@@ -112,7 +146,10 @@ export async function readSkillResource(
       }
       if (count > SKILL_RESOURCE_MAX_BYTES) throw resourceTooLarge(normalized);
       if (count > info.size || (await file.stat()).mtimeMs !== info.mtimeMs) {
-        throw new OperationRejected('Skill resource changed while reading. Retry from the beginning.', 'CONFLICT');
+        throw new OperationRejected(
+          'Skill resource changed while reading. Retry from the beginning.',
+          'CONFLICT',
+        );
       }
       signal.throwIfAborted();
       return buffer.subarray(0, count);
@@ -122,27 +159,48 @@ export async function readSkillResource(
   })();
   const revision = contentRevision(bytes);
   if (offset > 0 && !expectedRevision) {
-    throw new OperationRejected('Pass the revision from the previous page when continuing.', 'INVALID_ARGUMENT');
+    throw new OperationRejected(
+      'Pass the revision from the previous page when continuing.',
+      'INVALID_ARGUMENT',
+    );
   }
   if (expectedRevision !== undefined && expectedRevision !== revision) {
     throw new OperationRejected('Skill resource changed. Retry from the beginning.', 'CONFLICT');
   }
   const isContinuation = (index: number) => (bytes[index]! & 0xc0) === 0x80;
-  if (!Number.isSafeInteger(offset) || offset < 0 || offset > bytes.length || isContinuation(offset)) {
+  if (
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    offset > bytes.length ||
+    isContinuation(offset)
+  ) {
     throw new OperationRejected('Offset must be a valid UTF-8 byte boundary.', 'INVALID_ARGUMENT');
   }
   let end = Math.min(offset + SKILL_RESOURCE_PAGE_BYTES, bytes.length);
   // 收回到完整 UTF-8 字符边界，中文等多字节字符不会跨页损坏。
   while (end > offset && isContinuation(end)) end--;
   let content: string;
-  try { content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(offset, end)); }
-  catch { throw new OperationRejected('Skill resources must be UTF-8 text.', 'INVALID_ARGUMENT'); }
-  if (content.includes('\u0000') || end === offset && offset < bytes.length) {
+  try {
+    content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+      bytes.subarray(offset, end),
+    );
+  } catch {
     throw new OperationRejected('Skill resources must be UTF-8 text.', 'INVALID_ARGUMENT');
   }
-  return { path: normalized, content, revision, ...(end < bytes.length ? { nextOffset: end } : {}) };
+  if (content.includes('\u0000') || (end === offset && offset < bytes.length)) {
+    throw new OperationRejected('Skill resources must be UTF-8 text.', 'INVALID_ARGUMENT');
+  }
+  return {
+    path: normalized,
+    content,
+    revision,
+    ...(end < bytes.length ? { nextOffset: end } : {}),
+  };
 }
 
 function resourceTooLarge(path: string) {
-  return new OperationRejected(`Skill resource ${path} exceeds the ${SKILL_RESOURCE_MAX_BYTES} byte limit.`, 'INVALID_ARGUMENT');
+  return new OperationRejected(
+    `Skill resource ${path} exceeds the ${SKILL_RESOURCE_MAX_BYTES} byte limit.`,
+    'INVALID_ARGUMENT',
+  );
 }

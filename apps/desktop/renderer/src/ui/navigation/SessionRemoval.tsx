@@ -28,20 +28,36 @@ export function useSessionRemoval(agentId: string, title: string, onRemoved?: ()
 
   return {
     pending: remove.isPending,
-    request: () => { setError(''); setConfirming(true); },
-    dialog: <Dialog
-      open={confirming}
-      onOpenChange={setConfirming}
-      title={`删除「${title}」？`}
-      description="会话将从列表移除，已提交的事件日志仍保留。工作区文件不会删除。"
-      size="medium"
-      closeDisabled={remove.isPending}
-      actions={<>
-        <Button variant="secondary" autoFocus disabled={remove.isPending} onClick={() => setConfirming(false)}>取消</Button>
-        <Button variant="destructive" disabled={remove.isPending} onClick={() => void commit()}>{remove.isPending ? '正在删除…' : '删除会话'}</Button>
-      </>}
-    >
-      {error && <p role="alert">{error}</p>}
-    </Dialog>,
+    request: () => {
+      setError('');
+      setConfirming(true);
+    },
+    dialog: (
+      <Dialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`删除「${title}」？`}
+        description="会话将从列表移除，已提交的事件日志仍保留。工作区文件不会删除。"
+        size="medium"
+        closeDisabled={remove.isPending}
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              autoFocus
+              disabled={remove.isPending}
+              onClick={() => setConfirming(false)}
+            >
+              取消
+            </Button>
+            <Button variant="destructive" disabled={remove.isPending} onClick={() => void commit()}>
+              {remove.isPending ? '正在删除…' : '删除会话'}
+            </Button>
+          </>
+        }
+      >
+        {error && <p role="alert">{error}</p>}
+      </Dialog>
+    ),
   };
 }

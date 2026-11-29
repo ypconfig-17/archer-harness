@@ -38,6 +38,12 @@ export function assistantText(content: string): string {
 export function inputText(input: DisplayInput): string {
   if (typeof input === 'string') return input;
   return input.content
-    .map((block) => (block.type === 'text' ? block.text : block.type === 'file' && 'filename' in block ? `[附件：${block.filename}]` : `[${block.type}]`))
+    .map((block) =>
+      block.type === 'text'
+        ? block.text
+        : block.type === 'file' && 'filename' in block
+          ? `[附件：${block.filename}]`
+          : `[${block.type}]`,
+    )
     .join('\n');
 }

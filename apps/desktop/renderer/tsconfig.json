@@ -3,7 +3,5 @@
   "compilerOptions": {
     "tsBuildInfoFile": "../node_modules/.tmp/renderer.tsbuildinfo"
   },
-  "include": [
-    "src"
-  ]
+  "include": ["src"]
 }

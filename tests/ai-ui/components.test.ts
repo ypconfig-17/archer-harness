@@ -87,7 +87,8 @@ it('历史交互默认折叠，答复与未知结果保留独立阅读语义', (
 });
 
 it('公共基础控件保留按钮类型、禁用与选择器原生语义', async () => {
-  const { Button, NativeSelect, SegmentedControl, Icon } = await import('../../packages/ui/src/index');
+  const { Button, NativeSelect, SegmentedControl, Icon } =
+    await import('../../packages/ui/src/index');
   const button = renderToStaticMarkup(
     createElement(Button, { disabled: true, variant: 'default', children: '提交' }),
   );
@@ -96,14 +97,10 @@ it('公共基础控件保留按钮类型、禁用与选择器原生语义', asyn
   expect(button).toContain('data-slot="button"');
   expect(button).toContain('cn-button-variant-default');
   expect(
-    renderToStaticMarkup(
-      createElement(Button, { variant: 'outline', children: '描边' }),
-    ),
+    renderToStaticMarkup(createElement(Button, { variant: 'outline', children: '描边' })),
   ).toContain('cn-button-variant-outline');
   expect(
-    renderToStaticMarkup(
-      createElement(Button, { variant: 'ghost', children: '轻量' }),
-    ),
+    renderToStaticMarkup(createElement(Button, { variant: 'ghost', children: '轻量' })),
   ).toContain('cn-button-variant-ghost');
   const select = renderToStaticMarkup(
     createElement(NativeSelect, {
@@ -189,9 +186,8 @@ it('文件选择保留路径身份，代码增删行保留标记且不注入 HTM
 });
 
 it('侧栏导航项是单个按钮，字段标签可关联输入', async () => {
-  const { SidebarProvider, SidebarMenuButton, Field, FieldLabel, Input } = await import(
-    '../../packages/ui/src/index'
-  );
+  const { SidebarProvider, SidebarMenuButton, Field, FieldLabel, Input } =
+    await import('../../packages/ui/src/index');
   const item = renderToStaticMarkup(
     createElement(
       SidebarProvider,
@@ -303,9 +299,7 @@ it('快捷建议只回调宿主，堆栈帧与测试结果只阅读传入数据'
   expect(stack.match(/<button/g)).toHaveLength(1);
   expect(stack).toContain('aria-expanded="true"');
   expect(
-    renderToStaticMarkup(
-      createElement(StackTrace, { message: '空堆栈', frames: [] }),
-    ),
+    renderToStaticMarkup(createElement(StackTrace, { message: '空堆栈', frames: [] })),
   ).toContain('未提供堆栈帧');
 
   const results = renderToStaticMarkup(
@@ -365,13 +359,22 @@ it('运行态使用旋转指示，完成态不残留动画', () => {
 
 it('图片附件提供独立键盘预览入口，普通文件不提供图片预览', async () => {
   const { PromptInput, PromptInputAttachment } = await import('../../packages/ui/src/index');
-  const renderAttachment = (mediaType: string) => renderToStaticMarkup(
-    createElement(PromptInput, { onSubmit: () => {} },
-      createElement(PromptInputAttachment, {
-        data: { id: 'image', type: 'file', mediaType, filename: 'example', url: 'data:image/png;base64,AA==' },
-      }),
-    ),
-  );
+  const renderAttachment = (mediaType: string) =>
+    renderToStaticMarkup(
+      createElement(
+        PromptInput,
+        { onSubmit: () => {} },
+        createElement(PromptInputAttachment, {
+          data: {
+            id: 'image',
+            type: 'file',
+            mediaType,
+            filename: 'example',
+            url: 'data:image/png;base64,AA==',
+          },
+        }),
+      ),
+    );
   const image = renderAttachment('image/png');
   expect(image).toContain('aria-label="预览example"');
   expect(image).toContain('aria-label="移除example"');

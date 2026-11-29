@@ -15,17 +15,19 @@ export function traceStream(
     const last = previous.get(key);
     if (previous.size >= 256 && !previous.has(key)) previous.delete(previous.keys().next().value!);
     previous.set(key, { time: now, content });
-    console.info(JSON.stringify({
-      diagnostic: 'archer.stream',
-      stage,
-      effectId,
-      time: now,
-      event,
-      content,
-      renderedChars,
-      intervalMs: last ? now - last.time : null,
-      deltaChars: last ? content - last.content : content,
-    }));
+    console.info(
+      JSON.stringify({
+        diagnostic: 'archer.stream',
+        stage,
+        effectId,
+        time: now,
+        event,
+        content,
+        renderedChars,
+        intervalMs: last ? now - last.time : null,
+        deltaChars: last ? content - last.content : content,
+      }),
+    );
   } catch {
     // 存储不可用或观察端异常不能打断正文展示。
   }

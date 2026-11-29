@@ -8,15 +8,20 @@ describe('桌面窗口恢复', () => {
     expect(restoreWindowState(state, displays)).toEqual(state);
   });
   it('移除显示器或无效偏好时交回系统选择位置', () => {
-    expect(restoreWindowState({ bounds: { x: 2000, y: 0, width: 1200, height: 800 } }, displays)).toBeUndefined();
-    expect(restoreWindowState({ bounds: { x: 0, y: 0, width: 100, height: 100 } }, displays)).toBeUndefined();
+    expect(
+      restoreWindowState({ bounds: { x: 2000, y: 0, width: 1200, height: 800 } }, displays),
+    ).toBeUndefined();
+    expect(
+      restoreWindowState({ bounds: { x: 0, y: 0, width: 100, height: 100 } }, displays),
+    ).toBeUndefined();
     expect(restoreWindowState(null, displays)).toBeUndefined();
   });
   it('显示器缩小时限制窗口尺寸，避免延续超大窗口', () => {
-    expect(restoreWindowState({ bounds: { x: 0, y: 0, width: 1900, height: 1200 } }, displays)?.bounds).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
+    expect(
+      restoreWindowState({ bounds: { x: 0, y: 0, width: 1900, height: 1200 } }, displays)?.bounds,
+    ).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
   });
 });
-
 
 it('顶部双击在最大化与还原之间切换，全屏和禁用窗口保持原状', () => {
   let maximized = false;
@@ -26,8 +31,12 @@ it('顶部双击在最大化与还原之间切换，全屏和禁用窗口保持�
     isFullScreen: () => fullscreen,
     isMaximizable: () => allowed,
     isMaximized: () => maximized,
-    maximize: () => { maximized = true; },
-    unmaximize: () => { maximized = false; },
+    maximize: () => {
+      maximized = true;
+    },
+    unmaximize: () => {
+      maximized = false;
+    },
   };
   toggleWindowMaximize(window);
   expect(maximized).toBe(true);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from 'react';
 import {
   Button,
   CodeSnippet,
@@ -11,13 +11,13 @@ import {
   TraceCollapsible,
   TraceCollapsibleTrigger,
   TraceCollapsibleContent,
-} from "@archer/ui";
+} from '@archer/ui';
 
 /** 完整语境用于展示组合节奏；所有执行记录为固定演示，不触发真实调用。 */
-export default function Example({ state = "default" }: { state?: string }) {
+export default function Example({ state = 'default' }: { state?: string }) {
   const [replay, setReplay] = useState(0);
-  const running = state === "running";
-  const failed = state === "error";
+  const running = state === 'running';
+  const failed = state === 'error';
   return (
     <div className="trace-turn-demo" key={replay}>
       <p className="trace-turn-question">为什么 CI 中的依赖安装失败了？</p>
@@ -54,29 +54,22 @@ export default function Example({ state = "default" }: { state?: string }) {
           <TraceCollapsibleContent keepMounted>
             <CodeSnippet
               title="锁文件差异"
-              text={
-                "package.json | 2 +-\n1 file changed, 1 insertion(+), 1 deletion(-)"
-              }
+              text={'package.json | 2 +-\n1 file changed, 1 insertion(+), 1 deletion(-)'}
             />
           </TraceCollapsibleContent>
         </TraceCollapsible>
         <TraceCollapsible>
           <TraceCollapsibleTrigger>
-            <TraceLine
-              status={running ? "running" : failed ? "error" : undefined}
-            >
+            <TraceLine status={running ? 'running' : failed ? 'error' : undefined}>
               <TraceIcon>
-                <Icon
-                  name={failed ? "alert" : running ? "clock" : "check"}
-                  size="sm"
-                />
+                <Icon name={failed ? 'alert' : running ? 'clock' : 'check'} size="sm" />
               </TraceIcon>
               <TraceTitle>
                 {running
-                  ? "正在核对依赖版本"
+                  ? '正在核对依赖版本'
                   : failed
-                    ? "pnpm install --frozen-lockfile 执行失败"
-                    : "已确认依赖与锁文件不一致"}
+                    ? 'pnpm install --frozen-lockfile 执行失败'
+                    : '已确认依赖与锁文件不一致'}
               </TraceTitle>
             </TraceLine>
           </TraceCollapsibleTrigger>
@@ -85,8 +78,8 @@ export default function Example({ state = "default" }: { state?: string }) {
               title="诊断输出"
               text={
                 running
-                  ? "检查尚在进行中。"
-                  : "示例诊断：package.json 已更新，pnpm-lock.yaml 未同步。"
+                  ? '检查尚在进行中。'
+                  : '示例诊断：package.json 已更新，pnpm-lock.yaml 未同步。'
               }
             />
           </TraceCollapsibleContent>
@@ -95,11 +88,13 @@ export default function Example({ state = "default" }: { state?: string }) {
       <div className="trace-turn-answer">
         <p>
           {running
-            ? "已经定位到依赖清单的变更，正在核对锁文件；尚未形成最终结论。"
-            : "最近一次提交更新了 package.json 中的版本，但未同步 pnpm-lock.yaml，因此冻结锁文件的安装检查无法通过。请在本地更新锁文件后一起提交。"}
+            ? '已经定位到依赖清单的变更，正在核对锁文件；尚未形成最终结论。'
+            : '最近一次提交更新了 package.json 中的版本，但未同步 pnpm-lock.yaml，因此冻结锁文件的安装检查无法通过。请在本地更新锁文件后一起提交。'}
         </p>
       </div>
-      <Button variant="secondary" onClick={() => setReplay((value) => value + 1)}>重置示例</Button>
+      <Button variant="secondary" onClick={() => setReplay((value) => value + 1)}>
+        重置示例
+      </Button>
     </div>
   );
 }

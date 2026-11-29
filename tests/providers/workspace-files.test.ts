@@ -116,7 +116,7 @@ describe('工作环境文件端口', () => {
     const files = createFiles(root);
     const result = await files.list('src');
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value.map(entry => entry.name)).toEqual(['index.ts']);
+    if (result.ok) expect(result.value.map((entry) => entry.name)).toEqual(['index.ts']);
     expect(JSON.stringify(result)).not.toContain(await realpath(root));
   });
 });

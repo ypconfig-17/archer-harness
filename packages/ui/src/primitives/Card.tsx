@@ -43,11 +43,7 @@ export function CardTitle({ className, ...props }: ComponentProps<'div'>) {
 
 export function CardDescription({ className, ...props }: ComponentProps<'div'>) {
   return (
-    <div
-      data-slot="card-description"
-      className={cn('cn-card-description', className)}
-      {...props}
-    />
+    <div data-slot="card-description" className={cn('cn-card-description', className)} {...props} />
   );
 }
 
@@ -65,13 +61,15 @@ export function CardAction({ className, ...props }: ComponentProps<'div'>) {
 }
 
 export function CardContent({ className, ...props }: ComponentProps<'div'>) {
-  return (
-    <div data-slot="card-content" className={cn('cn-card-content', className)} {...props} />
-  );
+  return <div data-slot="card-content" className={cn('cn-card-content', className)} {...props} />;
 }
 
 export function CardFooter({ className, ...props }: ComponentProps<'div'>) {
   return (
-    <div data-slot="card-footer" className={cn('cn-card-footer flex items-center', className)} {...props} />
+    <div
+      data-slot="card-footer"
+      className={cn('cn-card-footer flex items-center', className)}
+      {...props}
+    />
   );
 }

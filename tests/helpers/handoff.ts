@@ -3,7 +3,9 @@ import type { InferEffect } from '@archer/contracts';
 
 export function handoffFor(effect: InferEffect, text = 'Observed evidence; continue checking.') {
   const history = effect.messages.slice(effect.promptPrefixCount, -1);
-  const sample = history.find(message => message.content.length > 0)?.content.slice(0, 32) ?? 'No textual snippet';
+  const sample =
+    history.find((message) => message.content.length > 0)?.content.slice(0, 32) ??
+    'No textual snippet';
   return [
     '## Goal',
     'Continue the active task while preserving original user constraints.',

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Archer Harness \u547d\u4ee4\u884c\u5165\u53e3\uff0c\u652f\u6301\u672c\u5730 Archer \u4e0e\u8fdc\u7a0b Server",
+  "description": "Archer Harness 命令行入口，支持本地 Archer 与远程 Server",
   "bin": {
     "archer": "./dist/index.js"
   },

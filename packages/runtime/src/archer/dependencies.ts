@@ -11,9 +11,9 @@ export function isOwnedDependency<T>(dependency: Dependency<T>): dependency is {
   open(context: { readonly signal: AbortSignal }): Promise<Opened<T>>;
 } {
   return (
-    typeof dependency === 'object'
-    && dependency !== null
-    && typeof (dependency as { open?: unknown }).open === 'function'
+    typeof dependency === 'object' &&
+    dependency !== null &&
+    typeof (dependency as { open?: unknown }).open === 'function'
   );
 }
 
@@ -42,6 +42,6 @@ export async function openDependency<T>(
   let closing: Promise<void> | undefined;
   return {
     value: opened.value,
-    close: () => closing ??= Promise.resolve().then(() => opened.close()),
+    close: () => (closing ??= Promise.resolve().then(() => opened.close())),
   };
 }

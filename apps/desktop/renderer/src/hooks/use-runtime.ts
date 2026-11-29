@@ -29,10 +29,7 @@ const EMPTY_EVENTS: readonly Snapshot<AgentEvent>[] = [];
 const EMPTY_TURNS: readonly Snapshot<TurnSnapshot>[] = [];
 const TURN_PAGE_SIZE = 50;
 
-async function withAgent<T>(
-  agentId: string,
-  action: (agent: Agent) => Promise<T>,
-): Promise<T> {
+async function withAgent<T>(agentId: string, action: (agent: Agent) => Promise<T>): Promise<T> {
   const agent = await client.get(agentId);
   if (!agent) throw new Error(`Agent 不存在：${agentId}`);
   return action(agent);
@@ -89,7 +86,8 @@ export interface AgentTurnIndex {
 export function useAgentTurns(agentId: string | null): AgentTurnIndex {
   const query = useQuery<readonly Snapshot<TurnSnapshot>[]>({
     queryKey: ['agent-turns', agentId],
-    queryFn: () => withAgent(agentId as string, (agent) => agent.turns.list({ limit: TURN_PAGE_SIZE })),
+    queryFn: () =>
+      withAgent(agentId as string, (agent) => agent.turns.list({ limit: TURN_PAGE_SIZE })),
     enabled: Boolean(agentId),
     refetchInterval: 2000,
   });
@@ -117,7 +115,9 @@ export function useAgentTurns(agentId: string | null): AgentTurnIndex {
     if (cursor === undefined) return;
     setLoadingOlder(true);
     try {
-      const page = await withAgent(agentId, (agent) => agent.turns.list({ beforeAgentSeq: cursor, limit: TURN_PAGE_SIZE }));
+      const page = await withAgent(agentId, (agent) =>
+        agent.turns.list({ beforeAgentSeq: cursor, limit: TURN_PAGE_SIZE }),
+      );
       setOlder((previous) => [...previous, ...page]);
       if (page.length < TURN_PAGE_SIZE) setExhaustedFor(agentId);
     } finally {
@@ -134,7 +134,11 @@ export function useAgentTurns(agentId: string | null): AgentTurnIndex {
 }
 
 export function useProviders() {
-  return useQuery({ queryKey: ['providers'], queryFn: ({ signal }) => client.providers({ signal }), staleTime: 10_000 });
+  return useQuery({
+    queryKey: ['providers'],
+    queryFn: ({ signal }) => client.providers({ signal }),
+    staleTime: 10_000,
+  });
 }
 
 /** 技能正文只在打开详情时读取；固定引用不随 providers 刷新改变。 */
@@ -175,8 +179,8 @@ export function useAgentEvents(
   reconnectVersion = 0,
 ): AgentEventWindow {
   const appendEvents = useAgentStreamStore((state) => state.appendEvents);
-  const setError = useAgentStreamStore(state => state.setError);
-  const events = useAgentStreamStore(state =>
+  const setError = useAgentStreamStore((state) => state.setError);
+  const events = useAgentStreamStore((state) =>
     agentId ? (state.eventsByAgent[agentId] ?? EMPTY_EVENTS) : EMPTY_EVENTS,
   );
   const queryClient = useQueryClient();
@@ -199,9 +203,10 @@ export function useAgentEvents(
         if (disposed) return;
         highWater = snapshot?.seq;
       }
-      const history = highWater === undefined
-        ? await client.events(agentId, { limit: 500 })
-        : await client.events(agentId, { beforeSeq: highWater + 1, limit: 500 });
+      const history =
+        highWater === undefined
+          ? await client.events(agentId, { limit: 500 })
+          : await client.events(agentId, { beforeSeq: highWater + 1, limit: 500 });
       if (disposed) return;
       appendEvents(agentId, history);
 
@@ -212,11 +217,12 @@ export function useAgentEvents(
       })) {
         if (disposed) return;
         appendEvents(agentId, [event]);
-        if (refreshTimer === undefined) refreshTimer = setTimeout(() => {
-          refreshTimer = undefined;
-          void queryClient.invalidateQueries({ queryKey: ['agent', agentId] });
-          void queryClient.invalidateQueries({ queryKey: ['agents'] });
-        }, 100);
+        if (refreshTimer === undefined)
+          refreshTimer = setTimeout(() => {
+            refreshTimer = undefined;
+            void queryClient.invalidateQueries({ queryKey: ['agent', agentId] });
+            void queryClient.invalidateQueries({ queryKey: ['agents'] });
+          }, 100);
       }
     })().catch((error: unknown) => {
       if (!disposed) setError(agentId, (error as Error).message);
@@ -247,7 +253,9 @@ export function useAgentEvents(
     })().catch((error: unknown) => {
       if (!disposed) setError(agentId, (error as Error).message);
     });
-    return () => { disposed = true; };
+    return () => {
+      disposed = true;
+    };
   }, [agentId, expectedSeq, appendEvents, setError]);
 
   // 历史窗口读取串行执行，避免翻页与定位同时读取同一段。
@@ -257,12 +265,15 @@ export function useAgentEvents(
     return pending;
   }, []);
 
-  const loadPageBefore = useCallback(async (before: number): Promise<number> => {
-    if (!agentId) return 0;
-    const page = await client.events(agentId, { beforeSeq: before, limit: 500 });
-    if (page.length > 0) appendEvents(agentId, page);
-    return page.length;
-  }, [agentId, appendEvents]);
+  const loadPageBefore = useCallback(
+    async (before: number): Promise<number> => {
+      if (!agentId) return 0;
+      const page = await client.events(agentId, { beforeSeq: before, limit: 500 });
+      if (page.length > 0) appendEvents(agentId, page);
+      return page.length;
+    },
+    [agentId, appendEvents],
+  );
 
   const loadEarlier = useCallback(async () => {
     if (!agentId || loadingEarlier) return;
@@ -280,42 +291,46 @@ export function useAgentEvents(
     }
   }, [agentId, enqueueHistory, loadPageBefore, setError, loadingEarlier]);
 
-  const loadThrough = useCallback(async (targetAgentSeq: number) => {
-    if (!agentId) return;
-    try {
-      await enqueueHistory(async () => {
-        for (;;) {
-          let cached = useAgentStreamStore.getState().eventsByAgent[agentId] ?? [];
-          if (cached.length === 0) {
-            // 首屏窗口尚未到达时先取得最近一页，避免定位直接失败。
-            const seed = expectedSeq === undefined
-              ? await client.events(agentId, { limit: 500 })
-              : await client.events(agentId, { beforeSeq: expectedSeq + 1, limit: 500 });
-            if (seed.length === 0) return;
-            appendEvents(agentId, seed);
-            cached = useAgentStreamStore.getState().eventsByAgent[agentId] ?? [];
-            if (cached.length === 0) return;
+  const loadThrough = useCallback(
+    async (targetAgentSeq: number) => {
+      if (!agentId) return;
+      try {
+        await enqueueHistory(async () => {
+          for (;;) {
+            let cached = useAgentStreamStore.getState().eventsByAgent[agentId] ?? [];
+            if (cached.length === 0) {
+              // 首屏窗口尚未到达时先取得最近一页，避免定位直接失败。
+              const seed =
+                expectedSeq === undefined
+                  ? await client.events(agentId, { limit: 500 })
+                  : await client.events(agentId, { beforeSeq: expectedSeq + 1, limit: 500 });
+              if (seed.length === 0) return;
+              appendEvents(agentId, seed);
+              cached = useAgentStreamStore.getState().eventsByAgent[agentId] ?? [];
+              if (cached.length === 0) return;
+            }
+            const earliest = cached[0]!.seq;
+            const latest = cached.at(-1)!.seq;
+            if (earliest > targetAgentSeq) {
+              if ((await loadPageBefore(earliest)) === 0) return;
+              continue;
+            }
+            if (latest < targetAgentSeq) {
+              const page = await client.events(agentId, { afterSeq: latest, limit: 500 });
+              if (page.length === 0) return;
+              appendEvents(agentId, page);
+              continue;
+            }
+            return;
           }
-          const earliest = cached[0]!.seq;
-          const latest = cached.at(-1)!.seq;
-          if (earliest > targetAgentSeq) {
-            if (await loadPageBefore(earliest) === 0) return;
-            continue;
-          }
-          if (latest < targetAgentSeq) {
-            const page = await client.events(agentId, { afterSeq: latest, limit: 500 });
-            if (page.length === 0) return;
-            appendEvents(agentId, page);
-            continue;
-          }
-          return;
-        }
-      });
-    } catch (error: unknown) {
-      setError(agentId, (error as Error).message);
-      throw error;
-    }
-  }, [agentId, appendEvents, enqueueHistory, expectedSeq, loadPageBefore, setError]);
+        });
+      } catch (error: unknown) {
+        setError(agentId, (error as Error).message);
+        throw error;
+      }
+    },
+    [agentId, appendEvents, enqueueHistory, expectedSeq, loadPageBefore, setError],
+  );
 
   return {
     events,
@@ -328,8 +343,8 @@ export function useAgentEvents(
 
 /** 临时推理快照独立订阅，不和 Agent 日志游标混用；仅维护连接与按帧写入，不触发外层组件订阅。 */
 export function useInferenceProgress(agentId: string, reconnectVersion: number): void {
-  const update = useProgress(state => state.update);
-  const release = useProgress(state => state.release);
+  const update = useProgress((state) => state.update);
+  const release = useProgress((state) => state.release);
   useEffect(() => {
     const controller = new AbortController();
     const pending = new Map<string, Snapshot<InferenceProgress>>();
@@ -370,9 +385,7 @@ function useInvalidatingMutation<TData, TVariables>(
   return useMutation({
     mutationFn,
     onSuccess: async () => {
-      await Promise.all(
-        keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-      );
+      await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     },
   });
 }
@@ -386,53 +399,88 @@ export function useCreateAgent() {
 
 export function useSendMessage(agentId: string) {
   return useInvalidatingMutation(
-    (variables: { input: AgentInput; commandMode?: import('@archer/contracts').CommandMode; allowShell?: boolean; requestId?: string; inference?: InferConfig; limits?: TurnLimits }) =>
+    (variables: {
+      input: AgentInput;
+      commandMode?: import('@archer/contracts').CommandMode;
+      allowShell?: boolean;
+      requestId?: string;
+      inference?: InferConfig;
+      limits?: TurnLimits;
+    }) =>
       withAgent(agentId, (agent) =>
-        agent.send(
-          variables.input,
-          { ...(variables.commandMode ? { commandMode: variables.commandMode } : {}), ...(variables.inference ? { inference: variables.inference } : {}), ...(variables.limits ? { limits: variables.limits } : {}), ...(variables.allowShell === undefined ? {} : { allowShell: variables.allowShell }), ...(variables.requestId === undefined ? {} : { requestId: variables.requestId }) },
-        ),
+        agent.send(variables.input, {
+          ...(variables.commandMode ? { commandMode: variables.commandMode } : {}),
+          ...(variables.inference ? { inference: variables.inference } : {}),
+          ...(variables.limits ? { limits: variables.limits } : {}),
+          ...(variables.allowShell === undefined ? {} : { allowShell: variables.allowShell }),
+          ...(variables.requestId === undefined ? {} : { requestId: variables.requestId }),
+        }),
       ),
-    [['agent', agentId], ['agent-turns', agentId]],
+    [
+      ['agent', agentId],
+      ['agent-turns', agentId],
+    ],
   );
 }
 
 export function useSteerMessage(agentId: string) {
   return useInvalidatingMutation(
-    (variables: { input: AgentInput; requestId: string }) => withAgent(agentId, (agent) => agent.steer(variables.input, { requestId: variables.requestId })),
-    [['agent', agentId], ['agent-turns', agentId]],
+    (variables: { input: AgentInput; requestId: string }) =>
+      withAgent(agentId, (agent) =>
+        agent.steer(variables.input, { requestId: variables.requestId }),
+      ),
+    [
+      ['agent', agentId],
+      ['agent-turns', agentId],
+    ],
   );
 }
 
 export function useFollowUpMessage(agentId: string) {
   return useInvalidatingMutation(
-    (variables: { input: AgentInput; requestId: string; inference?: InferConfig; limits?: TurnLimits }) => withAgent(agentId, (agent) => agent.followUp(variables.input, { requestId: variables.requestId, ...(variables.inference ? { inference: variables.inference } : {}), ...(variables.limits ? { limits: variables.limits } : {}) })),
-    [['agent', agentId], ['agent-turns', agentId]],
+    (variables: {
+      input: AgentInput;
+      requestId: string;
+      inference?: InferConfig;
+      limits?: TurnLimits;
+    }) =>
+      withAgent(agentId, (agent) =>
+        agent.followUp(variables.input, {
+          requestId: variables.requestId,
+          ...(variables.inference ? { inference: variables.inference } : {}),
+          ...(variables.limits ? { limits: variables.limits } : {}),
+        }),
+      ),
+    [
+      ['agent', agentId],
+      ['agent-turns', agentId],
+    ],
   );
 }
 
 export function useAbortAgent(agentId: string) {
   return useInvalidatingMutation(
     (turnId?: string) =>
-      withAgent(agentId, (agent) =>
-        agent.abort(turnId === undefined ? {} : { turnId }),
-      ),
-    [['agent', agentId], ['agent-turns', agentId]],
+      withAgent(agentId, (agent) => agent.abort(turnId === undefined ? {} : { turnId })),
+    [
+      ['agent', agentId],
+      ['agent-turns', agentId],
+    ],
   );
 }
 
 export function useResumeQueue(agentId: string) {
   return useInvalidatingMutation(
     () => client.resumeQueue(agentId),
-    [['agent', agentId], ['agent-turns', agentId]],
+    [
+      ['agent', agentId],
+      ['agent-turns', agentId],
+    ],
   );
 }
 
 export function useClearQueue(agentId: string) {
-  return useInvalidatingMutation(
-    () => client.clearQueue(agentId),
-    [['agent', agentId]],
-  );
+  return useInvalidatingMutation(() => client.clearQueue(agentId), [['agent', agentId]]);
 }
 
 export function useRenameAgent(agentId: string) {

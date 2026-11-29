@@ -6,6 +6,14 @@
  */
 import { z } from 'zod';
 
-export const REASONING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+export const REASONING_LEVELS = [
+  'off',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+] as const;
 export const ReasoningLevelSchema = z.enum(REASONING_LEVELS);
 export type ReasoningLevel = z.infer<typeof ReasoningLevelSchema>;

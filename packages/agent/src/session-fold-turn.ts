@@ -52,7 +52,11 @@ function finishTurn(
 ): void {
   requireNonTerminal(turn, `turn.${status}`);
   const pending = lastEffectOf(turn);
-  if (pending && !pending.abandoned && !['completed', 'failed', 'cancelled'].includes(pending.status)) {
+  if (
+    pending &&
+    !pending.abandoned &&
+    !['completed', 'failed', 'cancelled'].includes(pending.status)
+  ) {
     if (status !== 'failed' || (pending.status === 'unknown' && pending.effect.type === 'CALL')) {
       corrupt('未解决的执行事实不能通过终结 Turn 绕过');
     }
@@ -208,7 +212,10 @@ export function applyTurn(
       };
       break;
     case 'effect.created': {
-      if (fact.data.effect.type === 'INFER' && !InferEffectSchema.safeParse(fact.data.effect).success) {
+      if (
+        fact.data.effect.type === 'INFER' &&
+        !InferEffectSchema.safeParse(fact.data.effect).success
+      ) {
         corrupt('推理意图或固定前缀计数无效');
       }
       if (turn.cancel || hasPendingEffect(turn)) corrupt('取消或未收束操作期间不能创建 Effect');
@@ -259,7 +266,8 @@ export function applyTurn(
         corrupt('模型请求必须属于已开始且未取消的 INFER');
       }
       if (
-        fact.data.requestId !== `${effect.effectId}:request:${effect.inferenceRequests.length + 1}` ||
+        fact.data.requestId !==
+          `${effect.effectId}:request:${effect.inferenceRequests.length + 1}` ||
         effect.inferenceRequests.some(
           (item) =>
             (item.purpose === 'agent' && item.status === 'completed') ||
@@ -296,12 +304,20 @@ export function applyTurn(
     case 'inference.responded':
     case 'inference.request.failed': {
       const effect = applyEffectTransition(turn, fact.data.effectId);
-      const request = effect.inferenceRequests.find((item) => item.requestId === fact.data.requestId);
-      if (effect.status !== 'started' || !request || request.status !== 'requested' || request.attempt !== effect.attempt) {
+      const request = effect.inferenceRequests.find(
+        (item) => item.requestId === fact.data.requestId,
+      );
+      if (
+        effect.status !== 'started' ||
+        !request ||
+        request.status !== 'requested' ||
+        request.attempt !== effect.attempt
+      ) {
         corrupt('模型响应没有对应的在途请求');
       }
       if (fact.type === 'inference.responded') {
-        if (!InferResultSchema.safeParse(fact.data.result).success) corrupt('模型响应不符合结果协议');
+        if (!InferResultSchema.safeParse(fact.data.result).success)
+          corrupt('模型响应不符合结果协议');
         request.status = 'completed';
         request.result = fact.data.result;
       } else {
@@ -312,7 +328,9 @@ export function applyTurn(
     }
     case 'context.compacted': {
       const effect = applyEffectTransition(turn, fact.data.effectId);
-      const request = effect.inferenceRequests.find((item) => item.requestId === fact.data.requestId);
+      const request = effect.inferenceRequests.find(
+        (item) => item.requestId === fact.data.requestId,
+      );
       if (
         effect.effect.type !== 'INFER' ||
         effect.status !== 'started' ||
@@ -334,7 +352,8 @@ export function applyTurn(
       const previous = prior?.coveredMessageCount ?? 0;
       if (
         fact.data.coveredMessageCount <= previous ||
-        fact.data.coveredMessageCount > effect.effect.messages.length - effect.effect.promptPrefixCount
+        fact.data.coveredMessageCount >
+          effect.effect.messages.length - effect.effect.promptPrefixCount
       ) {
         corrupt('摘要覆盖范围无效');
       }
@@ -348,7 +367,9 @@ export function applyTurn(
         if (message.role === 'tool') pending.delete(message.toolCallId ?? '');
       }
       const expectedSpan = [
-        ...source.slice(0, previous).filter(message => message.role === 'user' || message.role === 'system'),
+        ...source
+          .slice(0, previous)
+          .filter((message) => message.role === 'user' || message.role === 'system'),
         ...source.slice(previous),
       ];
       const actualSpan = request.request.messages.slice(request.request.promptPrefixCount, -1);
@@ -378,7 +399,11 @@ export function applyTurn(
     }
     case 'effect.suspended': {
       const effect = applyEffectTransition(turn, fact.data.effectId);
-      if (!['created', 'suspended'].includes(effect.status) || effect.effect.type !== 'CALL' || turn.cancel) {
+      if (
+        !['created', 'suspended'].includes(effect.status) ||
+        effect.effect.type !== 'CALL' ||
+        turn.cancel
+      ) {
         corrupt('只有未取消的 CALL 操作能挂起');
       }
       effect.status = 'suspended';
@@ -390,7 +415,9 @@ export function applyTurn(
       turn.status = 'waiting';
       turn.pending = {
         kind: 'human',
-        ...(effect.effect.type === 'CALL' && effect.effect.interaction !== 'human' ? { purpose: 'command' as const } : {}),
+        ...(effect.effect.type === 'CALL' && effect.effect.interaction !== 'human'
+          ? { purpose: 'command' as const }
+          : {}),
         effectId: effect.effectId,
         reason: fact.data.reason,
         ...humanOptions(effect.effect),
@@ -405,11 +432,14 @@ export function applyTurn(
       if (
         turn.cancel ||
         fact.data.attempt !== effect.attempt ||
-        (effect.status === 'suspended' ? fact.data.kind !== 'human' : fact.data.kind !== 'reconcile_retry')
+        (effect.status === 'suspended'
+          ? fact.data.kind !== 'human'
+          : fact.data.kind !== 'reconcile_retry')
       ) {
         corrupt('恢复许可与执行事实不匹配');
       }
-      if (effect.effect.type === 'CALL' && fact.data.kind === 'human') effect.commandApproved = true;
+      if (effect.effect.type === 'CALL' && fact.data.kind === 'human')
+        effect.commandApproved = true;
       effect.status = 'resumed';
       turn.pending = null;
       break;
@@ -419,11 +449,16 @@ export function applyTurn(
       if (fact.data.effectType !== effect.effect.type) corrupt('Effect 类型与完成事实不一致');
       if (
         effect.status !== 'started' &&
-        !(effect.status === 'resumed' && effect.effect.type === 'CALL' && effect.effect.interaction === 'human')
+        !(
+          effect.status === 'resumed' &&
+          effect.effect.type === 'CALL' &&
+          effect.effect.interaction === 'human'
+        )
       ) {
         corrupt('操作尚未执行或人工回复未经恢复许可');
       }
-      if (!validateEffectResult(effect.effect.type, fact.data.result).ok) corrupt('Effect 完成结果不符合协议');
+      if (!validateEffectResult(effect.effect.type, fact.data.result).ok)
+        corrupt('Effect 完成结果不符合协议');
       if (effect.effect.type === 'INFER' && fact.data.effectType === 'INFER') {
         if (effect.effect.config?.compactOnly) {
           // 手动压缩只执行摘要并在本地收束，不再发起常规 agent 模型请求。
@@ -431,8 +466,13 @@ export function applyTurn(
             corrupt('compactOnly 模式下 INFER 完成不能包含工具调用或截断');
           }
         } else {
-          const confirmed = effect.inferenceRequests.find((item) => item.purpose === 'agent' && item.status === 'completed');
-          if (!confirmed?.result || canonicalJson(confirmed.result) !== canonicalJson(fact.data.result)) {
+          const confirmed = effect.inferenceRequests.find(
+            (item) => item.purpose === 'agent' && item.status === 'completed',
+          );
+          if (
+            !confirmed?.result ||
+            canonicalJson(confirmed.result) !== canonicalJson(fact.data.result)
+          ) {
             corrupt('INFER 完成必须复用已确认的普通模型响应');
           }
         }
@@ -445,7 +485,10 @@ export function applyTurn(
     }
     case 'effect.failed': {
       const effect = applyEffectTransition(turn, fact.data.effectId);
-      if (['completed', 'failed', 'cancelled'].includes(effect.status) || fact.data.effectType !== effect.effect.type) {
+      if (
+        ['completed', 'failed', 'cancelled'].includes(effect.status) ||
+        fact.data.effectType !== effect.effect.type
+      ) {
         corrupt('Effect 失败事实与当前操作不匹配');
       }
       effect.status = 'failed';
@@ -456,7 +499,10 @@ export function applyTurn(
     }
     case 'effect.cancelled': {
       const effect = applyEffectTransition(turn, fact.data.effectId);
-      if (['completed', 'failed', 'cancelled'].includes(effect.status) || (effect.status === 'unknown' && effect.effect.type === 'CALL')) {
+      if (
+        ['completed', 'failed', 'cancelled'].includes(effect.status) ||
+        (effect.status === 'unknown' && effect.effect.type === 'CALL')
+      ) {
         corrupt('操作不能被确认取消');
       }
       effect.status = 'cancelled';
@@ -506,7 +552,9 @@ export function applyTurn(
     case 'turn.cancelled':
       finishTurn(state, turn, 'cancelled', {
         completedAt: fact.data.completedAt,
-        ...(fact.data.reason !== undefined ? { error: { code: 'ABORTED', message: fact.data.reason } } : {}),
+        ...(fact.data.reason !== undefined
+          ? { error: { code: 'ABORTED', message: fact.data.reason } }
+          : {}),
       });
       break;
     default:

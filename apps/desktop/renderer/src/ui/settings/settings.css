@@ -80,17 +80,17 @@
  * 加左侧强调线。强调线用透明左边框占位，避免与选中、焦点的 box-shadow 抢占
  * 同一属性；左侧内边距让出 2px 给强调线，保持图标与上方控件左缘对齐。
  */
-.settings-workspace .settings-navigation [data-sidebar='group'] {
+.settings-workspace .settings-navigation [data-sidebar="group"] {
   padding: 0;
 }
 
-.settings-workspace .settings-navigation [data-sidebar='menu'] {
+.settings-workspace .settings-navigation [data-sidebar="menu"] {
   gap: 0;
 }
 
 /* 选择器带上工作区与 nav：组件自身按「首个子元素是图标」给左内边距，
  * 这里需要压过它，才能让图标与上方返回按钮、搜索框左缘对齐。 */
-.settings-workspace .settings-navigation [data-sidebar='menu-button'] {
+.settings-workspace .settings-navigation [data-sidebar="menu-button"] {
   width: 100%;
   min-height: var(--control-height);
   height: auto;
@@ -108,27 +108,27 @@
   box-shadow: none;
 }
 
-.settings-workspace .settings-navigation [data-sidebar='menu-button']:hover {
+.settings-workspace .settings-navigation [data-sidebar="menu-button"]:hover {
   background: var(--control-surface-hover);
   color: var(--secondary);
 }
 
-.settings-workspace .settings-navigation [data-sidebar='menu-button']:active {
+.settings-workspace .settings-navigation [data-sidebar="menu-button"]:active {
   background: var(--control-surface-hover);
 }
 
-.settings-workspace .settings-navigation [data-sidebar='menu-button'][data-active] {
+.settings-workspace .settings-navigation [data-sidebar="menu-button"][data-active] {
   color: var(--text);
   background: var(--accent-subtle);
   border-left-color: var(--accent);
   font-weight: var(--weight-medium);
 }
 
-.settings-workspace .settings-navigation [data-sidebar='menu-button'][data-active]:hover {
+.settings-workspace .settings-navigation [data-sidebar="menu-button"][data-active]:hover {
   background: var(--accent-subtle);
 }
 
-.settings-workspace .settings-navigation [data-sidebar='menu-button']:focus-visible {
+.settings-workspace .settings-navigation [data-sidebar="menu-button"]:focus-visible {
   outline: 2px solid var(--state-focus);
   outline-offset: -2px;
 }
@@ -1198,23 +1198,13 @@
   color: var(--text);
 }
 
-
 .settings-unsaved-dialog p {
   margin: var(--space-3) 0 var(--space-5);
   font: var(--type-body);
   color: var(--secondary);
 }
 
-
 /* 上下文管理：模板选择、策略链与只读 Guard 共用同一套设置间距和控件尺寸。 */
-
-
-
-
-
-
-
-
 
 .context-badge {
   flex: none;
@@ -1569,7 +1559,7 @@
   font: var(--type-caption);
 }
 
-.context-slider-row input[type='range'] {
+.context-slider-row input[type="range"] {
   width: 100%;
   accent-color: var(--accent);
 }
@@ -1697,7 +1687,6 @@
 }
 
 @media (max-width: 760px) {
-
   .settings-navigation {
     display: none;
   }
@@ -1754,7 +1743,6 @@
 }
 
 @media (max-width: 560px) {
-
   .setting-row {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--settings-space-3);
@@ -2010,12 +1998,18 @@
   width: var(--provider-card-icon-size);
   height: var(--provider-card-icon-size);
   border-radius: var(--radius-control);
-  background-image: url('../../assets/capability-icons.png');
+  background-image: url("../../assets/capability-icons.png");
   background-repeat: no-repeat;
-  background-size: calc(var(--provider-card-icon-size) * var(--artwork-width)) calc(var(--provider-card-icon-size) * var(--artwork-height));
-  background-position:
-    calc(var(--provider-card-icon-size) * (var(--artwork-left) + var(--artwork-column) * var(--artwork-step-x)))
-    calc(var(--provider-card-icon-size) * (var(--artwork-top) + var(--artwork-row) * var(--artwork-step-y)));
+  background-size: calc(var(--provider-card-icon-size) * var(--artwork-width))
+    calc(var(--provider-card-icon-size) * var(--artwork-height));
+  background-position: calc(
+      var(--provider-card-icon-size) *
+        (var(--artwork-left) + var(--artwork-column) * var(--artwork-step-x))
+    )
+    calc(
+      var(--provider-card-icon-size) *
+        (var(--artwork-top) + var(--artwork-row) * var(--artwork-step-y))
+    );
 }
 /* 官方 Item 只给链接行加 hover；Archer 的行多渲染为 button。 */
 .provider-capability-card:hover,
@@ -2115,38 +2109,102 @@
 }
 
 /* 设置共用开放阅读面：控制解释宽度，避免大窗口把控件推离标签。 */
-.settings-page-header { padding-block: var(--space-5) var(--space-4); }
-.settings-description { max-width: 65ch; line-height: var(--line-caption); }
-.settings-group h4 { margin-bottom: var(--space-2); color: var(--secondary); }
-.setting-row-hint { max-width: 58ch; }
-.setting-row-control { align-items: center; gap: var(--space-2); }
-.setting-row-control > select { min-width: 0; }
-.settings-static-value { overflow-wrap: anywhere; text-align: right; }
-.settings-section-heading { flex-wrap: wrap; margin-bottom: var(--space-3); }
-.settings-save-bar { flex-wrap: wrap; gap: var(--space-3); }
-.settings-save-actions { margin-left: auto; }
-.provider-heading { padding-block: var(--space-2); }
-.provider-editor { padding-inline: var(--space-2); }
-.model-entry { min-width: 0; }
-.provider-fields, .model-entry-fields { gap: var(--space-3); }
-.settings-shortcuts kbd { white-space: nowrap; }
-.about-facts > div > span:last-child { overflow-wrap: anywhere; text-align: right; }
-.context-step-heading { min-width: 0; }
-.context-step-copy { overflow-wrap: anywhere; }
-.context-step-body { min-width: 0; }
-.skill-editor-footer > div { flex-wrap: wrap; }
+.settings-page-header {
+  padding-block: var(--space-5) var(--space-4);
+}
+.settings-description {
+  max-width: 65ch;
+  line-height: var(--line-caption);
+}
+.settings-group h4 {
+  margin-bottom: var(--space-2);
+  color: var(--secondary);
+}
+.setting-row-hint {
+  max-width: 58ch;
+}
+.setting-row-control {
+  align-items: center;
+  gap: var(--space-2);
+}
+.setting-row-control > select {
+  min-width: 0;
+}
+.settings-static-value {
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.settings-section-heading {
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+}
+.settings-save-bar {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.settings-save-actions {
+  margin-left: auto;
+}
+.provider-heading {
+  padding-block: var(--space-2);
+}
+.provider-editor {
+  padding-inline: var(--space-2);
+}
+.model-entry {
+  min-width: 0;
+}
+.provider-fields,
+.model-entry-fields {
+  gap: var(--space-3);
+}
+.settings-shortcuts kbd {
+  white-space: nowrap;
+}
+.about-facts > div > span:last-child {
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.context-step-heading {
+  min-width: 0;
+}
+.context-step-copy {
+  overflow-wrap: anywhere;
+}
+.context-step-body {
+  min-width: 0;
+}
+.skill-editor-footer > div {
+  flex-wrap: wrap;
+}
 
 /* 中等窗口先缩小列间距离，窄窗口改为上下阅读，保留完整控件。 */
 @media (max-width: 1000px) {
-  .setting-row { grid-template-columns: minmax(0, 1fr) minmax(0, var(--settings-control-width)); }
-  .base-theme-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .setting-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--settings-control-width));
+  }
+  .base-theme-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 720px) {
-  .setting-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-  .setting-row-control { justify-content: flex-start; }
-  .setting-row-control > select { max-width: 100%; }
-  .provider-fields, .model-entry-fields { grid-template-columns: minmax(0, 1fr); }
-  .settings-save-actions { margin-left: 0; }
+  .setting-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .setting-row-control {
+    justify-content: flex-start;
+  }
+  .setting-row-control > select {
+    max-width: 100%;
+  }
+  .provider-fields,
+  .model-entry-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-save-actions {
+    margin-left: 0;
+  }
 }
 
 /* 记录与工作区以紧凑列表阅读，操作在窄窗口换行而不截断名称。 */
@@ -2156,16 +2214,28 @@
   align-items: center;
   gap: var(--space-2);
 }
-.settings-workspace .management-primary { min-width: 0; }
-.settings-workspace .management-actions { flex-wrap: wrap; gap: var(--space-2); }
-.settings-workspace .management-row { gap: var(--space-3); padding-block: var(--space-3); }
-.settings-workspace .management-meta { overflow-wrap: anywhere; }
+.settings-workspace .management-primary {
+  min-width: 0;
+}
+.settings-workspace .management-actions {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.settings-workspace .management-row {
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+}
+.settings-workspace .management-meta {
+  overflow-wrap: anywhere;
+}
 .settings-workspace .management-empty {
   padding-block: var(--space-5);
   color: var(--muted);
   font: var(--type-caption);
 }
-.settings-page-header .settings-title { color: var(--text); }
+.settings-page-header .settings-title {
+  color: var(--text);
+}
 
 .settings-workspace-bar .window-title {
   -webkit-app-region: no-drag;

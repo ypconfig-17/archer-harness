@@ -54,8 +54,11 @@ function completed(seq: number, turnId: string): Snapshot<AgentEvent> {
 }
 
 it('服务端索引中的未加载 Turn 按 Agent 序号从新到旧排列', () => {
-  const entries = turnNavEntries([turn('older', 10, 'completed'), turn('newer', 30, 'running')], []);
-  expect(entries.map(entry => entry.id)).toEqual(['newer', 'older']);
+  const entries = turnNavEntries(
+    [turn('older', 10, 'completed'), turn('newer', 30, 'running')],
+    [],
+  );
+  expect(entries.map((entry) => entry.id)).toEqual(['newer', 'older']);
 });
 
 it('已加载事件补齐索引之外的 Turn，并以终态事实覆盖状态', () => {
@@ -63,6 +66,11 @@ it('已加载事件补齐索引之外的 Turn，并以终态事实覆盖状态',
     [turn('agent:t2', 40, 'running')],
     [created(10, 'agent:t1', 5000), completed(12, 'agent:t1')],
   );
-  expect(entries.map(entry => entry.id)).toEqual(['agent:t2', 'agent:t1']);
-  expect(entries[1]).toEqual({ id: 'agent:t1', agentSeq: 10, createdAt: 5000, status: 'completed' });
+  expect(entries.map((entry) => entry.id)).toEqual(['agent:t2', 'agent:t1']);
+  expect(entries[1]).toEqual({
+    id: 'agent:t1',
+    agentSeq: 10,
+    createdAt: 5000,
+    status: 'completed',
+  });
 });

@@ -1,10 +1,5 @@
 import type { CSSProperties } from 'react';
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-  usePanelRef,
-} from '@archer/ui';
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup, usePanelRef } from '@archer/ui';
 
 /** 分栏原语；尺寸约束用像素表达，拖拽与键盘调整由原语承担。 */
 export default function Example({ state = 'default' }: { state?: string }) {
@@ -13,7 +8,9 @@ export default function Example({ state = 'default' }: { state?: string }) {
   return (
     <div className="example-resizable" style={{ height: 220 } as CSSProperties}>
       <ResizablePanelGroup orientation="horizontal">
-        <ResizablePanel minSize={160} className="example-panel">对话</ResizablePanel>
+        <ResizablePanel minSize={160} className="example-panel">
+          对话
+        </ResizablePanel>
         <ResizableHandle withHandle />
         <ResizablePanel
           panelRef={panelRef}

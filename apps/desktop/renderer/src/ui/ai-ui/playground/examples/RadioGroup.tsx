@@ -4,7 +4,12 @@ import { Label, RadioGroup, RadioGroupItem } from '@archer/ui';
 export default function Example({ state = 'default' }: { state?: string }) {
   const disabled = state === 'disabled';
   return (
-    <RadioGroup defaultValue="standard" aria-label="示例选项" disabled={disabled} className="max-w-xs">
+    <RadioGroup
+      defaultValue="standard"
+      aria-label="示例选项"
+      disabled={disabled}
+      className="max-w-xs"
+    >
       {[
         ['compact', '紧凑', '信息密度更高'],
         ['standard', '标准', '默认节奏'],
@@ -14,7 +19,9 @@ export default function Example({ state = 'default' }: { state?: string }) {
           <RadioGroupItem value={value} className="mt-1" />
           <span className="flex flex-col gap-1">
             <span>{label}</span>
-            <span className="text-[length:var(--size-caption)] text-[color:var(--muted)]">{hint}</span>
+            <span className="text-[length:var(--size-caption)] text-[color:var(--muted)]">
+              {hint}
+            </span>
           </span>
         </Label>
       ))}

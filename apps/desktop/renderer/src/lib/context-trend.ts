@@ -31,9 +31,9 @@ export function contextTrend(requests: readonly ContextRequest[], limit: number)
     requestIndex: start + position,
     label: `#${start + position + 1}`,
     tokens: request.usage?.promptTokens,
-    segments: contextComposition(request).map(slice => ({ key: slice.key, share: slice.share })),
+    segments: contextComposition(request).map((slice) => ({ key: slice.key, share: slice.share })),
   }));
-  const max = Math.max(0, ...points.map(point => point.tokens ?? 0));
+  const max = Math.max(0, ...points.map((point) => point.tokens ?? 0));
   return { points, max };
 }
 

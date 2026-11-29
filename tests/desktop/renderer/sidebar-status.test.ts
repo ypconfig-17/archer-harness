@@ -1,8 +1,13 @@
 import { expect, it } from 'vitest';
-import { sidebarTurnStatus, sidebarStatusLabel } from '../../../apps/desktop/renderer/src/lib/sidebar-status';
+import {
+  sidebarTurnStatus,
+  sidebarStatusLabel,
+} from '../../../apps/desktop/renderer/src/lib/sidebar-status';
 
 it('新任务不被异步读取的旧终态覆盖，等待与停止保持事实状态', () => {
-  expect(sidebarTurnStatus('new', { turnId: 'old', status: 'completed' }, { status: 'completed' })).toBe('running');
+  expect(
+    sidebarTurnStatus('new', { turnId: 'old', status: 'completed' }, { status: 'completed' }),
+  ).toBe('running');
   for (const status of ['waiting', 'cancelling', 'running'] as const) {
     expect(sidebarTurnStatus('new', { turnId: 'new', status }, undefined)).toBe(status);
   }

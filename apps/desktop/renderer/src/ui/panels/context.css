@@ -715,7 +715,7 @@
   background: var(--hover);
 }
 
-.context-row[aria-pressed='true'] {
+.context-row[aria-pressed="true"] {
   background: var(--accent-subtle);
 }
 

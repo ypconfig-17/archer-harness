@@ -37,8 +37,8 @@
   padding: var(--space-6) var(--workspace-inset) 16vh;
 }
 
-[data-platform='darwin'] .welcome::before {
-  content: '';
+[data-platform="darwin"] .welcome::before {
+  content: "";
   position: absolute;
   inset: 0 0 auto;
   height: 46px;
@@ -59,7 +59,7 @@
   font-size: var(--size-title);
   font-weight: var(--weight-semibold);
   line-height: var(--line-title);
-  letter-spacing: -.4px;
+  letter-spacing: -0.4px;
 }
 
 .home-form {
@@ -94,7 +94,7 @@
   margin: 0 0 8px;
   font-size: var(--size-title);
   font-weight: var(--weight-semibold);
-  letter-spacing: -.4px;
+  letter-spacing: -0.4px;
   line-height: var(--line-title);
 }
 
@@ -120,7 +120,7 @@
 }
 
 .welcome-open:hover:not(:disabled) {
-  opacity: .88;
+  opacity: 0.88;
 }
 
 .welcome-open kbd {

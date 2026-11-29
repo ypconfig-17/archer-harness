@@ -12,14 +12,27 @@ it('搜索能找到设置项所属分类，支持多关键词且不索引未知�
   expect(settingsMatches(section, ' API  Key ')).toBe(true);
   expect(settingsMatches(section, '密钥 连接')).toBe(true);
   expect(settingsMatches(section, '不存在的实际凭证')).toBe(false);
-  expect(settingsMatches({ key: 'appearance', label: '外观与主题', description: '' }, '深色')).toBe(true);
+  expect(settingsMatches({ key: 'appearance', label: '外观与主题', description: '' }, '深色')).toBe(
+    true,
+  );
 });
 
 it('设置主体不是模态，具有返回应用、搜索与独立分类导航', async () => {
-  vi.stubGlobal('window', { archerDesktop: { apiUrl: 'http://127.0.0.1:3000' }, location: { hash: '', pathname: '/', search: '' }, addEventListener() {}, removeEventListener() {} });
+  vi.stubGlobal('window', {
+    archerDesktop: { apiUrl: 'http://127.0.0.1:3000' },
+    location: { hash: '', pathname: '/', search: '' },
+    addEventListener() {},
+    removeEventListener() {},
+  });
   const { Settings } = await import('../../../apps/desktop/renderer/src/ui/settings/Settings');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(Settings, { agentId: null, onAddWorkspace() {} })));
+  const html = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(Settings, { agentId: null, onAddWorkspace() {} }),
+    ),
+  );
   expect(html).toContain('<section aria-label="设置工作区"');
   expect(html).toContain('返回应用');
   expect(html).toContain('aria-label="搜索设置"');

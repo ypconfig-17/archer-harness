@@ -106,8 +106,8 @@ function selectRoute(
   }
 
   if (config?.model !== undefined) {
-    const candidates = resolved.routes.filter(
-      (route) => route.models.some((model) => model.id === config.model),
+    const candidates = resolved.routes.filter((route) =>
+      route.models.some((model) => model.id === config.model),
     );
     if (candidates.length === 1) return candidates[0] as ResolvedPiRoute;
     if (candidates.length > 1) {
@@ -135,10 +135,7 @@ function selectRoute(
 }
 
 /** 选择路由内的模型 */
-function selectModel(
-  route: ResolvedPiRoute,
-  config: InferConfig | undefined,
-): Model<Api> {
+function selectModel(route: ResolvedPiRoute, config: InferConfig | undefined): Model<Api> {
   const id = config?.model ?? route.defaultModel;
   if (id !== undefined) {
     const model = route.models.find((entry) => entry.id === id);
@@ -155,8 +152,8 @@ function selectModel(
 
   throw new PiInferenceError(
     'MODEL_REQUIRED',
-    `服务「${route.provider}」提供多个模型，请在推理请求中指定模型；`
-    + `可用模型：${availableModels(route)}`,
+    `服务「${route.provider}」提供多个模型，请在推理请求中指定模型；` +
+      `可用模型：${availableModels(route)}`,
   );
 }
 
@@ -177,15 +174,30 @@ function resolveCredential(
 }
 
 /** 保留原生思考分块的边界、签名和来源，正文只保存一次。 */
-function reasoningOf(message: AssistantMessage): Pick<InferResult, 'reasoning' | 'reasoningReplay'> {
-  const blocks = message.content.filter(block => block.type === 'thinking');
+function reasoningOf(
+  message: AssistantMessage,
+): Pick<InferResult, 'reasoning' | 'reasoningReplay'> {
+  const blocks = message.content.filter((block) => block.type === 'thinking');
   if (!blocks.length) return {};
   let cursor = 0;
-  return { reasoning: blocks.map(block => block.thinking).join(''), reasoningReplay: {
-    provider: message.provider, model: message.model, api: message.api,
-    blocks: blocks.map(block => { const start = cursor; cursor += block.thinking.length; return { start, end: cursor,
-      ...(block.thinkingSignature === undefined ? {} : { signature: block.thinkingSignature }), ...(block.redacted === undefined ? {} : { redacted: block.redacted }) }; }),
-  } };
+  return {
+    reasoning: blocks.map((block) => block.thinking).join(''),
+    reasoningReplay: {
+      provider: message.provider,
+      model: message.model,
+      api: message.api,
+      blocks: blocks.map((block) => {
+        const start = cursor;
+        cursor += block.thinking.length;
+        return {
+          start,
+          end: cursor,
+          ...(block.thinkingSignature === undefined ? {} : { signature: block.thinkingSignature }),
+          ...(block.redacted === undefined ? {} : { redacted: block.redacted }),
+        };
+      }),
+    },
+  };
 }
 
 /** 把 pi-ai 响应投影为 InferResult，异常终止转换为公开错误 */
@@ -196,13 +208,21 @@ function toInferResult(message: AssistantMessage, apiKey: string | undefined): I
     case 'length':
       return {
         stopReason: message.stopReason,
-        content: message.content
-          .map((block) => (block.type === 'text' ? block.text : ''))
-          .join(''),
+        content: message.content.map((block) => (block.type === 'text' ? block.text : '')).join(''),
         ...reasoningOf(message),
-        toolCalls: (message.stopReason === 'length' ? [] : message.content.filter(block => block.type === 'toolCall')).map(call => {
-          if (call.argumentsError) throw new PiInferenceError('PROVIDER_ERROR', '模型返回的工具参数不合法。');
-          return { id: call.id, name: call.name, input: call.arguments, ...(call.thoughtSignature ? { signature: call.thoughtSignature } : {}), ...(call.namespace ? { namespace: call.namespace } : {}) };
+        toolCalls: (message.stopReason === 'length'
+          ? []
+          : message.content.filter((block) => block.type === 'toolCall')
+        ).map((call) => {
+          if (call.argumentsError)
+            throw new PiInferenceError('PROVIDER_ERROR', '模型返回的工具参数不合法。');
+          return {
+            id: call.id,
+            name: call.name,
+            input: call.arguments,
+            ...(call.thoughtSignature ? { signature: call.thoughtSignature } : {}),
+            ...(call.namespace ? { namespace: call.namespace } : {}),
+          };
         }),
         usage: usageOf(message.usage),
       };
@@ -228,16 +248,16 @@ function toInferResult(message: AssistantMessage, apiKey: string | undefined): I
  * @returns 可直接交给 Runtime 的推理端口。
  * @throws {PiInferenceError} 配置不合法、目录无法推断协议/端点或 provider 构建失败。
  */
-export function createPiInference(
-  input: unknown,
-  options: PiInferenceOptions = {},
-): PiInference {
+export function createPiInference(input: unknown, options: PiInferenceOptions = {}): PiInference {
   let config;
   try {
     config = parsePiConfig(input);
   } catch (error: unknown) {
     if (error instanceof ZodError) {
-      throw new PiInferenceError('CONFIG_INVALID', `模型服务配置不合法：${describeConfigError(error)}`);
+      throw new PiInferenceError(
+        'CONFIG_INVALID',
+        `模型服务配置不合法：${describeConfigError(error)}`,
+      );
     }
     throw error;
   }
@@ -278,17 +298,30 @@ export function createPiInference(
       const route = selectRoute(effect.config, resolved, routes);
       const model = selectModel(route, effect.config);
       const context = toPiContext(effect.messages, model);
-      context.tools = (effect.tools ?? []).map(tool => ({ name: tool.name, description: tool.description, parameters: tool.parameters as Tool['parameters'] }));
+      context.tools = (effect.tools ?? []).map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.parameters as Tool['parameters'],
+      }));
       const supportedLevels = route.modelReasoning[model.id]?.levels ?? [];
-      const lowestReasoning = REASONING_LEVELS.find(level => supportedLevels.includes(level));
+      const lowestReasoning = REASONING_LEVELS.find((level) => supportedLevels.includes(level));
       // 完整适配上下文按字符类别估算 token，并预留消息封装开销；这不是服务端 tokenizer。
-      return { contextWindow: model.contextWindow, maxOutputTokens: model.maxTokens,
+      return {
+        contextWindow: model.contextWindow,
+        maxOutputTokens: model.maxTokens,
         // 图片编码长度不是视觉 token 数；以固定保守预留估算，避免 Base64 挤爆文本窗口。
-        estimatedInputTokens: estimateTokens(JSON.stringify(context, (key, value) => key === 'data' ? undefined : value))
-          + effect.messages.reduce((total, message) => total + (message.images?.length ?? 0) * 16_384, 0)
-          + context.messages.length * 16,
+        estimatedInputTokens:
+          estimateTokens(
+            JSON.stringify(context, (key, value) => (key === 'data' ? undefined : value)),
+          ) +
+          effect.messages.reduce(
+            (total, message) => total + (message.images?.length ?? 0) * 16_384,
+            0,
+          ) +
+          context.messages.length * 16,
         method: 'pi-context-token-classes-v1',
-        ...(lowestReasoning ? { lowestReasoning } : {}) };
+        ...(lowestReasoning ? { lowestReasoning } : {}),
+      };
     },
     async infer(effect: InferEffect, signal: AbortSignal, onProgress): Promise<InferResult> {
       if (signal.aborted) throw new PiInferenceError('ABORTED', '推理请求已取消');
@@ -296,12 +329,20 @@ export function createPiInference(
       const route = selectRoute(effect.config, resolved, routes);
       const model = selectModel(route, effect.config);
       const reasoning = effect.config?.reasoning ?? route.modelReasoning[model.id]!.default;
-      if (!route.modelReasoning[model.id]!.levels.includes(reasoning)) throw new PiInferenceError('CONFIG_INVALID', `模型 ${model.id} 不支持推理等级 ${reasoning}`);
+      if (!route.modelReasoning[model.id]!.levels.includes(reasoning))
+        throw new PiInferenceError(
+          'CONFIG_INVALID',
+          `模型 ${model.id} 不支持推理等级 ${reasoning}`,
+        );
       // 本机密钥按模型解析后的实际地址查找；目录默认端点与显式覆盖都适用。
       const localKey = await options.resolveApiKey?.(route.provider, model.baseUrl);
       const apiKey = localKey ?? resolveCredential(route, env);
       const context = toPiContext(effect.messages, model);
-      context.tools = (effect.tools ?? []).map(tool => ({ name: tool.name, description: tool.description, parameters: tool.parameters as Tool['parameters'] }));
+      context.tools = (effect.tools ?? []).map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.parameters as Tool['parameters'],
+      }));
       const requestOptions: ModelsSimpleStreamOptions = {
         signal,
         // 重试由 Runtime 的 Effect 语义决定，provider SDK 不得自行重放请求。
@@ -311,9 +352,7 @@ export function createPiInference(
         ...(effect.config?.temperature === undefined
           ? {}
           : { temperature: effect.config.temperature }),
-        ...(effect.config?.maxTokens === undefined
-          ? {}
-          : { maxTokens: effect.config.maxTokens }),
+        ...(effect.config?.maxTokens === undefined ? {} : { maxTokens: effect.config.maxTokens }),
         ...(route.headers === undefined ? {} : { headers: route.headers }),
         ...(route.timeoutMs === undefined ? {} : { timeoutMs: route.timeoutMs }),
         ...(reasoning === 'off' ? {} : { reasoning }),
@@ -322,14 +361,18 @@ export function createPiInference(
       // 诊断只发布长度与请求指纹，不记录正文、凭据，也不进入执行事实。
       const diagnostics = channel('archer.stream');
       const responseId = diagnostics.hasSubscribers
-        ? createHash('sha256').update(canonicalJson(JSON.parse(JSON.stringify(effect)))).digest('hex').slice(0, 16)
+        ? createHash('sha256')
+            .update(canonicalJson(JSON.parse(JSON.stringify(effect))))
+            .digest('hex')
+            .slice(0, 16)
         : undefined;
       let visibleChars = 0;
       let reasoningChars = 0;
       const trace = (event: string, content = visibleChars, reasoning = reasoningChars) => {
         visibleChars = content;
         reasoningChars = reasoning;
-        if (diagnostics.hasSubscribers) diagnostics.publish({ stage: 'Provider', responseId, event, content, reasoning });
+        if (diagnostics.hasSubscribers)
+          diagnostics.publish({ stage: 'Provider', responseId, event, content, reasoning });
       };
       trace('start');
       let message: AssistantMessage;
@@ -343,15 +386,25 @@ export function createPiInference(
           if (diagnostics.hasSubscribers) {
             trace(
               event.type,
-              event.partial.content.reduce((n, block) => n + (block.type === 'text' ? block.text.length : 0), 0),
-              event.partial.content.reduce((n, block) => n + (block.type === 'thinking' ? block.thinking.length : 0), 0),
+              event.partial.content.reduce(
+                (n, block) => n + (block.type === 'text' ? block.text.length : 0),
+                0,
+              ),
+              event.partial.content.reduce(
+                (n, block) => n + (block.type === 'thinking' ? block.thinking.length : 0),
+                0,
+              ),
             );
           }
           const partial = event.partial;
           try {
             onProgress?.({
-              content: partial.content.map(block => block.type === 'text' ? block.text : '').join(''),
-              reasoning: partial.content.map(block => block.type === 'thinking' ? block.thinking : '').join(''),
+              content: partial.content
+                .map((block) => (block.type === 'text' ? block.text : ''))
+                .join(''),
+              reasoning: partial.content
+                .map((block) => (block.type === 'thinking' ? block.thinking : ''))
+                .join(''),
             });
           } catch {
             // 临时进度观察失败不改变本次模型调用的最终结果。

@@ -15,12 +15,7 @@ import type {
   TurnEvent,
 } from '@archer/contracts';
 import { ArcherError, isJsonValue } from '@archer/contracts';
-import type {
-  SessionAgentPolicy,
-  SessionCommand,
-  SessionState,
-  SessionTurn,
-} from '@archer/agent';
+import type { SessionAgentPolicy, SessionCommand, SessionState, SessionTurn } from '@archer/agent';
 import type { EffectExecutionRecord, EffectTarget } from '@archer/handler';
 
 export const SUSPEND_TTL_MS = 24 * 60 * 60 * 1000;
@@ -80,21 +75,15 @@ export interface SessionRuntimeOptions {
 /** 终态 Turn 对应的公开错误；非终态返回 null */
 export function turnFailure(turn: SessionTurn): ArcherError | null {
   if (turn.status === 'failed') {
-    return new ArcherError(
-      'TURN_FAILED',
-      turn.error?.message ?? `Turn 失败：${turn.turnId}`,
-      {
-        turnId: turn.turnId,
-        ...(turn.error?.code ? { errorCode: turn.error.code } : {}),
-      },
-    );
+    return new ArcherError('TURN_FAILED', turn.error?.message ?? `Turn 失败：${turn.turnId}`, {
+      turnId: turn.turnId,
+      ...(turn.error?.code ? { errorCode: turn.error.code } : {}),
+    });
   }
   if (turn.status === 'cancelled') {
-    return new ArcherError(
-      'TURN_CANCELLED',
-      turn.error?.message ?? `Turn 已取消：${turn.turnId}`,
-      { turnId: turn.turnId },
-    );
+    return new ArcherError('TURN_CANCELLED', turn.error?.message ?? `Turn 已取消：${turn.turnId}`, {
+      turnId: turn.turnId,
+    });
   }
   return null;
 }

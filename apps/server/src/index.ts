@@ -11,7 +11,12 @@ import * as path from 'node:path';
 import { buildServer } from './app.js';
 import { createArcher, createSubagentProvider } from '@archer/runtime';
 import { createCamp, provider, offer, INFERENCE, INFERENCE_PREPARE } from '@archer/camp';
-import { toolsProvider, historyProvider, shellProvider, projectContextProvider } from '@archer/providers';
+import {
+  toolsProvider,
+  historyProvider,
+  shellProvider,
+  projectContextProvider,
+} from '@archer/providers';
 import { skillsProvider, defaultSkillsRoots } from '@archer/skills';
 import { createModelSettings } from './model-settings.js';
 import { desktopModelKeyResolver } from './desktop-model-keys.js';
@@ -36,12 +41,28 @@ async function main(): Promise<void> {
   const inference = modelSettings.inference;
 
   const recoveryRecords = new RecoveryRecords(dataDir);
-  const camp: Awaited<ReturnType<typeof createCamp>> = await createCamp({ providers: [toolsProvider(), historyProvider(), shellProvider(), projectContextProvider(),
-    skillsProvider({ roots: defaultSkillsRoots(dataDir) }), journalProvider(dataDir),
-    createSubagentProvider({ camp: () => camp, scope: { readOnlyTools: true } }),
-    provider('inference', { model: offer(INFERENCE, { description: '使用宿主配置的模型服务进行推理。' }, inference) }, { identity: { source: 'server-model-settings' } }),
-  ] });
-  const archer = createArcher({ camp, preparations: camp.list(INFERENCE_PREPARE).filter(item => item.ref.providerId === 'project').map(item => item.ref),
+  const camp: Awaited<ReturnType<typeof createCamp>> = await createCamp({
+    providers: [
+      toolsProvider(),
+      historyProvider(),
+      shellProvider(),
+      projectContextProvider(),
+      skillsProvider({ roots: defaultSkillsRoots(dataDir) }),
+      journalProvider(dataDir),
+      createSubagentProvider({ camp: () => camp, scope: { readOnlyTools: true } }),
+      provider(
+        'inference',
+        { model: offer(INFERENCE, { description: '使用宿主配置的模型服务进行推理。' }, inference) },
+        { identity: { source: 'server-model-settings' } },
+      ),
+    ],
+  });
+  const archer = createArcher({
+    camp,
+    preparations: camp
+      .list(INFERENCE_PREPARE)
+      .filter((item) => item.ref.providerId === 'project')
+      .map((item) => item.ref),
     onError: (error) => {
       if (error.details?.recovery === true && typeof error.details.agentId === 'string') {
         recoveryRecords.record(
@@ -50,27 +71,48 @@ async function main(): Promise<void> {
         );
       }
       console.error(`[archer] ${error.code}: ${error.message}`);
-      if (error.details?.recovery === true && typeof error.details.cause === 'string') console.error(`[archer] 恢复诊断：${error.details.cause}`);
-    }
+      if (error.details?.recovery === true && typeof error.details.cause === 'string')
+        console.error(`[archer] 恢复诊断：${error.details.cause}`);
+    },
   });
 
   let app: Awaited<ReturnType<typeof buildServer>> | undefined;
   try {
-    app = await buildServer({ archer, modelSettings, recoveryRecords,
+    app = await buildServer({
+      archer,
+      modelSettings,
+      recoveryRecords,
       skillLibrary: createSkillLibrary(defaultSkillsRoots(dataDir)),
-      token, logger: { level: process.env.LOG_LEVEL ?? 'info' } });
+      token,
+      logger: { level: process.env.LOG_LEVEL ?? 'info' },
+    });
     await archer.start();
     const url = await app.listen({ host, port });
     process.send?.({ type: 'archer.ready', url });
     app.log.info(`Archer Server 已启动：${url}`);
     app.log.info(token ? '管理令牌鉴权已开启' : '管理令牌为空，鉴权已关闭（仅建议本机使用）');
-    app.log.info(modelSettings.get().models.length ? '模型服务已配置' : '尚未配置模型服务，推理请求会明确失败');
+    app.log.info(
+      modelSettings.get().models.length ? '模型服务已配置' : '尚未配置模型服务，推理请求会明确失败',
+    );
   } catch (error) {
     const failures: unknown[] = [error];
     // 先收束执行，再关闭借用的 Camp；清理失败同时保留原始错误。
-    try { await archer.stop(); } catch (failure) { failures.push(failure); }
-    try { app?.server.closeAllConnections(); await app?.close(); } catch (failure) { failures.push(failure); }
-    try { await camp.close(); } catch (failure) { failures.push(failure); }
+    try {
+      await archer.stop();
+    } catch (failure) {
+      failures.push(failure);
+    }
+    try {
+      app?.server.closeAllConnections();
+      await app?.close();
+    } catch (failure) {
+      failures.push(failure);
+    }
+    try {
+      await camp.close();
+    } catch (failure) {
+      failures.push(failure);
+    }
     throw new AggregateError(failures, 'Server startup failed.');
   }
   const server = app;
@@ -87,7 +129,13 @@ async function main(): Promise<void> {
       server.server.closeAllConnections();
       await closing;
     })();
-    void stopping.then(() => process.exit(0), error => { console.error('Server 关闭失败：', error); process.exit(1); });
+    void stopping.then(
+      () => process.exit(0),
+      (error) => {
+        console.error('Server 关闭失败：', error);
+        process.exit(1);
+      },
+    );
   };
   process.once('SIGINT', () => shutdown('SIGINT'));
   process.once('SIGTERM', () => shutdown('SIGTERM'));

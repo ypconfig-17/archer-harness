@@ -4,7 +4,12 @@ import { InferenceToolSchema, ToolCallSchema } from './inference-tools.js';
 import { PreparationSchema, CapabilityRefSchema } from './provider.js';
 import { JsonValueSchema } from './json-schema.js';
 import { ErrorDataSchema } from './archer-error.js';
-import { InferConfigSchema, MessageSchema, TokenUsageSchema, ReasoningReplaySchema } from './message.js';
+import {
+  InferConfigSchema,
+  MessageSchema,
+  TokenUsageSchema,
+  ReasoningReplaySchema,
+} from './message.js';
 import { ReasoningLevelSchema } from './reasoning.js';
 import { ContextStepKindSchema } from './context-profile.js';
 
@@ -13,20 +18,30 @@ import { ContextStepKindSchema } from './context-profile.js';
 // ─────────────────────────────────────────────
 
 /** 请求 LLM 推理 */
-export const InferEffectSchema = z.object({
-  type: z.literal('INFER'),
-  target: CapabilityRefSchema,
-  messages: z.array(MessageSchema),
-  tools: z.array(InferenceToolSchema).optional(),
-  preparations: z.array(PreparationSchema).optional(),
-  /** 本次 INFER 固定前缀的消息数；0 明确表示没有固定前缀。 */
-  promptPrefixCount: z.number().int().nonnegative(),
-  /** 仅统计会话历史投影，不表示模型实际 token 用量或完整请求窗口。 */
-  contextProjection: z.object({ originalChars: z.number().int().nonnegative(), projectedChars: z.number().int().nonnegative(), summarizedMessages: z.number().int().nonnegative() }).strict().optional(),
-  config: InferConfigSchema.optional(),
-}).refine(effect => effect.promptPrefixCount <= effect.messages.length, {
-  path: ['promptPrefixCount'], message: 'Prompt prefix exceeds message count.',
-});
+export const InferEffectSchema = z
+  .object({
+    type: z.literal('INFER'),
+    target: CapabilityRefSchema,
+    messages: z.array(MessageSchema),
+    tools: z.array(InferenceToolSchema).optional(),
+    preparations: z.array(PreparationSchema).optional(),
+    /** 本次 INFER 固定前缀的消息数；0 明确表示没有固定前缀。 */
+    promptPrefixCount: z.number().int().nonnegative(),
+    /** 仅统计会话历史投影，不表示模型实际 token 用量或完整请求窗口。 */
+    contextProjection: z
+      .object({
+        originalChars: z.number().int().nonnegative(),
+        projectedChars: z.number().int().nonnegative(),
+        summarizedMessages: z.number().int().nonnegative(),
+      })
+      .strict()
+      .optional(),
+    config: InferConfigSchema.optional(),
+  })
+  .refine((effect) => effect.promptPrefixCount <= effect.messages.length, {
+    path: ['promptPrefixCount'],
+    message: 'Prompt prefix exceeds message count.',
+  });
 
 /** 执行工具或技能加载；工具映射与参数来自已提交的推理结果。 */
 export const CallEffectSchema = z.object({
@@ -100,11 +115,7 @@ export const EffectStatusSchema = z.enum(EFFECT_STATUSES);
 export type EffectStatus = z.infer<typeof EffectStatusSchema>;
 
 /** Effect 类型字符串常量集合 */
-export const EFFECT_TYPES = [
-  'INFER',
-  'CALL',
-  'CALL_BATCH',
-] as const;
+export const EFFECT_TYPES = ['INFER', 'CALL', 'CALL_BATCH'] as const;
 
 export const EffectTypeSchema = z.enum(EFFECT_TYPES);
 
@@ -113,35 +124,41 @@ export const EffectTypeSchema = z.enum(EFFECT_TYPES);
 // ─────────────────────────────────────────────
 
 /** 当次模型窗口准入记录，完整请求与估算方法随事实保存。 */
-export const ContextWindowSchema = z.object({
-  estimatedInputTokens: z.number().int().nonnegative(),
-  inputLimit: z.number().int().nonnegative(),
-  outputReserve: z.number().int().positive(),
-  safetyMargin: z.number().int().nonnegative(),
-  method: z.string().min(1),
-}).strict();
+export const ContextWindowSchema = z
+  .object({
+    estimatedInputTokens: z.number().int().nonnegative(),
+    inputLimit: z.number().int().nonnegative(),
+    outputReserve: z.number().int().positive(),
+    safetyMargin: z.number().int().nonnegative(),
+    method: z.string().min(1),
+  })
+  .strict();
 
 /** 一次实际整理记录；只保存已执行步骤，未命中步骤可由 Profile 链还原。 */
 export const CONTEXT_STEP_REASONS = ['capacity', 'growth', 'overflow'] as const;
-export const ContextPlanStepSchema = z.strictObject({
-  stepId: z.string().min(1),
-  kind: ContextStepKindSchema,
-  reason: z.enum(CONTEXT_STEP_REASONS),
-  beforeTokens: z.number().int().nonnegative(),
-  afterTokens: z.number().int().nonnegative(),
-}).strict();
+export const ContextPlanStepSchema = z
+  .strictObject({
+    stepId: z.string().min(1),
+    kind: ContextStepKindSchema,
+    reason: z.enum(CONTEXT_STEP_REASONS),
+    beforeTokens: z.number().int().nonnegative(),
+    afterTokens: z.number().int().nonnegative(),
+  })
+  .strict();
 export type ContextPlanStep = z.infer<typeof ContextPlanStepSchema>;
 
 /** 本次推理实际采用的 Profile 快照与整理收益，用于界面核对生效配置。 */
-export const ContextPlanSchema = z.strictObject({
-  profileId: z.string().min(1),
-  profileName: z.string().min(1),
-  profileRevision: z.number().int().positive(),
-  beforeTokens: z.number().int().nonnegative(),
-  afterTokens: z.number().int().nonnegative(),
-  inputLimit: z.number().int().nonnegative(),
-  steps: z.array(ContextPlanStepSchema),
-}).strict();
+export const ContextPlanSchema = z
+  .strictObject({
+    profileId: z.string().min(1),
+    profileName: z.string().min(1),
+    profileRevision: z.number().int().positive(),
+    beforeTokens: z.number().int().nonnegative(),
+    afterTokens: z.number().int().nonnegative(),
+    inputLimit: z.number().int().nonnegative(),
+    steps: z.array(ContextPlanStepSchema),
+  })
+  .strict();
 export type ContextPlan = z.infer<typeof ContextPlanSchema>;
 
 export const InferResultSchema = z.object({

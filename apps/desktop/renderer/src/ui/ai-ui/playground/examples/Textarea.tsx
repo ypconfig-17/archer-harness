@@ -16,9 +16,7 @@ export default function Example({ state = 'default' }: { state?: string }) {
         placeholder="写下执行步骤、检查要点和约束…"
         onChange={(event) => setValue(event.target.value)}
       />
-      <FieldDescription>
-        多行字段与单行输入共享表面、焦点环与错误状态。
-      </FieldDescription>
+      <FieldDescription>多行字段与单行输入共享表面、焦点环与错误状态。</FieldDescription>
     </Field>
   );
 }

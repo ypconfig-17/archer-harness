@@ -7,18 +7,22 @@ type OptionElement = {
 
 /** optgroup 只是分组容器，选中项与文案仍需从真实 option 中查找。 */
 function optionElements(children: ReactNode): OptionElement[] {
-  return Children.toArray(children).filter(isValidElement).flatMap(child => {
-    const element = child as OptionElement;
-    return element.type === 'optgroup' ? optionElements(element.props.children) : [element];
-  });
+  return Children.toArray(children)
+    .filter(isValidElement)
+    .flatMap((child) => {
+      const element = child as OptionElement;
+      return element.type === 'optgroup' ? optionElements(element.props.children) : [element];
+    });
 }
 
 function textOf(children: ReactNode): string {
-  return Children.toArray(children).map(child => {
-    if (typeof child === 'string' || typeof child === 'number') return String(child);
-    if (isValidElement(child)) return textOf((child.props as { children?: ReactNode }).children);
-    return '';
-  }).join('');
+  return Children.toArray(children)
+    .map((child) => {
+      if (typeof child === 'string' || typeof child === 'number') return String(child);
+      if (isValidElement(child)) return textOf((child.props as { children?: ReactNode }).children);
+      return '';
+    })
+    .join('');
 }
 
 /**
@@ -27,9 +31,10 @@ function textOf(children: ReactNode): string {
  */
 function selectedLabel(children: ReactNode, value: unknown): string {
   const options = optionElements(children);
-  const selected = options.find(option => String(option.props.value) === String(value))
-    ?? options.find(option => option.props.selected)
-    ?? options[0];
+  const selected =
+    options.find((option) => String(option.props.value) === String(value)) ??
+    options.find((option) => option.props.selected) ??
+    options[0];
   return textOf(selected?.props.children);
 }
 

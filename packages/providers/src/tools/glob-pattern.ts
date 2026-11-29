@@ -15,9 +15,9 @@ export function normalizeGlobPattern(pattern: string): string {
     throw new ToolInputError(TOOL_GLOB_PATTERN_EMPTY);
   }
   if (
-    trimmed.includes('\\')
-    || path.posix.isAbsolute(trimmed)
-    || trimmed.split('/').includes('..')
+    trimmed.includes('\\') ||
+    path.posix.isAbsolute(trimmed) ||
+    trimmed.split('/').includes('..')
   ) {
     throw new ToolInputError(TOOL_GLOB_PATTERN_INVALID, 'PATH_INVALID');
   }

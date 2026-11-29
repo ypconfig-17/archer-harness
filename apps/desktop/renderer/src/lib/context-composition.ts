@@ -17,19 +17,21 @@ export interface CompositionSlice {
  */
 export function contextComposition(request: ContextRequest): CompositionSlice[] {
   const messages = request.effect.messages;
-  const conversation = messages.filter(message => message.role === 'user' || message.role === 'assistant');
-  const results = messages.filter(message => message.role === 'tool');
-  const system = messages.filter(message => message.role === 'system');
-  const tools = request.effect.tools ?? [];
-  const references = [
-    ...(request.preparations ?? []),
-    ...(request.effect.preparations ?? []),
-  ];
-  const messageChars = (list: readonly RequestMessage[]): number => list.reduce(
-    (sum, message) => sum + message.content.length
-      + (message.toolCalls?.length ? JSON.stringify(message.toolCalls).length : 0),
-    0,
+  const conversation = messages.filter(
+    (message) => message.role === 'user' || message.role === 'assistant',
   );
+  const results = messages.filter((message) => message.role === 'tool');
+  const system = messages.filter((message) => message.role === 'system');
+  const tools = request.effect.tools ?? [];
+  const references = [...(request.preparations ?? []), ...(request.effect.preparations ?? [])];
+  const messageChars = (list: readonly RequestMessage[]): number =>
+    list.reduce(
+      (sum, message) =>
+        sum +
+        message.content.length +
+        (message.toolCalls?.length ? JSON.stringify(message.toolCalls).length : 0),
+      0,
+    );
   const slices: Omit<CompositionSlice, 'share'>[] = [
     {
       key: 'conversation',
@@ -63,7 +65,7 @@ export function contextComposition(request: ContextRequest): CompositionSlice[] 
     },
   ];
   const total = slices.reduce((sum, slice) => sum + slice.chars, 0);
-  return slices.map(slice => ({
+  return slices.map((slice) => ({
     ...slice,
     share: total ? Math.round((slice.chars / total) * 1000) / 10 : 0,
   }));

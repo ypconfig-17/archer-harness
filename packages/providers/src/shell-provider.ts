@@ -122,7 +122,10 @@ export class ShellProvider {
     try {
       payload = parsePayload(input);
     } catch (error: unknown) {
-      throw new OperationRejected(error instanceof Error ? error.message : String(error), 'PROVIDER_ERROR');
+      throw new OperationRejected(
+        error instanceof Error ? error.message : String(error),
+        'PROVIDER_ERROR',
+      );
     }
 
     let cwd = this.rootDir;
@@ -146,10 +149,7 @@ export class ShellProvider {
       }
     }
 
-    const timeout = Math.max(
-      1,
-      Math.min(payload.timeout ?? this.defaultTimeoutMs, 5 * 60 * 1000),
-    );
+    const timeout = Math.max(1, Math.min(payload.timeout ?? this.defaultTimeoutMs, 5 * 60 * 1000));
     const sandboxed = resolveSandboxedExec(payload.command, this.rootDir, this.sandbox);
 
     const result = await new Promise<{
@@ -166,14 +166,8 @@ export class ShellProvider {
         env: this.environment(),
         signal,
       };
-      const handleCallback = (
-        error: Error | null,
-        stdout: string,
-        stderr: string,
-      ) => {
-        const execError = error as
-          | (Error & { code?: number | string; killed?: boolean })
-          | null;
+      const handleCallback = (error: Error | null, stdout: string, stderr: string) => {
+        const execError = error as (Error & { code?: number | string; killed?: boolean }) | null;
         if (execError && execError.killed) {
           resolve({
             stdout: stdout ?? '',
@@ -239,7 +233,15 @@ export class ShellProvider {
     return {
       output,
       isError: result.exitCode !== 0,
-      metadata: { command: { command: payload.command, cwd, stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode } },
+      metadata: {
+        command: {
+          command: payload.command,
+          cwd,
+          stdout: result.stdout,
+          stderr: result.stderr,
+          exitCode: result.exitCode,
+        },
+      },
     };
   }
 }

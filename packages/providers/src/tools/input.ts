@@ -58,10 +58,10 @@ export function readInteger(
   if (!isRecord(input) || input[key] === undefined) return undefined;
   const value = input[key];
   if (
-    typeof value !== 'number'
-    || !Number.isInteger(value)
-    || value < min
-    || (max !== undefined && value > max)
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < min ||
+    (max !== undefined && value > max)
   ) {
     throw new ToolInputError(toolFieldMustBeInteger(key, min, max));
   }
@@ -71,6 +71,7 @@ export function readInteger(
 /** 目标文件的 CAS 条件属于工具载荷，不是 executable 自身的 revision */
 export function readExpectedRevision(input: unknown): string | null | undefined {
   if (!isRecord(input) || input.expectedRevision === undefined) return undefined;
-  if (input.expectedRevision === null || typeof input.expectedRevision === 'string') return input.expectedRevision;
+  if (input.expectedRevision === null || typeof input.expectedRevision === 'string')
+    return input.expectedRevision;
   throw new ToolInputError('"expectedRevision" must be a string or null.');
 }

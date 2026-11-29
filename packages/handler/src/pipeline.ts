@@ -5,9 +5,26 @@
  * 固定包装器负责提交、人工等待与授权；末端 handler 只解释能力。
  */
 
-import type { Effect, Inference, InferenceChunk, KernelError, FileAccess, CapabilityRef, ToolMetadata,
-  OperationContext, JsonValue, Workspace, Preparation, InferEffect, InferResult } from '@archer/contracts';
-import type { SessionEffectOutcome, SessionInferenceRequest, SessionCompaction } from '@archer/agent';
+import type {
+  Effect,
+  Inference,
+  InferenceChunk,
+  KernelError,
+  FileAccess,
+  CapabilityRef,
+  ToolMetadata,
+  OperationContext,
+  JsonValue,
+  Workspace,
+  Preparation,
+  InferEffect,
+  InferResult,
+} from '@archer/contracts';
+import type {
+  SessionEffectOutcome,
+  SessionInferenceRequest,
+  SessionCompaction,
+} from '@archer/agent';
 
 export type { EffectExecutionRecord } from '@archer/contracts';
 
@@ -50,8 +67,15 @@ export interface HandlerContext {
   readonly inferenceHistory: readonly SessionInferenceRequest[];
   readonly effectRequests: readonly SessionInferenceRequest[];
   readonly compactions: readonly SessionCompaction[];
-  readonly executeInference: (request: InferEffect, purpose: 'agent' | 'compaction', run: () => Promise<InferResult>) => Promise<SessionInferenceRequest>;
-  readonly commitCompaction: (requestId: string, coveredMessageCount: number) => Promise<SessionCompaction>;
+  readonly executeInference: (
+    request: InferEffect,
+    purpose: 'agent' | 'compaction',
+    run: () => Promise<InferResult>,
+  ) => Promise<SessionInferenceRequest>;
+  readonly commitCompaction: (
+    requestId: string,
+    coveredMessageCount: number,
+  ) => Promise<SessionCompaction>;
   readonly agentId: string;
   readonly turnId: string;
   readonly effectId: string;
@@ -107,10 +131,7 @@ export function composeMiddleware(
   handler: EffectHandler,
   middlewares: readonly EffectMiddleware[],
 ): EffectHandler {
-  return middlewares.reduceRight<EffectHandler>(
-    (next, middleware) => middleware(next),
-    handler,
-  );
+  return middlewares.reduceRight<EffectHandler>((next, middleware) => middleware(next), handler);
 }
 
 /**
@@ -124,9 +145,15 @@ export function createDispatcher(
   middlewares: readonly EffectMiddleware[] = [],
 ): EffectHandler {
   const dispatch: EffectHandler = (effect, context) => {
-    if (!isDispatchedEffect(effect)) return Promise.resolve({
-      status: 'failed', error: { code: 'EFFECT_UNSUPPORTED', message: `Effect 类型没有执行实现：${String((effect as { type: unknown }).type)}` }, durationMs: 0,
-    });
+    if (!isDispatchedEffect(effect))
+      return Promise.resolve({
+        status: 'failed',
+        error: {
+          code: 'EFFECT_UNSUPPORTED',
+          message: `Effect 类型没有执行实现：${String((effect as { type: unknown }).type)}`,
+        },
+        durationMs: 0,
+      });
     const handler = table[effect.type] as EffectHandler;
     return handler(effect, context);
   };

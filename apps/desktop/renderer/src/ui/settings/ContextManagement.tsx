@@ -78,14 +78,20 @@ export function ContextManagement({
   }, [builtins, draft, prefs.customContextProfiles]);
 
   const trimmedBudget = budgetInput.trim();
-  const budgetValid = trimmedBudget === '' || (Number.isSafeInteger(Number(trimmedBudget)) && Number(trimmedBudget) > 0);
+  const budgetValid =
+    trimmedBudget === '' ||
+    (Number.isSafeInteger(Number(trimmedBudget)) && Number(trimmedBudget) > 0);
   const budgetError = budgetValid ? '' : '请输入正整数，或留空表示不限制。';
 
   const compact = draft.steps.find((step): step is CompactStep => step.kind === 'compact');
   const trim = draft.steps.find((step) => step.kind === 'trim-tool-results');
-  const isDefaultState = activeProfile.id === DEFAULT_CONTEXT_PROFILE_ID && prefs.tokenBudget === null && !previewDraft;
+  const isDefaultState =
+    activeProfile.id === DEFAULT_CONTEXT_PROFILE_ID && prefs.tokenBudget === null && !previewDraft;
 
-  function buildNextProfile(base: ContextProfile, recipe: (profile: ContextProfile) => void): ContextProfile {
+  function buildNextProfile(
+    base: ContextProfile,
+    recipe: (profile: ContextProfile) => void,
+  ): ContextProfile {
     let next = cloneContextProfile(base);
     if (isBuiltinContextProfile(next.id)) next = copyContextProfile(next);
     recipe(next);
@@ -200,8 +206,16 @@ export function ContextManagement({
           });
           persistProfile(next);
         }}
-        onPreviewReserve={(reserveTokens) => previewCompactSlider((step) => { step.params.reserveTokens = reserveTokens; })}
-        onPreviewKeepRecent={(keepRecentTokens) => previewCompactSlider((step) => { step.params.keepRecentTokens = keepRecentTokens; })}
+        onPreviewReserve={(reserveTokens) =>
+          previewCompactSlider((step) => {
+            step.params.reserveTokens = reserveTokens;
+          })
+        }
+        onPreviewKeepRecent={(keepRecentTokens) =>
+          previewCompactSlider((step) => {
+            step.params.keepRecentTokens = keepRecentTokens;
+          })
+        }
         onCommitSlider={flushSliderPreview}
       />
 
@@ -215,7 +229,11 @@ export function ContextManagement({
             <Switch
               label="自动摘要"
               checked={compact.enabled}
-              onCheckedChange={(enabled) => commitCompactImmediate((step) => { step.enabled = enabled; })}
+              onCheckedChange={(enabled) =>
+                commitCompactImmediate((step) => {
+                  step.enabled = enabled;
+                })
+              }
             />
           </SettingRow>
         )}
@@ -237,10 +255,7 @@ export function ContextManagement({
             />
           </SettingRow>
         )}
-        <SettingRow
-          label="每任务累计预算"
-          hint="普通推理与摘要共用预算，留空表示不限制。"
-        >
+        <SettingRow label="每任务累计预算" hint="普通推理与摘要共用预算，留空表示不限制。">
           <div className="settings-number-field">
             <div>
               <Input
@@ -285,8 +300,14 @@ function ContextSimulator({
   const sim = useMemo(() => simulateContextProfile(profile, inputLimit), [profile, inputLimit]);
   const hasCompactStep = profile.steps.some((step) => step.kind === 'compact');
 
-  const reserveRatio = Math.min(15, Math.round((sim.effectiveReserveTokens / sim.effectiveLimit) * 100));
-  const keepRecentRatio = Math.min(25, Math.max(1, Math.round((sim.effectiveKeepRecentTokens / sim.effectiveLimit) * 100)));
+  const reserveRatio = Math.min(
+    15,
+    Math.round((sim.effectiveReserveTokens / sim.effectiveLimit) * 100),
+  );
+  const keepRecentRatio = Math.min(
+    25,
+    Math.max(1, Math.round((sim.effectiveKeepRecentTokens / sim.effectiveLimit) * 100)),
+  );
 
   return (
     <section className="settings-group context-simulator" aria-label="上下文压缩策略模拟">
@@ -331,7 +352,9 @@ function ContextSimulator({
               <label className="context-slider-row">
                 <div className="context-slider-meta">
                   <span>容量触发水位（预留 0%–15%）</span>
-                  <strong>{100 - reserveRatio}%（预留 {reserveRatio}%）</strong>
+                  <strong>
+                    {100 - reserveRatio}%（预留 {reserveRatio}%）
+                  </strong>
                 </div>
                 <input
                   type="range"
@@ -378,7 +401,10 @@ function ContextSimulator({
               const safeEndPct = sim.trimEnabled
                 ? Math.min(100, (sim.trimTriggerTokens / sim.effectiveLimit) * 100)
                 : Math.min(100, (sim.compactTriggerTokens / sim.effectiveLimit) * 100);
-              const compactStartPct = Math.max(safeEndPct, Math.min(100, (sim.compactTriggerTokens / sim.effectiveLimit) * 100));
+              const compactStartPct = Math.max(
+                safeEndPct,
+                Math.min(100, (sim.compactTriggerTokens / sim.effectiveLimit) * 100),
+              );
               const trimSpanPct = sim.trimEnabled ? Math.max(0, compactStartPct - safeEndPct) : 0;
               const compactSpanPct = Math.max(0, 100 - compactStartPct);
               return (
@@ -387,29 +413,48 @@ function ContextSimulator({
                     <span>工作区触发阶段（上限 {sim.effectiveLimit.toLocaleString()} tokens）</span>
                     <strong>LLM 摘要线 {sim.compactTriggerTokens.toLocaleString()} tokens</strong>
                   </div>
-                  <div className="context-sim-track context-sim-segmented" role="img" aria-label="上下文触发阶段分段条">
-                    <div className="context-sim-seg context-sim-seg-safe" style={{ width: `${safeEndPct}%` }} />
+                  <div
+                    className="context-sim-track context-sim-segmented"
+                    role="img"
+                    aria-label="上下文触发阶段分段条"
+                  >
+                    <div
+                      className="context-sim-seg context-sim-seg-safe"
+                      style={{ width: `${safeEndPct}%` }}
+                    />
                     {trimSpanPct > 0 && (
-                      <div className="context-sim-seg context-sim-seg-trim" style={{ width: `${trimSpanPct}%` }} />
+                      <div
+                        className="context-sim-seg context-sim-seg-trim"
+                        style={{ width: `${trimSpanPct}%` }}
+                      />
                     )}
                     {compactSpanPct > 0 && (
-                      <div className="context-sim-seg context-sim-seg-compact" style={{ width: `${compactSpanPct}%` }} />
+                      <div
+                        className="context-sim-seg context-sim-seg-compact"
+                        style={{ width: `${compactSpanPct}%` }}
+                      />
                     )}
                   </div>
                   <div className="context-sim-legend">
                     <span>
                       <i className="context-sim-dot context-sim-seg-safe" />
-                      安全区 0–{(sim.trimEnabled ? sim.trimTriggerTokens : sim.compactTriggerTokens).toLocaleString()}
+                      安全区 0–
+                      {(sim.trimEnabled
+                        ? sim.trimTriggerTokens
+                        : sim.compactTriggerTokens
+                      ).toLocaleString()}
                     </span>
                     {sim.trimEnabled && (
                       <span>
                         <i className="context-sim-dot context-sim-seg-trim" />
-                        免费裁剪 {sim.trimTriggerTokens.toLocaleString()}–{sim.compactTriggerTokens.toLocaleString()}
+                        免费裁剪 {sim.trimTriggerTokens.toLocaleString()}–
+                        {sim.compactTriggerTokens.toLocaleString()}
                       </span>
                     )}
                     <span>
                       <i className="context-sim-dot context-sim-seg-compact" />
-                      LLM 摘要 {sim.compactTriggerTokens.toLocaleString()}–{sim.effectiveLimit.toLocaleString()}
+                      LLM 摘要 {sim.compactTriggerTokens.toLocaleString()}–
+                      {sim.effectiveLimit.toLocaleString()}
                     </span>
                   </div>
                 </div>
@@ -443,7 +488,10 @@ function ContextSimulator({
         </>
       ) : (
         <p className="settings-note">
-          当前未启用自动摘要。{sim.trimEnabled ? `将在 ${sim.trimTriggerTokens.toLocaleString()} tokens（85%）起优先裁剪工具结果。` : '仅保留模型窗口准入检查。'}
+          当前未启用自动摘要。
+          {sim.trimEnabled
+            ? `将在 ${sim.trimTriggerTokens.toLocaleString()} tokens（85%）起优先裁剪工具结果。`
+            : '仅保留模型窗口准入检查。'}
         </p>
       )}
     </section>
@@ -451,16 +499,27 @@ function ContextSimulator({
 }
 
 /** 仅在当前会话已产生整理事实时展示最近一次命中记录。 */
-function LatestContextPlan({ agentId, active }: { agentId: string | null; active: ContextProfile }) {
-  const events = useAgentStreamStore((state) => (agentId ? state.eventsByAgent[agentId] ?? EMPTY_EVENTS : EMPTY_EVENTS));
+function LatestContextPlan({
+  agentId,
+  active,
+}: {
+  agentId: string | null;
+  active: ContextProfile;
+}) {
+  const events = useAgentStreamStore((state) =>
+    agentId ? (state.eventsByAgent[agentId] ?? EMPTY_EVENTS) : EMPTY_EVENTS,
+  );
   const { plan, compactionCount, coveredMessages } = useMemo(() => {
-    const entries = buildItems(events).flatMap((item) => (item.kind === 'effect' ? [item.entry] : []));
+    const entries = buildItems(events).flatMap((item) =>
+      item.kind === 'effect' ? [item.entry] : [],
+    );
     const compactions = events.filter(
       (event) => event.fact.scope === 'turn' && event.fact.event.type === 'context.compacted',
     );
     const lastCompaction = compactions.at(-1);
     const covered =
-      lastCompaction?.fact.scope === 'turn' && lastCompaction.fact.event.type === 'context.compacted'
+      lastCompaction?.fact.scope === 'turn' &&
+      lastCompaction.fact.event.type === 'context.compacted'
         ? lastCompaction.fact.event.data.coveredMessageCount
         : 0;
     return {
@@ -471,7 +530,9 @@ function LatestContextPlan({ agentId, active }: { agentId: string | null; active
   }, [events]);
 
   if (!agentId || (!plan && compactionCount === 0)) return null;
-  const stale = plan ? (plan.profileId !== active.id || plan.profileRevision !== active.revision) : false;
+  const stale = plan
+    ? plan.profileId !== active.id || plan.profileRevision !== active.revision
+    : false;
 
   return (
     <section className="settings-group">
@@ -479,12 +540,22 @@ function LatestContextPlan({ agentId, active }: { agentId: string | null; active
       {plan && (
         <>
           <div className="context-plan-metrics">
-            <div><strong>{plan.beforeTokens.toLocaleString()}</strong><span>整理前估算</span></div>
-            <div><strong>{plan.afterTokens.toLocaleString()}</strong><span>实际输入估算</span></div>
-            <div><strong>{plan.inputLimit.toLocaleString()}</strong><span>输入额度</span></div>
+            <div>
+              <strong>{plan.beforeTokens.toLocaleString()}</strong>
+              <span>整理前估算</span>
+            </div>
+            <div>
+              <strong>{plan.afterTokens.toLocaleString()}</strong>
+              <span>实际输入估算</span>
+            </div>
+            <div>
+              <strong>{plan.inputLimit.toLocaleString()}</strong>
+              <span>输入额度</span>
+            </div>
           </div>
           <p className="settings-note">
-            由「{plan.profileName}」处理，命中 {plan.steps.length} 个步骤。{stale ? '（该记录来自旧配置快照）' : ''}
+            由「{plan.profileName}」处理，命中 {plan.steps.length} 个步骤。
+            {stale ? '（该记录来自旧配置快照）' : ''}
           </p>
           {plan.steps.length > 0 && (
             <ol className="context-plan-steps">
@@ -493,7 +564,10 @@ function LatestContextPlan({ agentId, active }: { agentId: string | null; active
                   <span className="context-step-number">{index + 1}</span>
                   <strong>{KIND_LABELS[step.kind]}</strong>
                   <span className="context-badge">{REASON_LABELS[step.reason]}</span>
-                  <span>{step.beforeTokens.toLocaleString()} → {step.afterTokens.toLocaleString()} tokens</span>
+                  <span>
+                    {step.beforeTokens.toLocaleString()} → {step.afterTokens.toLocaleString()}{' '}
+                    tokens
+                  </span>
                 </li>
               ))}
             </ol>

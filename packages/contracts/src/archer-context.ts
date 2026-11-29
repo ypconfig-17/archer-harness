@@ -25,7 +25,11 @@ export interface ArcherContextBuilder {
   /** 值是借用对象，容器不会调用它的 close 或 dispose。 */
   provideValue<T>(token: ServiceToken<T>, value: T): this;
   /** 工厂为惰性应用级单例；异步初始化通过 Dependency.open 显式完成。 */
-  provideFactory<T>(token: ServiceToken<T>, factory: (context: ArcherContext) => T, options?: ServiceFactoryOptions<T>): this;
+  provideFactory<T>(
+    token: ServiceToken<T>,
+    factory: (context: ArcherContext) => T,
+    options?: ServiceFactoryOptions<T>,
+  ): this;
   /** 构建后禁止继续注册，也不能重复 build。 */
   build(): ArcherContext;
 }

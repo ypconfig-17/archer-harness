@@ -6,7 +6,9 @@ export default function Example() {
   const [rows, setRows] = useState(18);
   return (
     <>
-      <Button variant="secondary" onClick={() => setRows(rows + 1)}>追加一条</Button>
+      <Button variant="secondary" onClick={() => setRows(rows + 1)}>
+        追加一条
+      </Button>
       <div className="example-viewport">
         <ConversationViewport>
           {Array.from({ length: rows }, (_, index) => (

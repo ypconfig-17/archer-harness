@@ -33,8 +33,8 @@ import { createCliRuntime, type CliRuntime, type RuntimeSelection } from './runt
 import { VERSION } from './version.js';
 
 const CLI_INSTRUCTIONS =
-  'You are Archer, a coding agent using the configured workspace tools. '
-  + 'Inspect files before changing them, prefer small verified changes, and report concrete results.';
+  'You are Archer, a coding agent using the configured workspace tools. ' +
+  'Inspect files before changing them, prefer small verified changes, and report concrete results.';
 
 interface RuntimeOptions extends RuntimeSelection {
   remote?: string;
@@ -74,11 +74,7 @@ function addRuntimeOptions(command: Command): Command {
   return command
     .option('-r, --remote <url>', '远程 Server 地址；不填则使用本地模式')
     .option('-t, --token <token>', '管理令牌（也可使用 HARNESS_TOKEN）')
-    .option(
-      '--data-dir <path>',
-      '本地数据目录',
-      process.env.HARNESS_DATA_DIR ?? './data',
-    )
+    .option('--data-dir <path>', '本地数据目录', process.env.HARNESS_DATA_DIR ?? './data')
     .option(
       '--ai-config <path>',
       '本地模式的模型配置文件（也可使用 HARNESS_AI_CONFIG；远程模式不支持）',
@@ -104,19 +100,16 @@ function defaultAgentId(workspace: string): string {
 }
 
 function isConflict(error: unknown): boolean {
-  return (
-    (error instanceof ArcherError || error instanceof ApiError)
-    && error.code === 'CONFLICT'
-  );
+  return (error instanceof ArcherError || error instanceof ApiError) && error.code === 'CONFLICT';
 }
 
-async function createAgent(
-  runtime: CliRuntime,
-  id: string,
-  cwd: string,
-): Promise<Agent> {
+async function createAgent(runtime: CliRuntime, id: string, cwd: string): Promise<Agent> {
   try {
-    return await runtime.agents.create({ id, instructions: CLI_INSTRUCTIONS, workspace: { cwd, access: 'edit' } });
+    return await runtime.agents.create({
+      id,
+      instructions: CLI_INSTRUCTIONS,
+      workspace: { cwd, access: 'edit' },
+    });
   } catch (error: unknown) {
     if (!isConflict(error)) throw error;
     const existing = await runtime.agents.get(id);
@@ -218,11 +211,7 @@ addRuntimeOptions(
   if (!json) intro('Archer Harness');
 
   try {
-    const agent = await createAgent(
-      runtime,
-      options.agent ?? defaultAgentId(workspace),
-      workspace,
-    );
+    const agent = await createAgent(runtime, options.agent ?? defaultAgentId(workspace), workspace);
 
     if (!json) log.info(`Agent：${agent.id}；模式：${options.remote ? '远程' : '本地'}`);
     const status = await sendAndFollow(agent, task, {
@@ -364,33 +353,40 @@ addRuntimeOptions(
     .command('abort <agentId> [turnId]')
     .description('请求取消活跃 Turn')
     .option('--reason <text>', '取消原因'),
-).action(async (
-  agentId: string,
-  turnId: string | undefined,
-  options: RuntimeOptions & { reason?: string },
-) => {
-  const runtime = await createCliRuntime(options);
-  try {
-    const agent = await runtime.agents.get(agentId);
-    if (!agent) throw new Error(`Agent 不存在：${agentId}`);
-    await agent.abort({
-      ...(turnId === undefined ? {} : { turnId }),
-      ...(options.reason === undefined ? {} : { reason: options.reason }),
-    });
-    log.info('已提交取消请求；执行是否停止以 Turn 事件为准');
-  } catch (error: unknown) {
-    log.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = 1;
-  } finally {
-    await runtime.close();
-  }
-});
+).action(
+  async (
+    agentId: string,
+    turnId: string | undefined,
+    options: RuntimeOptions & { reason?: string },
+  ) => {
+    const runtime = await createCliRuntime(options);
+    try {
+      const agent = await runtime.agents.get(agentId);
+      if (!agent) throw new Error(`Agent 不存在：${agentId}`);
+      await agent.abort({
+        ...(turnId === undefined ? {} : { turnId }),
+        ...(options.reason === undefined ? {} : { reason: options.reason }),
+      });
+      log.info('已提交取消请求；执行是否停止以 Turn 事件为准');
+    } catch (error: unknown) {
+      log.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+    } finally {
+      await runtime.close();
+    }
+  },
+);
 
-addRuntimeOptions(program.command('providers').description('列出能力提供者')).action(async (options: RuntimeOptions) => {
-  const runtime = await createCliRuntime(options);
-  try { console.log(JSON.stringify(await runtime.providers(), null, 2)); }
-  finally { await runtime.close(); }
-});
+addRuntimeOptions(program.command('providers').description('列出能力提供者')).action(
+  async (options: RuntimeOptions) => {
+    const runtime = await createCliRuntime(options);
+    try {
+      console.log(JSON.stringify(await runtime.providers(), null, 2));
+    } finally {
+      await runtime.close();
+    }
+  },
+);
 
 try {
   await program.parseAsync(process.argv);

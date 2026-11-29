@@ -1068,13 +1068,9 @@ export class SessionRuntime {
       const token = randomBytes(32);
       const hash = createHash('sha256').update(token).digest('hex');
       const now = this.clock();
-      const decision = suspendEffectDecision(
-        this.state,
-        effectId,
-        hash,
-        now + SUSPEND_TTL_MS,
-        { now },
-      );
+      const decision = suspendEffectDecision(this.state, effectId, hash, now + SUSPEND_TTL_MS, {
+        now,
+      });
       if (!decision.ok) {
         if (decision.error.code === 'CONFLICT') return;
         throw decision.error;

@@ -35,7 +35,13 @@ const MENU_ACTION_CHANNEL = 'archer:menu-action';
 const THEME_CHANNEL = 'archer:theme';
 const WINDOWS_TITLEBAR_HEIGHT = 40;
 
-type MenuAction = 'new-chat' | 'open-folder' | 'settings' | 'toggle-sidebar' | 'search-chats' | 'toggle-inspector';
+type MenuAction =
+  | 'new-chat'
+  | 'open-folder'
+  | 'settings'
+  | 'toggle-sidebar'
+  | 'search-chats'
+  | 'toggle-inspector';
 
 let mainWindow: BrowserWindow | undefined;
 let backend: DesktopBackend | undefined;
@@ -45,7 +51,15 @@ let reportingFailure = false;
 async function reportFailure(message: string): Promise<void> {
   if (quitting || reportingFailure) return;
   reportingFailure = true;
-  const result = await dialog.showMessageBox({ type: 'error', title: 'Archer 服务不可用', message: 'Archer 无法继续运行', detail: message.slice(-2000), buttons: ['重新启动应用', '退出'], defaultId: 0, cancelId: 1 });
+  const result = await dialog.showMessageBox({
+    type: 'error',
+    title: 'Archer 服务不可用',
+    message: 'Archer 无法继续运行',
+    detail: message.slice(-2000),
+    buttons: ['重新启动应用', '退出'],
+    defaultId: 0,
+    cancelId: 1,
+  });
   if (result.response === 0) app.relaunch();
   app.quit();
 }
@@ -69,8 +83,17 @@ function registerDirectoryPicker(): void {
   ipcMain.on('archer:titlebar-pointer', (event, phase: unknown, x: unknown, y: unknown) => {
     const window = mainWindow;
     if (!window || window.isDestroyed() || event.sender !== window.webContents) return;
-    if (phase === 'end') { drag = undefined; return; }
-    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (phase === 'end') {
+      drag = undefined;
+      return;
+    }
+    if (
+      typeof x !== 'number' ||
+      typeof y !== 'number' ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y)
+    )
+      return;
     if (window.isFullScreen() || window.isMaximized()) return;
     if (phase === 'start') {
       const [left, top] = window.getPosition();
@@ -80,7 +103,7 @@ function registerDirectoryPicker(): void {
     }
   });
   // 仅允许主窗口切换自身尺寸，渲染进程不能指定窗口或任意原生操作。
-  ipcMain.on('archer:toggle-maximize', event => {
+  ipcMain.on('archer:toggle-maximize', (event) => {
     if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
     toggleWindowMaximize(mainWindow);
   });
@@ -93,7 +116,7 @@ function registerDirectoryPicker(): void {
       buttonLabel: '打开工作区',
       properties: ['openDirectory', 'createDirectory'],
     });
-    return result.canceled ? null : result.filePaths[0] ?? null;
+    return result.canceled ? null : (result.filePaths[0] ?? null);
   });
 }
 
@@ -105,7 +128,8 @@ function registerThemeSync(): void {
     // 只接受当前窗口提供的两个不透明颜色，不允许渲染进程控制其他原生窗口选项。
     if (!palette || typeof palette !== 'object') return;
     const colors = palette as { color?: unknown; symbolColor?: unknown };
-    const validColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+    const validColor = (value: unknown): value is string =>
+      typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
     if (!validColor(colors.color) || !validColor(colors.symbolColor)) return;
     nativeTheme.themeSource = theme;
     if (process.platform === 'win32') {
@@ -122,19 +146,30 @@ function registerThemeSync(): void {
 /** 设置窗口只写密钥和读保存状态。实际值只交给本机推理进程。 */
 function registerModelKeys(keys: DesktopModelKeys): void {
   ipcMain.handle('archer:model-key-status', async (event, provider: unknown, address: unknown) => {
-    if (event.senderFrame !== mainWindow?.webContents.mainFrame
-      || typeof provider !== 'string' || typeof address !== 'string') return false;
+    if (
+      event.senderFrame !== mainWindow?.webContents.mainFrame ||
+      typeof provider !== 'string' ||
+      typeof address !== 'string'
+    )
+      return false;
     return keys.has(provider.trim(), address.trim());
   });
-  ipcMain.handle('archer:save-model-key', async (event, provider: unknown, address: unknown, key: unknown) => {
-    if (event.senderFrame !== mainWindow?.webContents.mainFrame
-      || typeof provider !== 'string' || !provider.trim()
-      || typeof address !== 'string' || !address.trim()
-      || (key !== null && (typeof key !== 'string' || !key.trim() || key.length > 8192))) {
-      throw new Error('请填写模型服务标识、API 地址与有效的 API Key。');
-    }
-    await keys.save(provider.trim(), address.trim(), key === null ? null : key.trim());
-  });
+  ipcMain.handle(
+    'archer:save-model-key',
+    async (event, provider: unknown, address: unknown, key: unknown) => {
+      if (
+        event.senderFrame !== mainWindow?.webContents.mainFrame ||
+        typeof provider !== 'string' ||
+        !provider.trim() ||
+        typeof address !== 'string' ||
+        !address.trim() ||
+        (key !== null && (typeof key !== 'string' || !key.trim() || key.length > 8192))
+      ) {
+        throw new Error('请填写模型服务标识、API 地址与有效的 API Key。');
+      }
+      await keys.save(provider.trim(), address.trim(), key === null ? null : key.trim());
+    },
+  );
 }
 
 /** 令牌只进入主进程，由会话层附加到发往 Server 的请求。 */
@@ -174,7 +209,7 @@ function installContextMenu(window: BrowserWindow): void {
       items.push({ role: 'copy', label: '复制', enabled: params.editFlags.canCopy });
     }
     if (items.length === 0) return;
-    Menu.buildFromTemplate(items.map(item => ({ ...item, accelerator: '' }))).popup({ window });
+    Menu.buildFromTemplate(items.map((item) => ({ ...item, accelerator: '' }))).popup({ window });
   });
 }
 
@@ -182,27 +217,35 @@ function installContextMenu(window: BrowserWindow): void {
 function installApplicationMenu(): void {
   const darwin = process.platform === 'darwin';
   const template: MenuItemConstructorOptions[] = [
-    ...(darwin ? [{
-      label: app.name,
-      submenu: [
-        { role: 'about' as const, label: '关于 Archer' },
-        { type: 'separator' as const },
-        { label: '设置…', accelerator: 'Cmd+,', click: () => sendMenuAction('settings') },
-        { type: 'separator' as const },
-        { role: 'services' as const },
-        { type: 'separator' as const },
-        { role: 'hide' as const, label: '隐藏 Archer' },
-        { role: 'hideOthers' as const, label: '隐藏其他' },
-        { role: 'unhide' as const, label: '全部显示' },
-        { type: 'separator' as const },
-        { role: 'quit' as const, label: '退出 Archer' },
-      ],
-    }] : []),
+    ...(darwin
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' as const, label: '关于 Archer' },
+              { type: 'separator' as const },
+              { label: '设置…', accelerator: 'Cmd+,', click: () => sendMenuAction('settings') },
+              { type: 'separator' as const },
+              { role: 'services' as const },
+              { type: 'separator' as const },
+              { role: 'hide' as const, label: '隐藏 Archer' },
+              { role: 'hideOthers' as const, label: '隐藏其他' },
+              { role: 'unhide' as const, label: '全部显示' },
+              { type: 'separator' as const },
+              { role: 'quit' as const, label: '退出 Archer' },
+            ],
+          },
+        ]
+      : []),
     {
       label: '文件',
       submenu: [
         { label: '新建对话', accelerator: 'CmdOrCtrl+N', click: () => sendMenuAction('new-chat') },
-        { label: '打开文件夹…', accelerator: 'CmdOrCtrl+O', click: () => sendMenuAction('open-folder') },
+        {
+          label: '打开文件夹…',
+          accelerator: 'CmdOrCtrl+O',
+          click: () => sendMenuAction('open-folder'),
+        },
         { type: 'separator' },
         ...(darwin
           ? [{ role: 'close' as const, label: '关闭窗口' }]
@@ -213,15 +256,31 @@ function installApplicationMenu(): void {
     {
       label: '显示',
       submenu: [
-        { label: '搜索对话', accelerator: 'CmdOrCtrl+K', click: () => sendMenuAction('search-chats') },
-        { label: '切换工作台', accelerator: 'CmdOrCtrl+Shift+I', click: () => sendMenuAction('toggle-inspector') },
-        { label: '切换侧栏', accelerator: 'CmdOrCtrl+B', click: () => sendMenuAction('toggle-sidebar') },
+        {
+          label: '搜索对话',
+          accelerator: 'CmdOrCtrl+K',
+          click: () => sendMenuAction('search-chats'),
+        },
+        {
+          label: '切换工作台',
+          accelerator: 'CmdOrCtrl+Shift+I',
+          click: () => sendMenuAction('toggle-inspector'),
+        },
+        {
+          label: '切换侧栏',
+          accelerator: 'CmdOrCtrl+B',
+          click: () => sendMenuAction('toggle-sidebar'),
+        },
         { type: 'separator' },
         { role: 'resetZoom', label: '实际大小' },
         { role: 'zoomIn', label: '放大' },
         { role: 'zoomOut', label: '缩小' },
         ...(isDev
-          ? [{ type: 'separator' as const }, { role: 'reload' as const, label: '重新加载' }, { role: 'toggleDevTools' as const, label: '开发者工具' }]
+          ? [
+              { type: 'separator' as const },
+              { role: 'reload' as const, label: '重新加载' },
+              { role: 'toggleDevTools' as const, label: '开发者工具' },
+            ]
           : []),
       ],
     },
@@ -238,7 +297,10 @@ function createWindow(): void {
   const statePath = path.join(app.getPath('userData'), 'window-state.json');
   let saved: WindowState | undefined;
   try {
-    saved = restoreWindowState(JSON.parse(readFileSync(statePath, 'utf8')), screen.getAllDisplays().map(display => display.workArea));
+    saved = restoreWindowState(
+      JSON.parse(readFileSync(statePath, 'utf8')),
+      screen.getAllDisplays().map((display) => display.workArea),
+    );
   } catch {
     // 缺失或损坏的偏好不影响桌面启动。
   }
@@ -252,27 +314,34 @@ function createWindow(): void {
     // macOS 由 Dock 图标决定外观，其余平台使用窗口图标。
     icon: path.join(assetsDir, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     ...saved?.bounds,
-    ...(darwin ? {
-      // 红绿灯嵌进侧栏，侧栏材质需要透明页面才能透出系统毛玻璃。
-      titleBarStyle: 'hiddenInset' as const,
-      trafficLightPosition: { x: 16, y: 18 },
-      vibrancy: 'sidebar' as const,
-      visualEffectState: 'active' as const,
-      backgroundColor: '#00000000',
-    } : {}),
-    ...(win32 ? {
-      titleBarStyle: 'hidden' as const,
-      titleBarOverlay: {
-        height: WINDOWS_TITLEBAR_HEIGHT,
-        color: colors.color,
-        symbolColor: colors.symbolColor,
-      },
-      autoHideMenuBar: true,
-      backgroundColor: colors.color,
-    } : {}),
+    ...(darwin
+      ? {
+          // 红绿灯嵌进侧栏，侧栏材质需要透明页面才能透出系统毛玻璃。
+          titleBarStyle: 'hiddenInset' as const,
+          trafficLightPosition: { x: 16, y: 18 },
+          vibrancy: 'sidebar' as const,
+          visualEffectState: 'active' as const,
+          backgroundColor: '#00000000',
+        }
+      : {}),
+    ...(win32
+      ? {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: {
+            height: WINDOWS_TITLEBAR_HEIGHT,
+            color: colors.color,
+            symbolColor: colors.symbolColor,
+          },
+          autoHideMenuBar: true,
+          backgroundColor: colors.color,
+        }
+      : {}),
     webPreferences: {
       preload: path.join(currentDir, 'preload.cjs'),
-      additionalArguments: [`--archer-api-url=${apiUrl}`, `--archer-service-key=${backend ? 'desktop-local' : apiUrl}`],
+      additionalArguments: [
+        `--archer-api-url=${apiUrl}`,
+        `--archer-service-key=${backend ? 'desktop-local' : apiUrl}`,
+      ],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -282,7 +351,10 @@ function createWindow(): void {
   if (saved?.maximized) window.maximize();
   window.on('close', () => {
     try {
-      writeFileSync(statePath, JSON.stringify({ bounds: window.getNormalBounds(), maximized: window.isMaximized() }));
+      writeFileSync(
+        statePath,
+        JSON.stringify({ bounds: window.getNormalBounds(), maximized: window.isMaximized() }),
+      );
     } catch {
       // 无法保存窗口偏好时仍允许正常关闭。
     }
@@ -306,10 +378,12 @@ function createWindow(): void {
     openExternal(url);
   });
 
-  window.webContents.on('render-process-gone', (_event, details) => { void reportFailure(`界面进程已退出：${details.reason}`); });
+  window.webContents.on('render-process-gone', (_event, details) => {
+    void reportFailure(`界面进程已退出：${details.reason}`);
+  });
 
   if (isDev) {
-    void window.loadURL(devUrl).catch(error => reportFailure(String(error)));
+    void window.loadURL(devUrl).catch((error) => reportFailure(String(error)));
     return;
   }
 
@@ -323,39 +397,52 @@ function createWindow(): void {
     return;
   }
 
-  void window.loadFile(entry).catch(error => reportFailure(String(error)));
+  void window.loadFile(entry).catch((error) => reportFailure(String(error)));
 }
 
 app.setName('Archer');
 
 if (!app.requestSingleInstanceLock()) app.quit();
-else void app.whenReady().then(async () => {
-  // 开发态未打包，需要显式设置 Dock 图标，否则沿用 Electron 默认图标。
-  if (process.platform === 'darwin') app.dock?.setIcon(path.join(assetsDir, 'icon.png'));
-  if (!apiUrl) {
-    const modelKeys = new DesktopModelKeys(path.join(app.getPath('userData'), 'model-keys'));
-    backend = new DesktopBackend({
-      executable: process.execPath,
-      entry: path.resolve(currentDir, '../../server/dist/index.js'),
-      dataDir: process.env.HARNESS_DATA_DIR ? path.resolve(process.env.HARNESS_DATA_DIR) : path.join(app.getPath('userData'), 'harness'),
-      env: { ...process.env, ...(process.env.HARNESS_AI_CONFIG ? { HARNESS_AI_CONFIG: path.resolve(process.env.HARNESS_AI_CONFIG) } : {}) },
-      resolveModelKey: (provider, address) => modelKeys.resolve(provider, address),
-      onFailure: message => { void reportFailure(message); },
-    });
-    apiUrl = await backend.start();
-    token = backend.token;
-    registerModelKeys(modelKeys);
-  }
-  configureApiSession();
-  registerDirectoryPicker();
-  registerThemeSync();
-  installApplicationMenu();
-  createWindow();
+else
+  void app
+    .whenReady()
+    .then(async () => {
+      // 开发态未打包，需要显式设置 Dock 图标，否则沿用 Electron 默认图标。
+      if (process.platform === 'darwin') app.dock?.setIcon(path.join(assetsDir, 'icon.png'));
+      if (!apiUrl) {
+        const modelKeys = new DesktopModelKeys(path.join(app.getPath('userData'), 'model-keys'));
+        backend = new DesktopBackend({
+          executable: process.execPath,
+          entry: path.resolve(currentDir, '../../server/dist/index.js'),
+          dataDir: process.env.HARNESS_DATA_DIR
+            ? path.resolve(process.env.HARNESS_DATA_DIR)
+            : path.join(app.getPath('userData'), 'harness'),
+          env: {
+            ...process.env,
+            ...(process.env.HARNESS_AI_CONFIG
+              ? { HARNESS_AI_CONFIG: path.resolve(process.env.HARNESS_AI_CONFIG) }
+              : {}),
+          },
+          resolveModelKey: (provider, address) => modelKeys.resolve(provider, address),
+          onFailure: (message) => {
+            void reportFailure(message);
+          },
+        });
+        apiUrl = await backend.start();
+        token = backend.token;
+        registerModelKeys(modelKeys);
+      }
+      configureApiSession();
+      registerDirectoryPicker();
+      registerThemeSync();
+      installApplicationMenu();
+      createWindow();
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
-}).catch(error => reportFailure(String(error)));
+      app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      });
+    })
+    .catch((error) => reportFailure(String(error)));
 
 app.on('second-instance', () => {
   if (mainWindow?.isMinimized()) mainWindow.restore();
@@ -363,12 +450,13 @@ app.on('second-instance', () => {
   mainWindow?.focus();
 });
 // 启动器将终端退出转换为 IPC，避免信号越过应用生命周期直接终止 Journal 写入。
-process.on('message', message => {
-  if (message && typeof message === 'object' && 'type' in message && message.type === 'archer.quit') app.quit();
+process.on('message', (message) => {
+  if (message && typeof message === 'object' && 'type' in message && message.type === 'archer.quit')
+    app.quit();
 });
 process.once('disconnect', () => app.quit());
 
-app.on('before-quit', event => {
+app.on('before-quit', (event) => {
   if (quitting || !backend) return;
   event.preventDefault();
   quitting = true;

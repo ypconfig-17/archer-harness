@@ -3,7 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import type { WorkspaceGitChanges } from '@archer/contracts';
 import { client } from '../lib/api';
 
-export function useWorkspaceGitChanges(agentId: string, scope: 'all' | 'staged' | 'unstaged' = 'all', path?: string) {
+export function useWorkspaceGitChanges(
+  agentId: string,
+  scope: 'all' | 'staged' | 'unstaged' = 'all',
+  path?: string,
+) {
   return useQuery<WorkspaceGitChanges>({
     queryKey: ['workspace-git', agentId, scope, path],
     queryFn: () => client.workspaceGitChanges(agentId, { scope, path }),

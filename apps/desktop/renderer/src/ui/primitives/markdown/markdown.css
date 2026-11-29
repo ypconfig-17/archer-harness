@@ -75,7 +75,8 @@
 }
 
 /* 调整小节标题与列表的呼吸节奏：去掉松散列表的叠加间距，保持紧凑可读。 */
-.archer-markdown-typeset :is([data-streamdown="heading-1"], [data-streamdown="heading-2"], [data-streamdown="heading-3"]) {
+.archer-markdown-typeset
+  :is([data-streamdown="heading-1"], [data-streamdown="heading-2"], [data-streamdown="heading-3"]) {
   margin-block-start: var(--space-5);
 }
 
@@ -83,7 +84,9 @@
   margin-block-start: 0;
 }
 
-.archer-markdown-typeset :is([data-streamdown="heading-1"], [data-streamdown="heading-2"], [data-streamdown="heading-3"]) + :is(p, ul, ol),
+.archer-markdown-typeset
+  :is([data-streamdown="heading-1"], [data-streamdown="heading-2"], [data-streamdown="heading-3"])
+  + :is(p, ul, ol),
 .archer-markdown-typeset p + :is(ul, ol) {
   margin-block-start: var(--space-2);
 }

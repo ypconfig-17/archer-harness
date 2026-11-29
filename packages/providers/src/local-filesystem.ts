@@ -21,8 +21,32 @@ import type {
   FileStat,
   Result,
 } from '@archer/contracts';
-import { TOOL_OPERATION_CANCELLED, directoryNotWritable, fileAlreadyExists, fileNotFound, parentNotDirectory, parentNotFound, revisionMismatch } from './tools/prompt.js';
-import { FS_ROOT_DESCRIPTION, FS_EMPTY_DIRECTORY, FS_PATH_INVALID_CHARACTERS, FS_WRITE_UNREADABLE, fsBinaryFile, fsNotRegularFile, fsEntryDescription, fsFileTooLarge, fsListingLine, fsParentEscapesRoot, fsPathEscapesRoot, fsPathInvalidSegment, fsPathMustBeRelative, fsSymlinkEscapesRoot, fsWriteOutput } from './tools/prompt.js';
+import {
+  TOOL_OPERATION_CANCELLED,
+  directoryNotWritable,
+  fileAlreadyExists,
+  fileNotFound,
+  parentNotDirectory,
+  parentNotFound,
+  revisionMismatch,
+} from './tools/prompt.js';
+import {
+  FS_ROOT_DESCRIPTION,
+  FS_EMPTY_DIRECTORY,
+  FS_PATH_INVALID_CHARACTERS,
+  FS_WRITE_UNREADABLE,
+  fsBinaryFile,
+  fsNotRegularFile,
+  fsEntryDescription,
+  fsFileTooLarge,
+  fsListingLine,
+  fsParentEscapesRoot,
+  fsPathEscapesRoot,
+  fsPathInvalidSegment,
+  fsPathMustBeRelative,
+  fsSymlinkEscapesRoot,
+  fsWriteOutput,
+} from './tools/prompt.js';
 import type { FileEntry } from '@archer/contracts';
 
 export interface LocalFilesystemOptions {
@@ -46,13 +70,20 @@ interface PreparedFileWrite {
   before?: string | null;
 }
 
-function fail(code: KernelError['code'], message: string, details?: Record<string, unknown>): KernelError {
+function fail(
+  code: KernelError['code'],
+  message: string,
+  details?: Record<string, unknown>,
+): KernelError {
   return { code, message, ...(details ? { details } : {}) };
 }
 
 /** 写入调用开始后，异常只能表达结果未知，不能证明宿主没有改变文件。 */
 function unknownWrite(error: unknown): FileWriteResult {
-  return { ok: false, error: fail('UNKNOWN_SIDE_EFFECT', error instanceof Error ? error.message : String(error)) };
+  return {
+    ok: false,
+    error: fail('UNKNOWN_SIDE_EFFECT', error instanceof Error ? error.message : String(error)),
+  };
 }
 
 /** 内容 revision 不依赖进程计数、工具地址或文件时间，重新接入后仍可比较。 */
@@ -71,7 +102,10 @@ let filesystemAccess: Promise<void> = Promise.resolve();
 
 function withFilesystemAccess<T>(operation: () => Promise<T>): Promise<T> {
   const result = filesystemAccess.then(operation);
-  filesystemAccess = result.then(() => undefined, () => undefined);
+  filesystemAccess = result.then(
+    () => undefined,
+    () => undefined,
+  );
   return result;
 }
 
@@ -158,13 +192,17 @@ export class LocalFilesystem {
   }
 
   /** 目录 revision 对应其可读取的成员索引，不代表后代文件的内容版本。 */
-  private async directorySnapshot(hostPath: string): Promise<{ content: string; entryCount: number }> {
+  private async directorySnapshot(
+    hostPath: string,
+  ): Promise<{ content: string; entryCount: number }> {
     const entries = await readdir(hostPath, { withFileTypes: true });
     const visible = entries
       .filter((entry) => entry.isFile() || entry.isDirectory())
       .sort((a, b) => a.name.localeCompare(b.name));
     return {
-      content: visible.map((entry) => fsListingLine(entry.name, entry.isDirectory())).join('\n') || FS_EMPTY_DIRECTORY,
+      content:
+        visible.map((entry) => fsListingLine(entry.name, entry.isDirectory())).join('\n') ||
+        FS_EMPTY_DIRECTORY,
       entryCount: visible.length,
     };
   }
@@ -191,10 +229,7 @@ export class LocalFilesystem {
     };
   }
 
-  list(
-    relativePath: string,
-    signal: AbortSignal,
-  ): Promise<readonly FileEntry[]> {
+  list(relativePath: string, signal: AbortSignal): Promise<readonly FileEntry[]> {
     return withFilesystemAccess(() => this.listNode(relativePath, signal));
   }
 
@@ -239,9 +274,7 @@ export class LocalFilesystem {
     if (!info.isFile) throw new Error(fsNotRegularFile(relativePath));
 
     if (info.size > this.maxFileBytes) {
-      throw new Error(
-        fsFileTooLarge(info.size, this.maxFileBytes, relativePath),
-      );
+      throw new Error(fsFileTooLarge(info.size, this.maxFileBytes, relativePath));
     }
 
     const bytes = await readFile(hostPath);
@@ -285,7 +318,10 @@ export class LocalFilesystem {
       prepared = await this.prepareWrite(relativePath, input);
     } catch (error: unknown) {
       // 尚未调用 writeFile，检查失败可以确定为本次未写入。
-      return { ok: false, error: fail('PROVIDER_ERROR', error instanceof Error ? error.message : String(error)) };
+      return {
+        ok: false,
+        error: fail('PROVIDER_ERROR', error instanceof Error ? error.message : String(error)),
+      };
     }
     if (!prepared.ok) return prepared;
     // 准备过程有异步读取；取消可能在此期间到达，进入写入窗口前再检查一次。
@@ -294,7 +330,10 @@ export class LocalFilesystem {
   }
 
   /** 所有前置条件在受控队列中检查；此阶段不发起文件写入。 */
-  private async prepareWrite(relativePath: string, input: FileWriteInput): Promise<Result<PreparedFileWrite>> {
+  private async prepareWrite(
+    relativePath: string,
+    input: FileWriteInput,
+  ): Promise<Result<PreparedFileWrite>> {
     const hostPath = this.resolveHost(relativePath);
     const current = await this.statHost(hostPath);
     if (current) await this.assertRealPath(hostPath, relativePath);
@@ -337,10 +376,7 @@ export class LocalFilesystem {
         if (!bytes.includes(0)) before = bytes.toString('utf8');
       }
     }
-    if (
-      typeof input.expectedRevision === 'string' &&
-      revisionBefore !== input.expectedRevision
-    ) {
+    if (typeof input.expectedRevision === 'string' && revisionBefore !== input.expectedRevision) {
       return {
         ok: false,
         error: fail('REVISION_CONFLICT', revisionMismatch(relativePath), {
@@ -368,10 +404,7 @@ export class LocalFilesystem {
       if (!parent.isDirectory) {
         return {
           ok: false,
-          error: fail(
-            'PARENT_NOT_A_DIRECTORY',
-            parentNotDirectory(relativePath),
-          ),
+          error: fail('PARENT_NOT_A_DIRECTORY', parentNotDirectory(relativePath)),
         };
       }
       await this.assertRealPath(parentHost, relativePath);
@@ -380,11 +413,23 @@ export class LocalFilesystem {
     const content = input.content;
     if (typeof content !== 'string') throw new Error('File content must be a string.');
 
-    return { ok: true, value: { hostPath, content, revisionBefore, before, createOnly: input.expectedRevision === null } };
+    return {
+      ok: true,
+      value: {
+        hostPath,
+        content,
+        revisionBefore,
+        before,
+        createOnly: input.expectedRevision === null,
+      },
+    };
   }
 
   /** writeFile 与写后确认都位于结果未知窗口，只有排他创建的 EEXIST 可以确定拒绝。 */
-  private async performWrite(prepared: PreparedFileWrite, displayPath: string): Promise<FileWriteResult> {
+  private async performWrite(
+    prepared: PreparedFileWrite,
+    displayPath: string,
+  ): Promise<FileWriteResult> {
     const { hostPath, content, revisionBefore, createOnly } = prepared;
     try {
       await writeFile(hostPath, content, {

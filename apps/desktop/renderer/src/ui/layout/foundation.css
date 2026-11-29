@@ -34,29 +34,38 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-[data-platform='darwin'],
-[data-platform='darwin'] body {
+[data-platform="darwin"],
+[data-platform="darwin"] body {
   background: transparent;
 }
 
-button,input,textarea,select {
+button,
+input,
+textarea,
+select {
   font: inherit;
 }
 
-button,summary {
+button,
+summary {
   cursor: pointer;
 }
 
 button {
-  transition: background var(--motion-feedback) ease, color var(--motion-feedback) ease, box-shadow var(--motion-feedback) ease;
+  transition:
+    background var(--motion-feedback) ease,
+    color var(--motion-feedback) ease,
+    box-shadow var(--motion-feedback) ease;
 }
 
 button:disabled {
-  opacity: .4;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
-input,textarea,select {
+input,
+textarea,
+select {
   min-width: 0;
   color: var(--text);
   background: transparent;
@@ -155,21 +164,21 @@ optgroup option {
 }
 
 /* 勾选与滑块的系统强调色跟随 Accent Token。 */
-input[type='checkbox'],
-input[type='radio'],
-input[type='range'] {
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
   accent-color: var(--accent);
 }
 
 /* 数字输入的步进按钮由系统绘制且无法取色，保留键盘与滚轮调整。 */
-input[type='number']::-webkit-inner-spin-button,
-input[type='number']::-webkit-outer-spin-button {
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
   appearance: none;
   margin: 0;
 }
 
 /* 文件选择的触发按钮同样覆盖为公共按钮表面。 */
-input[type='file']::file-selector-button {
+input[type="file"]::file-selector-button {
   margin-right: var(--space-2);
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--control-border);
@@ -180,7 +189,7 @@ input[type='file']::file-selector-button {
   cursor: pointer;
 }
 
-input[type='file']::file-selector-button:hover {
+input[type="file"]::file-selector-button:hover {
   background: var(--control-surface-hover);
 }
 
@@ -210,24 +219,24 @@ input[type='file']::file-selector-button:hover {
 
 /* 桌面壳：macOS 让侧栏毛玻璃透出系统材质，Windows 顶部让给系统标题栏按钮。 */
 
-[data-platform='darwin'] .workbench {
+[data-platform="darwin"] .workbench {
   background: transparent;
 }
 
-[data-platform='darwin'] .app-sidebar::before {
-  content: '';
+[data-platform="darwin"] .app-sidebar::before {
+  content: "";
   position: absolute;
   inset: 0 0 auto;
   height: 46px;
   -webkit-app-region: drag;
 }
 
-[data-platform='win32'] .workbench {
+[data-platform="win32"] .workbench {
   padding-top: 40px;
 }
 
-[data-platform='win32'] .workbench::before {
-  content: '';
+[data-platform="win32"] .workbench::before {
+  content: "";
   position: fixed;
   inset: 0 0 auto;
   height: 40px;
@@ -238,7 +247,9 @@ input[type='file']::file-selector-button:hover {
 
 /* 减少动态效果时保留状态反馈，关闭装饰性过渡和滚动动画。 */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     transition-duration: 0s !important;
     animation-duration: 0s !important;
     scroll-behavior: auto !important;
@@ -246,11 +257,11 @@ input[type='file']::file-selector-button:hover {
 }
 
 /* macOS 顶部使用统一指针处理；Windows 保留系统标题栏按钮与原生拖拽。 */
-[data-platform='darwin'] .workspace-top,
-[data-platform='darwin'] .settings-workspace-bar,
-[data-platform='darwin'] .app-sidebar::before,
-[data-platform='darwin'] .welcome::before,
-[data-platform='darwin'] .inspector.is-focused .inspector-bar {
+[data-platform="darwin"] .workspace-top,
+[data-platform="darwin"] .settings-workspace-bar,
+[data-platform="darwin"] .app-sidebar::before,
+[data-platform="darwin"] .welcome::before,
+[data-platform="darwin"] .inspector.is-focused .inspector-bar {
   -webkit-app-region: no-drag !important;
   user-select: none;
 }

@@ -15,16 +15,34 @@ export const MessageRoleSchema = z.enum(['system', 'user', 'assistant', 'tool'])
 export type MessageRole = z.infer<typeof MessageRoleSchema>;
 
 /** 推理端口回传需要的来源与原始文本分块，不作为系统指令。 */
-export const ReasoningReplaySchema = z.object({
-  provider: z.string().min(1), model: z.string().min(1), api: z.string().min(1),
-  blocks: z.array(z.object({ start: z.number().int().nonnegative(), end: z.number().int().nonnegative(), signature: z.string().optional(), redacted: z.boolean().optional() }).strict().refine(block => block.end >= block.start)),
-}).strict();
+export const ReasoningReplaySchema = z
+  .object({
+    provider: z.string().min(1),
+    model: z.string().min(1),
+    api: z.string().min(1),
+    blocks: z.array(
+      z
+        .object({
+          start: z.number().int().nonnegative(),
+          end: z.number().int().nonnegative(),
+          signature: z.string().optional(),
+          redacted: z.boolean().optional(),
+        })
+        .strict()
+        .refine((block) => block.end >= block.start),
+    ),
+  })
+  .strict();
 
 /** 图片以有界内联数据进入事实，不依赖临时路径或远程 URL。 */
 export const ImageBlockSchema = z.strictObject({
   type: z.literal('image'),
   mediaType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
-  data: z.string().min(4).max(7_000_000).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/),
+  data: z
+    .string()
+    .min(4)
+    .max(7_000_000)
+    .regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/),
 });
 export type ImageBlock = z.infer<typeof ImageBlockSchema>;
 

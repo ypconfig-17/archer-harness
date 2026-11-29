@@ -39,7 +39,7 @@ export function Dialog({
     <Primitive.Root
       open={open}
       disablePointerDismissal={!dismissOnBackdrop || closeDisabled}
-      onOpenChange={next => {
+      onOpenChange={(next) => {
         // 提交期间拒绝用户关闭，避免界面消失后误判操作已经停止。
         if (!next && closeDisabled) return;
         onOpenChange(next);
@@ -56,7 +56,9 @@ export function Dialog({
         >
           <DialogHeader
             title={title}
-            onClose={() => { if (!closeDisabled) onOpenChange(false); }}
+            onClose={() => {
+              if (!closeDisabled) onOpenChange(false);
+            }}
             closeDisabled={closeDisabled}
           />
           {description && <Primitive.Description id={id}>{description}</Primitive.Description>}

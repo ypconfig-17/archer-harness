@@ -9,24 +9,26 @@ function render(markdown: string): string {
 
 describe('Agent Markdown 回复', () => {
   it('GFM：标题、任务列表、表格、脚注与围栏代码使用官方结构', () => {
-    const html = render([
-      '# 标题',
-      '',
-      '- [x] 已完成',
-      '- [ ] 未完成',
-      '',
-      '| 名称 | 状态 |',
-      '| --- | ---: |',
-      '| Archer | ok |',
-      '',
-      '```ts',
-      'const answer = 42;',
-      '```',
-      '',
-      '脚注[^1]',
-      '',
-      '[^1]: 说明',
-    ].join('\n'));
+    const html = render(
+      [
+        '# 标题',
+        '',
+        '- [x] 已完成',
+        '- [ ] 未完成',
+        '',
+        '| 名称 | 状态 |',
+        '| --- | ---: |',
+        '| Archer | ok |',
+        '',
+        '```ts',
+        'const answer = 42;',
+        '```',
+        '',
+        '脚注[^1]',
+        '',
+        '[^1]: 说明',
+      ].join('\n'),
+    );
 
     expect(html).toContain('<h1');
     expect(html).toContain('type="checkbox"');
@@ -49,12 +51,14 @@ describe('Agent Markdown 回复', () => {
   });
 
   it('链接只允许 HTTP(S)，图片只允许 HTTPS 且等待用户主动加载', () => {
-    const html = render([
-      '[官网](https://example.com)',
-      '[坏链接](javascript:alert(1))',
-      '![示例](https://example.com/a.png)',
-      '![http 图片](http://example.com/b.png)',
-    ].join(' '));
+    const html = render(
+      [
+        '[官网](https://example.com)',
+        '[坏链接](javascript:alert(1))',
+        '![示例](https://example.com/a.png)',
+        '![http 图片](http://example.com/b.png)',
+      ].join(' '),
+    );
 
     expect(html).toContain('href="https://example.com/"');
     expect(html).toContain('target="_blank"');

@@ -8,13 +8,25 @@ import { DesktopBackend } from '../../apps/desktop/src/backend';
 const backends: DesktopBackend[] = [];
 const dirs: string[] = [];
 afterEach(async () => {
-  await Promise.all(backends.splice(0).map(backend => backend.stop()));
-  await Promise.all(dirs.splice(0).map(path => rm(path, { recursive: true, force: true })));
+  await Promise.all(backends.splice(0).map((backend) => backend.stop()));
+  await Promise.all(dirs.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 async function fixture(mode: string, onFailure: (message: string) => void = () => {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'archer-backend-test-'));
   dirs.push(dataDir);
-  const backend = new DesktopBackend({ executable: process.execPath, entry: fileURLToPath(new URL('./fixtures/backend-child.mjs', import.meta.url)), dataDir, env: { ...process.env, ARCHER_BACKEND_TEST: mode, HOST: '0.0.0.0', PORT: '3000', HARNESS_TOKEN: 'old-token' }, onFailure });
+  const backend = new DesktopBackend({
+    executable: process.execPath,
+    entry: fileURLToPath(new URL('./fixtures/backend-child.mjs', import.meta.url)),
+    dataDir,
+    env: {
+      ...process.env,
+      ARCHER_BACKEND_TEST: mode,
+      HOST: '0.0.0.0',
+      PORT: '3000',
+      HARNESS_TOKEN: 'old-token',
+    },
+    onFailure,
+  });
   backends.push(backend);
   return backend;
 }
@@ -42,7 +54,9 @@ it('启动期间退出可以收敛等待中的子进程', async () => {
 });
 it('运行中异常退出通知宿主，并移除诊断中的令牌', async () => {
   let failed!: (message: string) => void;
-  const failure = new Promise<string>(resolve => { failed = resolve; });
+  const failure = new Promise<string>((resolve) => {
+    failed = resolve;
+  });
   const backend = await fixture('late-exit', failed);
   await backend.start();
   const message = await failure;

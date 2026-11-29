@@ -52,7 +52,10 @@ function seedState() {
       agentId: 'a',
       seq: 3,
       ts: 3,
-      fact: { scope: 'agent', event: { type: 'input.consumed', data: { inputId: 'a:i1', turnId: 'a:t1' } } },
+      fact: {
+        scope: 'agent',
+        event: { type: 'input.consumed', data: { inputId: 'a:i1', turnId: 'a:t1' } },
+      },
     },
     {
       id: 'a:4',
@@ -63,7 +66,16 @@ function seedState() {
         scope: 'turn',
         turnId: 'a:t1',
         turnSeq: 1,
-        event: { type: 'turn.created', data: { turnId: 'a:t1', inputId: 'a:i1', allowShell: false, commandMode: 'ask', createdAt: 4 } },
+        event: {
+          type: 'turn.created',
+          data: {
+            turnId: 'a:t1',
+            inputId: 'a:i1',
+            allowShell: false,
+            commandMode: 'ask',
+            createdAt: 4,
+          },
+        },
       },
     },
     {
@@ -75,7 +87,10 @@ function seedState() {
         scope: 'turn',
         turnId: 'a:t1',
         turnSeq: 2,
-        event: { type: 'turn.completed', data: { stopReason: 'respond', summary: 'ok', completedAt: 5 } },
+        event: {
+          type: 'turn.completed',
+          data: { stopReason: 'respond', summary: 'ok', completedAt: 5 },
+        },
       },
     },
     {
@@ -104,7 +119,10 @@ function seedState() {
       agentId: 'a',
       seq: 7,
       ts: 7,
-      fact: { scope: 'agent', event: { type: 'input.consumed', data: { inputId: 'a:i2', turnId: 'a:t2' } } },
+      fact: {
+        scope: 'agent',
+        event: { type: 'input.consumed', data: { inputId: 'a:i2', turnId: 'a:t2' } },
+      },
     },
     {
       id: 'a:8',
@@ -115,7 +133,16 @@ function seedState() {
         scope: 'turn',
         turnId: 'a:t2',
         turnSeq: 1,
-        event: { type: 'turn.created', data: { turnId: 'a:t2', inputId: 'a:i2', allowShell: false, commandMode: 'ask', createdAt: 8 } },
+        event: {
+          type: 'turn.created',
+          data: {
+            turnId: 'a:t2',
+            inputId: 'a:i2',
+            allowShell: false,
+            commandMode: 'ask',
+            createdAt: 8,
+          },
+        },
       },
     },
   ];
@@ -129,8 +156,14 @@ describe('DraftBuilder 结构共享', () => {
     const prevTurn2 = base.turns.get('a:t2')!;
 
     const builder = new DraftBuilder(base);
-    builder.turn('a:t2', { type: 'message.appended', data: { message: { role: 'user', content: 'next' } } });
-    builder.turn('a:t2', { type: 'turn.completed', data: { stopReason: 'respond', summary: 'done', completedAt: 9 } });
+    builder.turn('a:t2', {
+      type: 'message.appended',
+      data: { message: { role: 'user', content: 'next' } },
+    });
+    builder.turn('a:t2', {
+      type: 'turn.completed',
+      data: { stopReason: 'respond', summary: 'done', completedAt: 9 },
+    });
     const decision = builder.finish();
 
     // 未触及的历史 Turn 直接共享引用；被修改的 Turn 写时拷贝，不污染原状态。

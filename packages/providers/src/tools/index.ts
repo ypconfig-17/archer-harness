@@ -13,14 +13,7 @@ import type { ToolSpec } from './types.js';
 import { writeTool } from './write.js';
 
 export function createToolSpecs(): readonly ToolSpec[] {
-  const specs: ToolSpec[] = [
-    readTool,
-    writeTool,
-    editTool,
-    listTool,
-    globTool,
-    grepTool,
-  ];
+  const specs: ToolSpec[] = [readTool, writeTool, editTool, listTool, globTool, grepTool];
   return specs;
 }
 

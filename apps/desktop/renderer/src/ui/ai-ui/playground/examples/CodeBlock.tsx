@@ -16,7 +16,9 @@ export default function Example({ state = 'default' }: { state?: string }) {
     <CodeBlock>
       <CodeBlockHeader>
         <CodeBlockTitle>example.ts</CodeBlockTitle>
-        <CodeBlockActions><CodeBlockCopyButton value={text} /></CodeBlockActions>
+        <CodeBlockActions>
+          <CodeBlockCopyButton value={text} />
+        </CodeBlockActions>
       </CodeBlockHeader>
       <CodeBlockContent wrap={state === 'wrap'} lineNumbers>
         <CodeBlockLine>{text}</CodeBlockLine>

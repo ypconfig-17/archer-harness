@@ -27,18 +27,21 @@ interface Submissions {
   setMessage(agentId: string, request: Submission | null): void;
   setCreation(workspace: string, request: CreationAttempt | null): void;
 }
-export const useSubmissions = create<Submissions>(set => ({
-  messages: {}, creations: {},
-  setMessage: (id, request) => set(state => {
-    const messages = { ...state.messages };
-    if (request) messages[id] = request;
-    else delete messages[id];
-    return { messages };
-  }),
-  setCreation: (root, request) => set(state => {
-    const creations = { ...state.creations };
-    if (request) creations[root] = request;
-    else delete creations[root];
-    return { creations };
-  }),
+export const useSubmissions = create<Submissions>((set) => ({
+  messages: {},
+  creations: {},
+  setMessage: (id, request) =>
+    set((state) => {
+      const messages = { ...state.messages };
+      if (request) messages[id] = request;
+      else delete messages[id];
+      return { messages };
+    }),
+  setCreation: (root, request) =>
+    set((state) => {
+      const creations = { ...state.creations };
+      if (request) creations[root] = request;
+      else delete creations[root];
+      return { creations };
+    }),
 }));

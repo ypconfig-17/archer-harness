@@ -7,11 +7,7 @@ export default function Example({ state = 'default' }: { state?: string }) {
       <p className="ai-example-intro">本轮完成 4 次工具调用后，宿主给出明确的结束事实。</p>
       <TurnSummary
         status={
-          state === 'completed'
-            ? 'completed'
-            : state === 'waiting'
-              ? 'waiting-approval'
-              : 'running'
+          state === 'completed' ? 'completed' : state === 'waiting' ? 'waiting-approval' : 'running'
         }
         calls={4}
         duration="12 秒"

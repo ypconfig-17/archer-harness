@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Fastify \u9002\u914d\u5668\uff1a\u628a Archer Runtime \u66b4\u9732\u4e3a HTTP + SSE \u670d\u52a1",
+  "description": "Fastify 适配器：把 Archer Runtime 暴露为 HTTP + SSE 服务",
   "main": "./dist/index.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",

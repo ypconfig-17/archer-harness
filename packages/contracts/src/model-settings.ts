@@ -12,7 +12,14 @@ export interface ModelSettings {
   revision: string;
   config: z.infer<typeof JsonObjectSchema>;
   /** baseUrl 为解析后的实际请求地址；本机密钥按它绑定，目录服务无需手填地址。 */
-  models: readonly { provider: string; id: string; name: string; baseUrl: string; reasoningLevels: readonly ReasoningLevel[]; defaultReasoning: ReasoningLevel }[];
+  models: readonly {
+    provider: string;
+    id: string;
+    name: string;
+    baseUrl: string;
+    reasoningLevels: readonly ReasoningLevel[];
+    defaultReasoning: ReasoningLevel;
+  }[];
   defaultModel?: { provider: string; id: string };
   protocols: readonly string[];
 }

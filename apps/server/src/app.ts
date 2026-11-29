@@ -7,10 +7,7 @@
 import type { SkillLibrary } from './skill-library.js';
 import type { RecoveryRecords } from './recovery-records.js';
 import { z } from 'zod';
-import Fastify, {
-  type FastifyInstance,
-  type FastifyServerOptions,
-} from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import cors from '@fastify/cors';
 import { ModelSettingsUpdateSchema, ArcherError } from '@archer/contracts';
 import type { ModelSettingsService } from './model-settings.js';
@@ -36,20 +33,33 @@ export interface ServerOptions {
 export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
   const app = Fastify({ bodyLimit: 30 * 1024 * 1024, logger: options.logger ?? false });
 
-  await app.register(cors, { origin: true, methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'] });
+  await app.register(cors, {
+    origin: true,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  });
   registerErrorHandler(app);
 
   registerHealthRoute(app, {
-    recoveryFailures: options.recoveryRecords ? () => options.recoveryRecords!.list().length : undefined,
+    recoveryFailures: options.recoveryRecords
+      ? () => options.recoveryRecords!.list().length
+      : undefined,
   });
 
   const auth = createAuthHook(options.token);
-  app.get('/api/recovery-records', { preHandler: auth }, async () => options.recoveryRecords?.list() ?? []);
+  app.get(
+    '/api/recovery-records',
+    { preHandler: auth },
+    async () => options.recoveryRecords?.list() ?? [],
+  );
   const recoveryRecord = (params: unknown) => {
-    if (!options.recoveryRecords) throw new ArcherError('INVALID_ARGUMENT', '当前入口未装配异常日志管理');
-    return { records: options.recoveryRecords, agentId: z.object({ agentId: z.string() }).parse(params).agentId };
+    if (!options.recoveryRecords)
+      throw new ArcherError('INVALID_ARGUMENT', '当前入口未装配异常日志管理');
+    return {
+      records: options.recoveryRecords,
+      agentId: z.object({ agentId: z.string() }).parse(params).agentId,
+    };
   };
-  app.get('/api/recovery-records/:agentId/export', { preHandler: auth }, async request => {
+  app.get('/api/recovery-records/:agentId/export', { preHandler: auth }, async (request) => {
     const { records, agentId } = recoveryRecord(request.params);
     return records.export(agentId);
   });
@@ -59,11 +69,13 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     return reply.code(204).send();
   });
   app.get('/api/settings/models', { preHandler: auth }, async () => {
-    if (!options.modelSettings) throw new ArcherError('INVALID_ARGUMENT', '当前入口没有装配模型设置服务');
+    if (!options.modelSettings)
+      throw new ArcherError('INVALID_ARGUMENT', '当前入口没有装配模型设置服务');
     return options.modelSettings.get();
   });
-  app.put('/api/settings/models', { preHandler: auth }, async request => {
-    if (!options.modelSettings) throw new ArcherError('INVALID_ARGUMENT', '当前入口没有装配模型设置服务');
+  app.put('/api/settings/models', { preHandler: auth }, async (request) => {
+    if (!options.modelSettings)
+      throw new ArcherError('INVALID_ARGUMENT', '当前入口没有装配模型设置服务');
     return options.modelSettings.update(ModelSettingsUpdateSchema.parse(request.body));
   });
   app.get('/api/providers', { preHandler: auth }, async () => options.archer.camp.providers());

@@ -42,17 +42,16 @@ export function simulateContextProfile(
   inputLimit: number,
 ): ContextSimulation {
   const safeLimit = Math.max(1, Math.floor(inputLimit));
-  const effectiveLimit = profile.targetWindowTokens && profile.targetWindowTokens > 0
-    ? Math.min(safeLimit, profile.targetWindowTokens)
-    : safeLimit;
+  const effectiveLimit =
+    profile.targetWindowTokens && profile.targetWindowTokens > 0
+      ? Math.min(safeLimit, profile.targetWindowTokens)
+      : safeLimit;
   const windowCapped = effectiveLimit < safeLimit;
   const compact = profile.steps.find(
     (step): step is Extract<ContextProfile['steps'][number], { kind: 'compact' }> =>
       step.kind === 'compact' && step.enabled,
   );
-  const trim = profile.steps.find(
-    (step) => step.kind === 'trim-tool-results' && step.enabled,
-  );
+  const trim = profile.steps.find((step) => step.kind === 'trim-tool-results' && step.enabled);
 
   const trimTriggerTokens = Math.floor(effectiveLimit * 0.85);
   const maxReserve = Math.floor(effectiveLimit * 0.15);

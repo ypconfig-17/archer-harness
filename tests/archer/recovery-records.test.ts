@@ -11,7 +11,9 @@ import { RecoveryRecords } from '../../apps/server/src/recovery-records';
 
 const directories: string[] = [];
 afterEach(async () => {
-  await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
+  await Promise.all(
+    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
+  );
 });
 
 async function fixture() {
@@ -32,12 +34,16 @@ it('只处理确认恢复失败的记录，移出后原始字节保留且启动�
   await expect(records.export('../healthy')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   records.record('../escape', '非法路径');
   expect(records.list()).toHaveLength(1);
-  expect(await records.export('broken')).toEqual({ contentBase64: Buffer.from(content).toString('base64') });
+  expect(await records.export('broken')).toEqual({
+    contentBase64: Buffer.from(content).toString('base64'),
+  });
   await records.isolate('broken');
   expect(records.list()).toEqual([]);
   expect(await new JsonlAgentJournal(join(directory, 'agents')).ids()).toEqual(['healthy']);
   const [folder] = await readdir(join(directory, 'isolated-agents'));
-  expect(await readFile(join(directory, 'isolated-agents', folder!, 'broken.jsonl'), 'utf8')).toBe(content);
+  expect(await readFile(join(directory, 'isolated-agents', folder!, 'broken.jsonl'), 'utf8')).toBe(
+    content,
+  );
   await expect(records.isolate('broken')).rejects.toMatchObject({ code: 'NOT_FOUND' });
 });
 
@@ -48,7 +54,9 @@ it('原始导出与隔离均保留无效 UTF-8 字节，不以文本解码替换
   expect(Buffer.from((await records.export('broken')).contentBase64, 'base64')).toEqual(bytes);
   await records.isolate('broken');
   const [folder] = await readdir(join(directory, 'isolated-agents'));
-  expect(await readFile(join(directory, 'isolated-agents', folder!, 'broken.jsonl'))).toEqual(bytes);
+  expect(await readFile(join(directory, 'isolated-agents', folder!, 'broken.jsonl'))).toEqual(
+    bytes,
+  );
 });
 
 it('移动失败保留诊断与重试入口，不虚报清理成功', async () => {
@@ -73,8 +81,12 @@ it('管理接口统一鉴权，客户端导出与移出后健康计数立即更�
     }
     const address = await server.listen({ host: '127.0.0.1', port: 0 });
     const client = new ArcherClient({ baseUrl: address, token: 'admin' });
-    expect(await client.recoveryRecords()).toEqual([{ agentId: 'broken', reason: '日志格式不符合协议' }]);
-    expect(await client.exportRecoveryRecord('broken')).toEqual({ contentBase64: Buffer.from(content).toString('base64') });
+    expect(await client.recoveryRecords()).toEqual([
+      { agentId: 'broken', reason: '日志格式不符合协议' },
+    ]);
+    expect(await client.exportRecoveryRecord('broken')).toEqual({
+      contentBase64: Buffer.from(content).toString('base64'),
+    });
     await client.isolateRecoveryRecord('broken');
     expect(await client.recoveryRecords()).toEqual([]);
     expect((await server.inject('/api/health')).json().recoveryFailures).toBe(0);

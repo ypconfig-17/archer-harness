@@ -2,12 +2,7 @@
 import { Progress as Primitive } from '@base-ui/react/progress';
 import { cn } from '../lib/cn.js';
 
-export function Progress({
-  className,
-  value,
-  max = 100,
-  ...props
-}: Primitive.Root.Props) {
+export function Progress({ className, value, max = 100, ...props }: Primitive.Root.Props) {
   return (
     <Primitive.Root
       data-slot="progress"

@@ -55,7 +55,7 @@ describe('compileTurnPrompt', () => {
   it('无工作环境时明确说明文件工具不可用', () => {
     const empty = compileTurnPrompt({
       instructions: 'Answer.',
-      });
+    });
     expect(empty.prefix).toHaveLength(2);
     expect(empty.prefix[1]?.content).toContain(NO_WORKSPACE_TEXT);
   });
@@ -64,7 +64,7 @@ describe('compileTurnPrompt', () => {
     const second = compileTurnPrompt({
       instructions: 'Review the visible notes.',
       workspace: { cwd: '/project', access: 'read' },
-      });
+    });
     expect(second).toEqual(frame);
   });
 

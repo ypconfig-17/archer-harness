@@ -28,9 +28,7 @@ function memoryStorage(): AgentJournal {
 
 async function startedArcher(storage: AgentJournal, content = 'ok'): Promise<Archer> {
   const archer = createArcher({
-    camp: testCamp({ journal: storage,
-      inference: new FixedInference(content),
-    }),
+    camp: testCamp({ journal: storage, inference: new FixedInference(content) }),
   });
   await archer.start();
   cleanups.push(() => archer.stop());
@@ -46,8 +44,12 @@ describe('会话标题', () => {
     await archer.agents.rename('titled', { title: '  发布计划  ' });
 
     expect((await agent.getState()).title).toBe('发布计划');
-    expect((await archer.agents.list()).find(item => item.id === 'titled')?.title).toBe('发布计划');
-    expect((await agent.events()).some(event => event.fact.event.type === 'agent.renamed')).toBe(true);
+    expect((await archer.agents.list()).find((item) => item.id === 'titled')?.title).toBe(
+      '发布计划',
+    );
+    expect((await agent.events()).some((event) => event.fact.event.type === 'agent.renamed')).toBe(
+      true,
+    );
   });
 
   it('标题覆盖首条输入并在重启回放后保留', async () => {
@@ -64,16 +66,24 @@ describe('会话标题', () => {
     const second = await startedArcher(storage());
     const restored = await second.agents.get('persisted-title');
     expect((await restored!.getState()).title).toBe('新标题');
-    expect((await second.agents.list()).find(item => item.id === 'persisted-title')?.title).toBe('新标题');
+    expect((await second.agents.list()).find((item) => item.id === 'persisted-title')?.title).toBe(
+      '新标题',
+    );
   });
 
   it('拒绝空白或超长标题', async () => {
     const archer = await startedArcher(memoryStorage());
     await archer.agents.create({ id: 'invalid-title', instructions: 'Answer.' });
 
-    await expect(archer.agents.rename('invalid-title', { title: '   ' })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
-    await expect(archer.agents.rename('invalid-title', { title: 'x'.repeat(201) })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
-    await expect(archer.agents.rename('missing', { title: '标题' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(archer.agents.rename('invalid-title', { title: '   ' })).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+    });
+    await expect(
+      archer.agents.rename('invalid-title', { title: 'x'.repeat(201) }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(archer.agents.rename('missing', { title: '标题' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
   });
 });
 
@@ -90,7 +100,7 @@ describe('会话摘要的最近活动时间', () => {
     await first.stop();
 
     const second = await startedArcher(storage());
-    const summary = (await second.agents.list()).find(item => item.id === 'persisted-activity')!;
+    const summary = (await second.agents.list()).find((item) => item.id === 'persisted-activity')!;
     expect(summary.updatedAt).toBe(expected);
     expect(summary.updatedAt).toBeGreaterThanOrEqual(summary.createdAt);
     const restored = (await second.agents.get('persisted-activity'))!;
@@ -111,22 +121,28 @@ describe('任务索引', () => {
     expect(turns[0]!.agentSeq).toBeGreaterThan(turns[1]!.agentSeq);
     const all = await agent.events();
     for (const turn of turns) {
-      const created = all.find(event =>
-        event.fact.scope === 'turn'
-        && event.fact.event.type === 'turn.created'
-        && event.fact.event.data.turnId === turn.turnId)!;
+      const created = all.find(
+        (event) =>
+          event.fact.scope === 'turn' &&
+          event.fact.event.type === 'turn.created' &&
+          event.fact.event.data.turnId === turn.turnId,
+      )!;
       expect(created.seq).toBe(turn.agentSeq);
-      if (created.fact.scope !== 'turn' || created.fact.event.type !== 'turn.created') throw new Error('未找到 Turn 创建事实');
+      if (created.fact.scope !== 'turn' || created.fact.event.type !== 'turn.created')
+        throw new Error('未找到 Turn 创建事实');
       expect(created.fact.event.data.createdAt).toBe(turn.createdAt);
     }
 
     const older = await agent.turns.list({ beforeAgentSeq: turns[1]!.agentSeq, limit: 10 });
-    expect(older.map(turn => turn.turnId)).toEqual([turns[2]!.turnId]);
+    expect(older.map((turn) => turn.turnId)).toEqual([turns[2]!.turnId]);
   });
 });
 
 describe('事件分页窗口', () => {
-  async function seeded(): Promise<{ agent: Awaited<ReturnType<Archer['agents']['create']>>; turnId: string }> {
+  async function seeded(): Promise<{
+    agent: Awaited<ReturnType<Archer['agents']['create']>>;
+    turnId: string;
+  }> {
     const archer = await startedArcher(memoryStorage());
     const agent = await archer.agents.create({ id: 'paging', instructions: 'Read.' });
     await agent.prompt('读取内存');
@@ -140,7 +156,7 @@ describe('事件分页窗口', () => {
     expect(all.length).toBeGreaterThan(4);
 
     const page = await agent.events({ afterSeq: all[1]!.seq, limit: 2 });
-    expect(page.map(event => event.seq)).toEqual(all.slice(2, 4).map(event => event.seq));
+    expect(page.map((event) => event.seq)).toEqual(all.slice(2, 4).map((event) => event.seq));
     expect((await agent.events({ afterSeq: all.at(-1)!.seq })).length).toBe(0);
   });
 
@@ -150,10 +166,13 @@ describe('事件分页窗口', () => {
     const cursor = all.at(-1)!.seq + 1;
 
     const page = await agent.events({ beforeSeq: cursor, limit: 3 });
-    expect(page.map(event => event.seq)).toEqual(all.slice(-3).map(event => event.seq));
+    expect(page.map((event) => event.seq)).toEqual(all.slice(-3).map((event) => event.seq));
     expect(await agent.events({ beforeSeq: 1 })).toEqual([]);
 
-    const turnEvents = await agent.turns.events(turnId, { beforeSeq: Number.MAX_SAFE_INTEGER, limit: 2 });
+    const turnEvents = await agent.turns.events(turnId, {
+      beforeSeq: Number.MAX_SAFE_INTEGER,
+      limit: 2,
+    });
     expect(turnEvents).toHaveLength(2);
     expect(turnEvents[0]!.seq).toBeLessThan(turnEvents[1]!.seq);
     expect((await agent.turns.events(turnId, { afterSeq: turnEvents[1]!.seq })).length).toBe(0);
@@ -161,8 +180,12 @@ describe('事件分页窗口', () => {
 
   it('拒绝互斥游标与非正历史游标', async () => {
     const { agent } = await seeded();
-    await expect(agent.events({ afterSeq: 1, beforeSeq: 5 })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
-    await expect(agent.events({ beforeSeq: 0 })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(agent.events({ afterSeq: 1, beforeSeq: 5 })).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+    });
+    await expect(agent.events({ beforeSeq: 0 })).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+    });
     await expect(agent.turns.events('missing', { beforeSeq: 5 })).resolves.toEqual([]);
   });
 });

@@ -8,31 +8,57 @@ import { z } from 'zod';
 import { ReasoningLevelSchema } from './reasoning.js';
 
 /** 摘要步骤参数；绝对值在运行时还会受可用输入窗口比例上限约束。 */
-export const ContextCompactParamsSchema = z.strictObject({
-  /** 容量线：完整输入超过 inputLimit - min(reserveTokens, 15% inputLimit) 时触发。 */
-  reserveTokens: z.number().int('预留量必须是整数。').min(0, '预留量不能小于 0。').max(1_000_000, '预留量不能超过 1,000,000。'),
-  /** 增长线：未被已采用摘要覆盖的历史估算超过该值时触发。 */
-  growthTokens: z.number().int('增长阈值必须是整数。').min(1, '增长阈值必须大于 0。').max(1_000_000, '增长阈值不能超过 1,000,000。'),
-  /** 摘要后仍需保留的近期原文目标；实际不超过输入窗口的 25%。 */
-  keepRecentTokens: z.number().int('保护量必须是整数。').min(1, '保护量必须大于 0。').max(1_000_000, '保护量不能超过 1,000,000。'),
-  /** 摘要请求输出预算；0 表示按模型窗口自动取值。 */
-  summaryBudgetTokens: z.union([
-    z.literal(0),
-    z.number().int('摘要预算必须是整数。').min(1_024, '摘要预算至少 1,024，或使用 0 表示自动。').max(65_536, '摘要预算不能超过 65,536。'),
-  ]),
-  /** 摘要请求的推理等级；缺省沿用任务等级。 */
-  reasoning: ReasoningLevelSchema.optional(),
-}).strict();
+export const ContextCompactParamsSchema = z
+  .strictObject({
+    /** 容量线：完整输入超过 inputLimit - min(reserveTokens, 15% inputLimit) 时触发。 */
+    reserveTokens: z
+      .number()
+      .int('预留量必须是整数。')
+      .min(0, '预留量不能小于 0。')
+      .max(1_000_000, '预留量不能超过 1,000,000。'),
+    /** 增长线：未被已采用摘要覆盖的历史估算超过该值时触发。 */
+    growthTokens: z
+      .number()
+      .int('增长阈值必须是整数。')
+      .min(1, '增长阈值必须大于 0。')
+      .max(1_000_000, '增长阈值不能超过 1,000,000。'),
+    /** 摘要后仍需保留的近期原文目标；实际不超过输入窗口的 25%。 */
+    keepRecentTokens: z
+      .number()
+      .int('保护量必须是整数。')
+      .min(1, '保护量必须大于 0。')
+      .max(1_000_000, '保护量不能超过 1,000,000。'),
+    /** 摘要请求输出预算；0 表示按模型窗口自动取值。 */
+    summaryBudgetTokens: z.union([
+      z.literal(0),
+      z
+        .number()
+        .int('摘要预算必须是整数。')
+        .min(1_024, '摘要预算至少 1,024，或使用 0 表示自动。')
+        .max(65_536, '摘要预算不能超过 65,536。'),
+    ]),
+    /** 摘要请求的推理等级；缺省沿用任务等级。 */
+    reasoning: ReasoningLevelSchema.optional(),
+  })
+  .strict();
 export type ContextCompactParams = z.infer<typeof ContextCompactParamsSchema>;
 
 /** 工具结果节选参数；完整输入超过输入额度 85% 时启动，不能代替窗口准入。 */
-export const ContextTrimParamsSchema = z.strictObject({
-  /** 以整理前完整输入为分母的最小节省比例；低于该值保持原文。 */
-  minSavingsRatio: z.number().min(0.05, '节选收益下限不能低于 0.05。').max(0.75, '节选收益下限不能高于 0.75。'),
-}).strict();
+export const ContextTrimParamsSchema = z
+  .strictObject({
+    /** 以整理前完整输入为分母的最小节省比例；低于该值保持原文。 */
+    minSavingsRatio: z
+      .number()
+      .min(0.05, '节选收益下限不能低于 0.05。')
+      .max(0.75, '节选收益下限不能高于 0.75。'),
+  })
+  .strict();
 export type ContextTrimParams = z.infer<typeof ContextTrimParamsSchema>;
 
-const StepIdSchema = z.string().min(1, '步骤标识不能为空。').max(64, '步骤标识不能超过 64 个字符。')
+const StepIdSchema = z
+  .string()
+  .min(1, '步骤标识不能为空。')
+  .max(64, '步骤标识不能超过 64 个字符。')
   .regex(/^[a-z0-9][a-z0-9-]*$/, '步骤标识只能使用小写字母、数字和连字符。');
 
 export const CONTEXT_STEP_KINDS = ['compact', 'trim-tool-results'] as const;
@@ -59,31 +85,52 @@ export type ContextStep = z.infer<typeof ContextStepSchema>;
 export const CONTEXT_PROFILE_VERSION = 1;
 
 // 所有入口复用完整校验，步骤 ID 同时是运行时阻塞键，重复会改变调度语义。
-export const ContextProfileSchema = z.strictObject({
-  version: z.literal(CONTEXT_PROFILE_VERSION),
-  id: z.string().min(1, 'Profile 标识不能为空。').max(64, 'Profile 标识不能超过 64 个字符。')
-    .regex(/^[a-z0-9][a-z0-9-]*$/, 'Profile 标识只能使用小写字母、数字和连字符。'),
-  name: z.string().min(1, 'Profile 名称不能为空。').max(80, 'Profile 名称不能超过 80 个字符。'),
-  description: z.string().max(240, 'Profile 描述不能超过 240 个字符。'),
-  /** 同一 Profile 每次保存递增，事实与界面据此识别实际使用的版本。 */
-  revision: z.number().int().positive(),
-  /** 大窗口模型的实用工作区封顶上限（token）；缺省表示不额外封顶，仅按模型窗口比例触发。 */
-  targetWindowTokens: z.number().int('工作区上限必须是整数。').min(16_384, '工作区上限不能低于 16,384。').max(1_000_000, '工作区上限不能超过 1,000,000。').optional(),
-  steps: z.array(ContextStepSchema).min(1, '至少保留一个步骤。').max(8, '策略链最多包含 8 个步骤。'),
-}).superRefine((profile, context) => {
-  const ids = new Set<string>();
-  let enabledTrims = 0;
-  for (const [index, step] of profile.steps.entries()) {
-    if (ids.has(step.id)) {
-      context.addIssue({ code: 'custom', path: ['steps', index, 'id'], message: `步骤标识重复：${step.id}。` });
+export const ContextProfileSchema = z
+  .strictObject({
+    version: z.literal(CONTEXT_PROFILE_VERSION),
+    id: z
+      .string()
+      .min(1, 'Profile 标识不能为空。')
+      .max(64, 'Profile 标识不能超过 64 个字符。')
+      .regex(/^[a-z0-9][a-z0-9-]*$/, 'Profile 标识只能使用小写字母、数字和连字符。'),
+    name: z.string().min(1, 'Profile 名称不能为空。').max(80, 'Profile 名称不能超过 80 个字符。'),
+    description: z.string().max(240, 'Profile 描述不能超过 240 个字符。'),
+    /** 同一 Profile 每次保存递增，事实与界面据此识别实际使用的版本。 */
+    revision: z.number().int().positive(),
+    /** 大窗口模型的实用工作区封顶上限（token）；缺省表示不额外封顶，仅按模型窗口比例触发。 */
+    targetWindowTokens: z
+      .number()
+      .int('工作区上限必须是整数。')
+      .min(16_384, '工作区上限不能低于 16,384。')
+      .max(1_000_000, '工作区上限不能超过 1,000,000。')
+      .optional(),
+    steps: z
+      .array(ContextStepSchema)
+      .min(1, '至少保留一个步骤。')
+      .max(8, '策略链最多包含 8 个步骤。'),
+  })
+  .superRefine((profile, context) => {
+    const ids = new Set<string>();
+    let enabledTrims = 0;
+    for (const [index, step] of profile.steps.entries()) {
+      if (ids.has(step.id)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['steps', index, 'id'],
+          message: `步骤标识重复：${step.id}。`,
+        });
+      }
+      ids.add(step.id);
+      if (step.kind === 'trim-tool-results' && step.enabled) enabledTrims += 1;
     }
-    ids.add(step.id);
-    if (step.kind === 'trim-tool-results' && step.enabled) enabledTrims += 1;
-  }
-  if (enabledTrims > 1) {
-    context.addIssue({ code: 'custom', path: ['steps'], message: '最多启用一个工具结果节选步骤；多余的节选没有额外收益。' });
-  }
-});
+    if (enabledTrims > 1) {
+      context.addIssue({
+        code: 'custom',
+        path: ['steps'],
+        message: '最多启用一个工具结果节选步骤；多余的节选没有额外收益。',
+      });
+    }
+  });
 export type ContextProfile = z.infer<typeof ContextProfileSchema>;
 
 /** 处理步骤时的本地指标快照；不包含任何模型调用。 */
@@ -186,16 +233,16 @@ const BUILTIN_PROFILES: readonly ContextProfile[] = [
   },
 ];
 
-export const BUILTIN_CONTEXT_PROFILE_IDS = BUILTIN_PROFILES.map(profile => profile.id);
+export const BUILTIN_CONTEXT_PROFILE_IDS = BUILTIN_PROFILES.map((profile) => profile.id);
 export const DEFAULT_CONTEXT_PROFILE_ID = 'balanced';
 
 export function isBuiltinContextProfile(id: string): boolean {
-  return BUILTIN_PROFILES.some(profile => profile.id === id);
+  return BUILTIN_PROFILES.some((profile) => profile.id === id);
 }
 
 /** 内置 Profile 始终返回副本，调用方不能修改共享模板。 */
 export function builtinContextProfile(id: string): ContextProfile | undefined {
-  const profile = BUILTIN_PROFILES.find(item => item.id === id);
+  const profile = BUILTIN_PROFILES.find((item) => item.id === id);
   return profile ? cloneContextProfile(profile) : undefined;
 }
 
@@ -208,10 +255,15 @@ export function builtinContextProfiles(): ContextProfile[] {
 }
 
 /** 解析当前生效配置：自定义优先，其次内置，最后回退默认。 */
-export function resolveContextProfile(activeId: string, custom: readonly ContextProfile[] = []): ContextProfile {
-  return cloneContextProfile(custom.find(profile => profile.id === activeId)
-    ?? builtinContextProfile(activeId)
-    ?? defaultContextProfile());
+export function resolveContextProfile(
+  activeId: string,
+  custom: readonly ContextProfile[] = [],
+): ContextProfile {
+  return cloneContextProfile(
+    custom.find((profile) => profile.id === activeId) ??
+      builtinContextProfile(activeId) ??
+      defaultContextProfile(),
+  );
 }
 
 export interface ContextProfileIssue {
@@ -224,5 +276,5 @@ export function validateContextProfile(profile: unknown): ContextProfileIssue[] 
   const parsed = ContextProfileSchema.safeParse(profile);
   return parsed.success
     ? []
-    : parsed.error.issues.map(issue => ({ path: issue.path.join('.'), message: issue.message }));
+    : parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message }));
 }

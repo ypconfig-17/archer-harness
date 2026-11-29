@@ -45,7 +45,8 @@ function FileNode({
 }) {
   if (node.type === 'file') {
     return (
-      <Button variant="secondary"
+      <Button
+        variant="secondary"
         className="ui-file-tree-file"
         aria-current={selectedPath === node.path ? 'page' : undefined}
         title={node.path}

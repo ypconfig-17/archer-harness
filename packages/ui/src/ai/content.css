@@ -24,7 +24,6 @@
   cursor: pointer;
 }
 
-
 .ui-sources > [data-slot="collapsible-trigger"]:hover,
 .ui-stack-trace > [data-slot="collapsible-trigger"]:hover,
 .ui-test-results > [data-slot="collapsible-trigger"]:hover {
@@ -247,15 +246,15 @@ span.ui-inline-citation {
   font: var(--type-caption);
 }
 
-.ui-test-case[data-status='passed'] .ui-test-case-status {
+.ui-test-case[data-status="passed"] .ui-test-case-status {
   color: var(--success);
 }
 
-.ui-test-case[data-status='failed'] .ui-test-case-status {
+.ui-test-case[data-status="failed"] .ui-test-case-status {
   color: var(--danger);
 }
 
-.ui-test-case[data-status='running'] .ui-test-case-status {
+.ui-test-case[data-status="running"] .ui-test-case-status {
   color: var(--accent-text);
 }
 

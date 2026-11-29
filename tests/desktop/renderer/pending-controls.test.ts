@@ -22,19 +22,27 @@ function mount(pending: unknown) {
   const container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  act(() => root.render(createElement(QueryClientProvider, {
-    client: query,
-    children: createElement(PendingInteraction, {
-      agentId: 'a', events: [],
-      turn: { turnId: 't', pending } as TurnSnapshot,
-    }),
-  })));
+  act(() =>
+    root.render(
+      createElement(QueryClientProvider, {
+        client: query,
+        children: createElement(PendingInteraction, {
+          agentId: 'a',
+          events: [],
+          turn: { turnId: 't', pending } as TurnSnapshot,
+        }),
+      }),
+    ),
+  );
   return container;
 }
 
 it('人工选项保持互斥，清除后允许自定义回答', () => {
   const container = mount({
-    kind: 'human', effectId: 'e', reason: '选择方式', options: ['甲', '乙'],
+    kind: 'human',
+    effectId: 'e',
+    reason: '选择方式',
+    options: ['甲', '乙'],
   });
   const radios = container.querySelectorAll<HTMLElement>('[role="radio"]');
   act(() => radios[0]!.click());
@@ -42,7 +50,9 @@ it('人工选项保持互斥，清除后允许自定义回答', () => {
   act(() => radios[1]!.click());
   expect(radios[0]!.getAttribute('aria-checked')).toBe('false');
   expect(radios[1]!.getAttribute('aria-checked')).toBe('true');
-  const clear = [...container.querySelectorAll('button')].find(node => node.textContent === '清除选择')!;
+  const clear = [...container.querySelectorAll('button')].find(
+    (node) => node.textContent === '清除选择',
+  )!;
   act(() => clear.click());
   expect(radios[1]!.getAttribute('aria-checked')).toBe('false');
   expect(container.querySelector('[role="radiogroup"] [aria-checked="true"]')).toBeNull();
@@ -54,10 +64,18 @@ it('人工选项保持互斥，清除后允许自定义回答', () => {
 
 it('未知结果必须先核查确认才能请求重试，勾选不会自动执行', () => {
   const container = mount({
-    kind: 'reconcile', effectId: 'e',
-    target: { providerId: 'shell', capabilityId: 'bash', contractId: 'archer.tool@1', revision: 'v1' },
+    kind: 'reconcile',
+    effectId: 'e',
+    target: {
+      providerId: 'shell',
+      capabilityId: 'bash',
+      contractId: 'archer.tool@1',
+      revision: 'v1',
+    },
   });
-  const retry = [...container.querySelectorAll('button')].find(node => node.textContent?.trim() === '明确重试原操作')!;
+  const retry = [...container.querySelectorAll('button')].find(
+    (node) => node.textContent?.trim() === '明确重试原操作',
+  )!;
   expect(retry.disabled).toBe(true);
   const check = container.querySelector<HTMLElement>('[role="checkbox"]')!;
   act(() => check.click());

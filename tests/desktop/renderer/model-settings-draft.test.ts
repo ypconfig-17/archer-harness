@@ -16,7 +16,16 @@ function settings(revision = 'r1'): ModelSettings {
   return {
     revision,
     protocols: ['openai-completions'],
-    models: [{ provider: 'team', id: 'model-a', name: '模型 A', baseUrl: 'https://team.test/v1', reasoningLevels: ['off', 'high'], defaultReasoning: 'off' }],
+    models: [
+      {
+        provider: 'team',
+        id: 'model-a',
+        name: '模型 A',
+        baseUrl: 'https://team.test/v1',
+        reasoningLevels: ['off', 'high'],
+        defaultReasoning: 'off',
+      },
+    ],
     config: {
       defaultProvider: 'team',
       providers: {
@@ -39,7 +48,10 @@ function state(): ModelDraftState {
 describe('模型设置草稿', () => {
   it('后台刷新保留未保存编辑及其原始提交版本', () => {
     const initial = state();
-    const edited = modelDraftReducer(initial, { type: 'edit', draft: { ...initial.draft, defaultProvider: '' } })!;
+    const edited = modelDraftReducer(initial, {
+      type: 'edit',
+      draft: { ...initial.draft, defaultProvider: '' },
+    })!;
     const refreshed = modelDraftReducer(edited, { type: 'received', data: settings('r2') })!;
     expect(modelDraftDirty(refreshed)).toBe(true);
     expect(refreshed.draft.defaultProvider).toBe('');
@@ -64,7 +76,10 @@ describe('模型设置草稿', () => {
     expect(update.config).toEqual({
       ...initial.base.config,
       providers: {
-        team: { ...(initial.base.config.providers as Record<string, object>).team, displayName: '团队模型' },
+        team: {
+          ...(initial.base.config.providers as Record<string, object>).team,
+          displayName: '团队模型',
+        },
       },
     });
     expect(initial.base.config).toEqual(settings().config);
@@ -91,8 +106,17 @@ describe('模型设置草稿', () => {
   it('临时重名模型保持独立编辑，保存时明确拒绝重复标识', () => {
     const initial = state();
     const service = initial.draft.providers[0]!;
-    service.extra = { ...service.extra, models: [{ id: 'same', name: '第一个' }, { id: 'same', name: '第二个' }] };
-    expect(serviceModels(service, initial.base.models).map(model => model.name)).toEqual(['第一个', '第二个']);
+    service.extra = {
+      ...service.extra,
+      models: [
+        { id: 'same', name: '第一个' },
+        { id: 'same', name: '第二个' },
+      ],
+    };
+    expect(serviceModels(service, initial.base.models).map((model) => model.name)).toEqual([
+      '第一个',
+      '第二个',
+    ]);
     expect(() => modelSettingsUpdate(initial)).toThrow('模型 ID 重复');
   });
 
@@ -118,13 +142,22 @@ describe('模型设置草稿', () => {
 
   it('内置服务按目录实际地址绑定密钥，手填地址优先生效', () => {
     const base = settings();
-    const catalog = [...base.models, {
-      provider: 'deepseek', id: 'deepseek-flash', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com',
-      reasoningLevels: ['off', 'high'], defaultReasoning: 'off',
-    }];
+    const catalog = [
+      ...base.models,
+      {
+        provider: 'deepseek',
+        id: 'deepseek-flash',
+        name: 'DeepSeek',
+        baseUrl: 'https://api.deepseek.com',
+        reasoningLevels: ['off', 'high'],
+        defaultReasoning: 'off',
+      },
+    ];
     const builtin = { ...modelDraft(base).providers[0]!, id: 'deepseek', baseURL: '' };
     expect(serviceBaseUrls(builtin, catalog)).toEqual(['https://api.deepseek.com']);
-    expect(serviceBaseUrls({ ...builtin, baseURL: ' https://proxy.test/v1 ' }, catalog)).toEqual(['https://proxy.test/v1']);
+    expect(serviceBaseUrls({ ...builtin, baseURL: ' https://proxy.test/v1 ' }, catalog)).toEqual([
+      'https://proxy.test/v1',
+    ]);
     expect(serviceBaseUrls({ ...builtin, id: 'unknown' }, catalog)).toEqual([]);
     expect(resolvedBaseUrls('deepseek', base.models)).toEqual([]);
   });

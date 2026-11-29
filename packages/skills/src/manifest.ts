@@ -33,9 +33,14 @@ function invalid(file: string, reason: string): never {
 
 function unquote(value: string): string {
   if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
-    try { return JSON.parse(value) as string; } catch { return value.slice(1, -1); }
+    try {
+      return JSON.parse(value) as string;
+    } catch {
+      return value.slice(1, -1);
+    }
   }
-  if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1).replaceAll("''", "'");
+  if (value.length >= 2 && value.startsWith("'") && value.endsWith("'"))
+    return value.slice(1, -1).replaceAll("''", "'");
   // 未加引号时，YAML 注释必须以空白开头；正文里的 # 不受影响。
   const comment = value.indexOf(' #');
   return (comment < 0 ? value : value.slice(0, comment)).trim();
@@ -60,7 +65,10 @@ function parseFrontmatter(text: string, file: string): Record<string, string> {
     if (key in fields) invalid(file, `declares duplicate frontmatter field ${key}`);
     if (rest === '>' || rest === '|' || rest === '>-' || rest === '|-') {
       const block: string[] = [];
-      while (index + 1 < lines.length && (lines[index + 1]!.startsWith(' ') || lines[index + 1]!.trim() === '')) {
+      while (
+        index + 1 < lines.length &&
+        (lines[index + 1]!.startsWith(' ') || lines[index + 1]!.trim() === '')
+      ) {
         block.push(lines[++index]!.trim());
       }
       fields[key] = rest.startsWith('>') ? block.join(' ').trim() : block.join('\n').trim();
@@ -68,8 +76,11 @@ function parseFrontmatter(text: string, file: string): Record<string, string> {
       // name/description 支持 YAML plain scalar 的缩进续行；遇到嵌套键或顶层字段即结束。
       let value = rest;
       if (value && (key === 'name' || key === 'description')) {
-        while (index + 1 < lines.length && lines[index + 1]!.startsWith(' ')
-          && !/^\s*[A-Za-z][A-Za-z0-9_-]*:/.test(lines[index + 1]!)) {
+        while (
+          index + 1 < lines.length &&
+          lines[index + 1]!.startsWith(' ') &&
+          !/^\s*[A-Za-z][A-Za-z0-9_-]*:/.test(lines[index + 1]!)
+        ) {
           const continuation = lines[++index]!.trim();
           if (continuation) value = `${value} ${continuation}`;
         }
@@ -81,7 +92,10 @@ function parseFrontmatter(text: string, file: string): Record<string, string> {
 }
 
 /** 解析完整 SKILL.md；前置元数据与正文一起校验，非法包在启动时明确失败。 */
-export function parseSkillFile(text: string, file: string): { name: string; description: string; body: string } {
+export function parseSkillFile(
+  text: string,
+  file: string,
+): { name: string; description: string; body: string } {
   const normalized = text.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n');
   const lines = normalized.split('\n');
   if (lines[0] !== '---') invalid(file, 'must start with a --- frontmatter block');
@@ -90,12 +104,18 @@ export function parseSkillFile(text: string, file: string): { name: string; desc
   const fields = parseFrontmatter(lines.slice(1, close).join('\n'), file);
   const name = fields.name ?? '';
   const description = fields.description ?? '';
-  const body = lines.slice(close + 1).join('\n').trim();
+  const body = lines
+    .slice(close + 1)
+    .join('\n')
+    .trim();
   if (!SKILL_NAME.test(name) || name.length > MAX_NAME_LENGTH) {
     invalid(file, `requires a lowercase hyphenated name of at most ${MAX_NAME_LENGTH} characters`);
   }
   if (!description.trim() || description.length > MAX_DESCRIPTION_LENGTH) {
-    invalid(file, `requires a non-empty description of at most ${MAX_DESCRIPTION_LENGTH} characters`);
+    invalid(
+      file,
+      `requires a non-empty description of at most ${MAX_DESCRIPTION_LENGTH} characters`,
+    );
   }
   if (!body) invalid(file, 'requires guidance text after the frontmatter block');
   return { name, description, body };
@@ -108,35 +128,46 @@ export function parseSkillFile(text: string, file: string): { name: string; desc
 export function discoverSkills(rootDirectory: string): SkillManifest[] {
   const directory = resolve(rootDirectory);
   let entries;
-  try { entries = readdirSync(directory, { withFileTypes: true }); }
-  catch (error) {
+  try {
+    entries = readdirSync(directory, { withFileTypes: true });
+  } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
   const manifests: SkillManifest[] = [];
   const names = new Map<string, string>();
-  for (const entry of entries.filter(item => item.isDirectory()).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+  for (const entry of entries
+    .filter((item) => item.isDirectory())
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
     const skillDirectory = join(directory, entry.name);
     const file = join(skillDirectory, SKILL_FILE_NAME);
     // 先按磁盘大小拒绝，避免为了校验而把超大文件读入内存。
     let info;
-    try { info = lstatSync(file); }
-    catch (error) {
+    try {
+      info = lstatSync(file);
+    } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
       throw error;
     }
     if (!info.isFile()) invalid(file, 'requires a regular SKILL.md file');
-    if (info.size > SKILL_CONTENT_MAX_BYTES) invalid(file, `exceeds the ${SKILL_CONTENT_MAX_BYTES} byte limit`);
+    if (info.size > SKILL_CONTENT_MAX_BYTES)
+      invalid(file, `exceeds the ${SKILL_CONTENT_MAX_BYTES} byte limit`);
     const bytes = readFileSync(file);
-    if (!CAPABILITY_ID.test(entry.name)) invalid(file, 'requires a directory name usable as a capability ID');
+    if (!CAPABILITY_ID.test(entry.name))
+      invalid(file, 'requires a directory name usable as a capability ID');
     const parsed = parseSkillFile(bytes.toString('utf8'), file);
     const previous = names.get(parsed.name);
-    if (previous !== undefined) invalid(file, `reuses the skill name ${parsed.name} from ${previous}`);
+    if (previous !== undefined)
+      invalid(file, `reuses the skill name ${parsed.name} from ${previous}`);
     names.set(parsed.name, file);
     const listing = listSkillResources(skillDirectory);
     manifests.push({
-      id: entry.name, directory: skillDirectory, file, ...parsed,
-      resources: listing.resources, resourcesTruncated: listing.truncated,
+      id: entry.name,
+      directory: skillDirectory,
+      file,
+      ...parsed,
+      resources: listing.resources,
+      resourcesTruncated: listing.truncated,
     });
   }
   return manifests;

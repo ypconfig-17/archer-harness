@@ -24,36 +24,72 @@ function excerpt(content: string, maxBytes: number): string {
 }
 
 export function projectContextProvider() {
-  return provider('project', {
-    context: offer(INFERENCE_PREPARE, { description: '读取有界的项目说明与根条目。', input: {}, order: -100 }, {
-      prepare: async (_input, context): Promise<JsonValue> => {
-        if (context.signal.aborted) throw context.signal.reason;
-        if (!context.files || !context.workspace) return { status: 'no-workspace', files: [], entries: [], warnings: [] };
-        const files: JsonObject[] = [];
-        const warnings: JsonObject[] = [];
-        const listing = await context.files.list('');
-        if (context.signal.aborted) throw context.signal.reason;
-        if (!listing.ok) return { status: 'unavailable', files, entries: [], warnings: [{ message: excerpt(listing.error.message, 512) }] };
-        const sorted = [...listing.value].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-        const entries: JsonObject[] = [];
-        for (const entry of sorted) {
-          const next = { name: entry.name, kind: entry.kind };
-          if (entries.length === 64 || Buffer.byteLength(JSON.stringify([...entries, next]), 'utf8') > 4_096) break;
-          entries.push(next);
-        }
-        for (const path of DOCUMENTS) {
-          if (!sorted.some(entry => entry.name === path && entry.kind === 'file')) continue;
-          if (context.signal.aborted) throw context.signal.reason;
-          const result = await context.files.inspect(path);
-          if (context.signal.aborted) throw context.signal.reason;
-          if (!result.ok) { warnings.push({ path, message: excerpt(result.error.message, 512) }); continue; }
-          const content = excerpt(result.value.content, MAX_DOCUMENT_BYTES);
-          files.push({ path, revision: result.value.revision, content, truncated: content !== result.value.content });
-        }
-        const result = { status: 'ready', files, entries, entriesOmitted: sorted.length - entries.length, warnings };
-        if (Buffer.byteLength(JSON.stringify(result), 'utf8') > MAX_RESULT_BYTES) throw new Error('Project context exceeds its serialized byte budget.');
-        return result;
-      },
-    }),
-  }, { identity: { implementation: 'project-reference', revision: 1 } });
+  return provider(
+    'project',
+    {
+      context: offer(
+        INFERENCE_PREPARE,
+        { description: '读取有界的项目说明与根条目。', input: {}, order: -100 },
+        {
+          prepare: async (_input, context): Promise<JsonValue> => {
+            if (context.signal.aborted) throw context.signal.reason;
+            if (!context.files || !context.workspace)
+              return { status: 'no-workspace', files: [], entries: [], warnings: [] };
+            const files: JsonObject[] = [];
+            const warnings: JsonObject[] = [];
+            const listing = await context.files.list('');
+            if (context.signal.aborted) throw context.signal.reason;
+            if (!listing.ok)
+              return {
+                status: 'unavailable',
+                files,
+                entries: [],
+                warnings: [{ message: excerpt(listing.error.message, 512) }],
+              };
+            const sorted = [...listing.value].sort((a, b) =>
+              a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+            );
+            const entries: JsonObject[] = [];
+            for (const entry of sorted) {
+              const next = { name: entry.name, kind: entry.kind };
+              if (
+                entries.length === 64 ||
+                Buffer.byteLength(JSON.stringify([...entries, next]), 'utf8') > 4_096
+              )
+                break;
+              entries.push(next);
+            }
+            for (const path of DOCUMENTS) {
+              if (!sorted.some((entry) => entry.name === path && entry.kind === 'file')) continue;
+              if (context.signal.aborted) throw context.signal.reason;
+              const result = await context.files.inspect(path);
+              if (context.signal.aborted) throw context.signal.reason;
+              if (!result.ok) {
+                warnings.push({ path, message: excerpt(result.error.message, 512) });
+                continue;
+              }
+              const content = excerpt(result.value.content, MAX_DOCUMENT_BYTES);
+              files.push({
+                path,
+                revision: result.value.revision,
+                content,
+                truncated: content !== result.value.content,
+              });
+            }
+            const result = {
+              status: 'ready',
+              files,
+              entries,
+              entriesOmitted: sorted.length - entries.length,
+              warnings,
+            };
+            if (Buffer.byteLength(JSON.stringify(result), 'utf8') > MAX_RESULT_BYTES)
+              throw new Error('Project context exceeds its serialized byte budget.');
+            return result;
+          },
+        },
+      ),
+    },
+    { identity: { implementation: 'project-reference', revision: 1 } },
+  );
 }

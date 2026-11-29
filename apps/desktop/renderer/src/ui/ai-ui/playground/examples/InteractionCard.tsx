@@ -7,7 +7,11 @@ export default function Example() {
   return (
     <InteractionCard
       title="需要你的回答"
-      actions={<Button variant="default" onClick={() => setAnswer('继续检查')}>继续检查</Button>}
+      actions={
+        <Button variant="default" onClick={() => setAnswer('继续检查')}>
+          继续检查
+        </Button>
+      }
     >
       <p>是否继续核对已加载的记录？</p>
       <p role="status">{answer}</p>

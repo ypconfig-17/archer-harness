@@ -13,7 +13,8 @@ export async function prepareInference(effect: InferEffect, context: HandlerCont
     const serialized = JSON.stringify(result);
     const bytes = new TextEncoder().encode(serialized).byteLength;
     totalBytes += bytes;
-    if (bytes > 65_536 || totalBytes > 262_144) throw new Error('Inference preparation result exceeds the size limit.');
+    if (bytes > 65_536 || totalBytes > 262_144)
+      throw new Error('Inference preparation result exceeds the size limit.');
     preparations.push(result);
     references.push({ role: 'user', content: preparationReference(JSON.stringify(result.value)) });
   }

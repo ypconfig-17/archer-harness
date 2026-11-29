@@ -1,7 +1,13 @@
 /** 技能详情只展示声明中的来源与资源；资源是否可读不改变来源声明的含义。 */
 import { expect, it } from 'vitest';
 import {
-  formatSize, groupResources, readableResource, resourcesTruncated, skillPath, skillResources, sourceLabel,
+  formatSize,
+  groupResources,
+  readableResource,
+  resourcesTruncated,
+  skillPath,
+  skillResources,
+  sourceLabel,
 } from '../../../apps/desktop/renderer/src/lib/skill-detail';
 
 it('来源与路径只采用已声明值，缺失时明确未声明', () => {
@@ -22,7 +28,12 @@ it('资源清单过滤非法条目并按目录分组，assets 只列出不预览
     { path: 'references/broken.md' },
   ];
   expect(skillResources({ resources })).toHaveLength(4);
-  expect(groupResources(skillResources({ resources })).map(item => [item.group, item.items.map(entry => entry.path)])).toEqual([
+  expect(
+    groupResources(skillResources({ resources })).map((item) => [
+      item.group,
+      item.items.map((entry) => entry.path),
+    ]),
+  ).toEqual([
     ['references', ['references/a.md']],
     ['scripts', ['scripts/check.sh']],
     ['assets', ['assets/logo.png']],
@@ -38,4 +49,3 @@ it('资源清单过滤非法条目并按目录分组，assets 只列出不预览
   expect(formatSize(2048)).toBe('2.0 KB');
   expect(formatSize(20 * 1024)).toBe('20 KB');
 });
-

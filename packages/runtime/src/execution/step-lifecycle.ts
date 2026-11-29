@@ -127,7 +127,10 @@ export function configureExecutionDecision(
   const active = activeTurnOf(state);
   if (
     commandAuthorization &&
-    (!active || active.turnId !== commandAuthorization.turnId || active.cancel || !isTurnActive(active))
+    (!active ||
+      active.turnId !== commandAuthorization.turnId ||
+      active.cancel ||
+      !isTurnActive(active))
   ) {
     return err(new ArcherError('CONFLICT', '授权目标任务已改变或正在取消'));
   }

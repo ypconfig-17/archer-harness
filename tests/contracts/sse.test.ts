@@ -102,10 +102,10 @@ describe('SSE 事件编码', () => {
   });
 
   it('拒绝包含换行的 id 或事件类型', () => {
-    expect(() => encodeSseEvent({ ...cancelledFrame, id: 'agent-1:7\nid: forged' }))
-      .toThrow('换行');
-    expect(() => encodeSseEvent({ ...cancelledFrame, type: 'turn.cancelled\n' }))
-      .toThrow('换行');
+    expect(() => encodeSseEvent({ ...cancelledFrame, id: 'agent-1:7\nid: forged' })).toThrow(
+      '换行',
+    );
+    expect(() => encodeSseEvent({ ...cancelledFrame, type: 'turn.cancelled\n' })).toThrow('换行');
   });
 
   it('提供心跳帧与合法重连间隔', () => {
@@ -159,9 +159,7 @@ describe('SseDecoder', () => {
 
   it('拼接多行 data，忽略注释与未知字段', () => {
     const decoder = new SseDecoder();
-    const messages = decoder.push(
-      ': ping\nunknown: value\ndata: 第一行\ndata: 第二行\n\n',
-    );
+    const messages = decoder.push(': ping\nunknown: value\ndata: 第一行\ndata: 第二行\n\n');
 
     expect(messages).toHaveLength(1);
     expect(messages[0]?.data).toBe('第一行\n第二行');
@@ -192,10 +190,7 @@ describe('SseDecoder', () => {
     );
 
     expect(messages.map((message) => message.id)).toEqual(['agent-1:7', 'agent-1:8']);
-    expect(messages.map((message) => message.event)).toEqual([
-      'turn.cancelled',
-      'turn.completed',
-    ]);
+    expect(messages.map((message) => message.event)).toEqual(['turn.cancelled', 'turn.completed']);
   });
 
   it('reset 后不保留旧连接状态', () => {

@@ -3,13 +3,38 @@ import type { AgentJournal, Dependency, Camp, Inference, Provider } from '@arche
 import { createCamp, provider, offer, INFERENCE, JOURNAL } from '@archer/camp';
 import { MemoryAgentJournal } from '@archer/storage';
 import { toolsProvider, shellProvider } from '@archer/providers';
-export function testCamp(input: { journal?: AgentJournal; inference?: Inference; providers?: Provider[]; builtins?: boolean } = {}): Dependency<Camp> {
-  return { open: async ({ signal }) => {
-    const value = await createCamp({ signal, providers: [
-      provider('journal', { agents: offer(JOURNAL, { description: 'Test journal.' }, input.journal ?? new MemoryAgentJournal()) }),
-      provider('inference', { model: offer(INFERENCE, { description: 'Test inference.' }, input.inference ?? { infer: async () => ({ content: 'Done.' }) }) }),
-      ...(input.builtins === false ? [] : [toolsProvider(), shellProvider()]), ...(input.providers ?? []),
-    ] });
-    return { value, close: () => value.close() };
-  } };
+export function testCamp(
+  input: {
+    journal?: AgentJournal;
+    inference?: Inference;
+    providers?: Provider[];
+    builtins?: boolean;
+  } = {},
+): Dependency<Camp> {
+  return {
+    open: async ({ signal }) => {
+      const value = await createCamp({
+        signal,
+        providers: [
+          provider('journal', {
+            agents: offer(
+              JOURNAL,
+              { description: 'Test journal.' },
+              input.journal ?? new MemoryAgentJournal(),
+            ),
+          }),
+          provider('inference', {
+            model: offer(
+              INFERENCE,
+              { description: 'Test inference.' },
+              input.inference ?? { infer: async () => ({ content: 'Done.' }) },
+            ),
+          }),
+          ...(input.builtins === false ? [] : [toolsProvider(), shellProvider()]),
+          ...(input.providers ?? []),
+        ],
+      });
+      return { value, close: () => value.close() };
+    },
+  };
 }

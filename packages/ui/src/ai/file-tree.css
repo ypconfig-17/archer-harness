@@ -30,8 +30,8 @@
   text-overflow: ellipsis;
 }
 /* 选中态复用导航的中性选中表面，不占用强调色，也不给密集行加投影。 */
-.ui-file-tree .ui-file-tree-file[aria-current='page'],
-.ui-file-tree .ui-file-tree-file[aria-current='page']:hover:not(:disabled) {
+.ui-file-tree .ui-file-tree-file[aria-current="page"],
+.ui-file-tree .ui-file-tree-file[aria-current="page"]:hover:not(:disabled) {
   color: var(--text);
   background: var(--surface-selected);
   font-weight: var(--weight-medium);
@@ -43,7 +43,7 @@
   outline: 2px solid var(--state-focus);
   outline-offset: 2px;
 }
-.ui-file-tree-trigger[aria-expanded='true'] > .ui-icon:first-child {
+.ui-file-tree-trigger[aria-expanded="true"] > .ui-icon:first-child {
   transform: rotate(90deg);
 }
 .ui-file-tree-children {

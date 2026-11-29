@@ -24,4 +24,3 @@ export function summaryOf(capability: CapabilityDescriptor): string | undefined 
   if (ref.contractId === 'archer.tool@1') return undefined;
   return typeof metadata.description === 'string' ? metadata.description : undefined;
 }
-

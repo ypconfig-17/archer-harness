@@ -1,12 +1,7 @@
-import { useState } from "react";
-import {
-  FileTextIcon,
-  TerminalIcon,
-  CheckIcon,
-  ClockIcon,
-} from "@phosphor-icons/react";
-import { Button } from "./upstream/button";
-import { Input } from "./upstream/input";
+import { useState } from 'react';
+import { FileTextIcon, TerminalIcon, CheckIcon, ClockIcon } from '@phosphor-icons/react';
+import { Button } from './upstream/button';
+import { Input } from './upstream/input';
 import {
   Card,
   CardHeader,
@@ -14,14 +9,8 @@ import {
   CardDescription,
   CardContent,
   CardFooter,
-} from "./upstream/card";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "./upstream/select";
+} from './upstream/card';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from './upstream/select';
 import {
   Dialog,
   DialogTrigger,
@@ -31,15 +20,15 @@ import {
   DialogDescription,
   DialogFooter,
   DialogClose,
-} from "./upstream/dialog";
+} from './upstream/dialog';
 import {
   Popover,
   PopoverTrigger,
   PopoverContent,
   PopoverTitle,
   PopoverDescription,
-} from "./upstream/popover";
-import { Message, MessageContent, MessageHeader } from "./upstream/message";
+} from './upstream/popover';
+import { Message, MessageContent, MessageHeader } from './upstream/message';
 import {
   Trace,
   TraceLine,
@@ -49,7 +38,7 @@ import {
   TraceCollapsible,
   TraceCollapsibleTrigger,
   TraceCollapsibleContent,
-} from "./upstream/trace";
+} from './upstream/trace';
 import {
   CodeBlock,
   CodeBlockHeader,
@@ -58,21 +47,21 @@ import {
   CodeBlockCopyButton,
   CodeBlockContent,
   CodeBlockLine,
-} from "./upstream/code-block";
-import type { SampleState } from "./protocol";
+} from './upstream/code-block';
+import type { SampleState } from './protocol';
 
 /** 两侧共用同一份 JSX、官方组件和状态，只允许主题映射不同。 */
 export function Specimen({ state }: { state: SampleState }) {
-  const [name, setName] = useState("优化 Skills 加载");
-  const [workspace, setWorkspace] = useState("current");
+  const [name, setName] = useState('优化 Skills 加载');
+  const [workspace, setWorkspace] = useState('current');
   const [draftName, setDraftName] = useState(name);
   const [saved, setSaved] = useState(false);
   const [planOpen, setPlanOpen] = useState(true);
-  const done = state === "completed";
+  const done = state === 'completed';
   const output =
-    state === "error"
-      ? "示例：目标目录不可写，未自动重试。"
-      : "Fixed preview output.\n2 checks passed.";
+    state === 'error'
+      ? '示例：目标目录不可写，未自动重试。'
+      : 'Fixed preview output.\n2 checks passed.';
   return (
     <div className="specimen">
       <section className="specimen-section">
@@ -85,15 +74,12 @@ export function Specimen({ state }: { state: SampleState }) {
         </div>
         <label className="specimen-field">
           任务名称
-          <Input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
+          <Input value={name} onChange={(event) => setName(event.target.value)} />
         </label>
         <Input
           aria-label="错误输入示例"
-          aria-invalid={state === "error"}
-          placeholder={state === "error" ? "请输入有效名称" : "输入任务说明…"}
+          aria-invalid={state === 'error'}
+          placeholder={state === 'error' ? '请输入有效名称' : '输入任务说明…'}
         />
       </section>
       <section className="specimen-section">
@@ -107,11 +93,11 @@ export function Specimen({ state }: { state: SampleState }) {
             <label className="specimen-field">工作目录</label>
             <Select
               items={[
-                { value: "current", label: "当前项目" },
-                { value: "example", label: "示例目录" },
+                { value: 'current', label: '当前项目' },
+                { value: 'example', label: '示例目录' },
               ]}
               value={workspace}
-              onValueChange={(value) => setWorkspace(value ?? "current")}
+              onValueChange={(value) => setWorkspace(value ?? 'current')}
             >
               <SelectTrigger className="w-full" aria-label="工作目录">
                 <SelectValue />
@@ -133,9 +119,7 @@ export function Specimen({ state }: { state: SampleState }) {
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>编辑任务说明</DialogTitle>
-                  <DialogDescription>
-                    仅修改这个预览，不保存业务配置。
-                  </DialogDescription>
+                  <DialogDescription>仅修改这个预览，不保存业务配置。</DialogDescription>
                 </DialogHeader>
                 <Input
                   aria-label="弹窗任务名称"
@@ -143,9 +127,7 @@ export function Specimen({ state }: { state: SampleState }) {
                   onChange={(event) => setDraftName(event.target.value)}
                 />
                 <DialogFooter>
-                  <DialogClose render={<Button variant="outline" />}>
-                    取消
-                  </DialogClose>
+                  <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
                   <DialogClose
                     render={<Button />}
                     onClick={() => {
@@ -159,9 +141,7 @@ export function Specimen({ state }: { state: SampleState }) {
               </DialogContent>
             </Dialog>
             <Popover>
-              <PopoverTrigger render={<Button variant="outline" />}>
-                查看说明
-              </PopoverTrigger>
+              <PopoverTrigger render={<Button variant="outline" />}>查看说明</PopoverTrigger>
               <PopoverContent side="bottom" align="start">
                 <PopoverTitle>样式来源</PopoverTitle>
                 <PopoverDescription>
@@ -199,23 +179,17 @@ export function Specimen({ state }: { state: SampleState }) {
           <TraceCollapsible>
             <TraceCollapsibleTrigger>
               <TraceLine
-                status={
-                  state === "error"
-                    ? "error"
-                    : state === "running"
-                      ? "running"
-                      : undefined
-                }
+                status={state === 'error' ? 'error' : state === 'running' ? 'running' : undefined}
               >
                 <TraceIcon>
                   <TerminalIcon />
                 </TraceIcon>
                 <TraceTitle>
-                  {state === "error"
-                    ? "写入报告失败"
+                  {state === 'error'
+                    ? '写入报告失败'
                     : done
-                      ? "已运行类型检查"
-                      : "正在运行类型检查"}
+                      ? '已运行类型检查'
+                      : '正在运行类型检查'}
                 </TraceTitle>
               </TraceLine>
             </TraceCollapsibleTrigger>
@@ -232,14 +206,10 @@ export function Specimen({ state }: { state: SampleState }) {
         <Trace>
           <TraceCollapsible open={planOpen} onOpenChange={setPlanOpen}>
             <TraceCollapsibleTrigger>
-              <TraceLine
-                status={done || state === "error" ? undefined : "running"}
-              >
+              <TraceLine status={done || state === 'error' ? undefined : 'running'}>
                 <TraceIcon>{done ? <CheckIcon /> : <ClockIcon />}</TraceIcon>
                 <TraceTitle>核对组件展示</TraceTitle>
-                <TraceDescription>
-                  {done ? "2/2" : "1/2"} · 模型声明
-                </TraceDescription>
+                <TraceDescription>{done ? '2/2' : '1/2'} · 模型声明</TraceDescription>
               </TraceLine>
             </TraceCollapsibleTrigger>
             <TraceCollapsibleContent keepMounted>
@@ -250,16 +220,14 @@ export function Specimen({ state }: { state: SampleState }) {
                   </TraceIcon>
                   <TraceTitle>读取会话与设计记录</TraceTitle>
                 </TraceLine>
-                <TraceLine
-                  status={done || state === "error" ? undefined : "running"}
-                >
+                <TraceLine status={done || state === 'error' ? undefined : 'running'}>
                   <TraceIcon>{done ? <CheckIcon /> : <ClockIcon />}</TraceIcon>
                   <TraceTitle>
                     {done
-                      ? "已核对界面约束"
-                      : state === "error"
-                        ? "核对界面约束尚未完成"
-                        : "正在核对界面约束"}
+                      ? '已核对界面约束'
+                      : state === 'error'
+                        ? '核对界面约束尚未完成'
+                        : '正在核对界面约束'}
                   </TraceTitle>
                 </TraceLine>
               </Trace>
@@ -273,9 +241,7 @@ export function Specimen({ state }: { state: SampleState }) {
           <Message>
             <MessageContent>
               <MessageHeader>Archer · 10:26</MessageHeader>
-              <p>
-                示例检查已完成。组件来源、主题映射与交互边界已整理，可继续查看具体工具输出。
-              </p>
+              <p>示例检查已完成。组件来源、主题映射与交互边界已整理，可继续查看具体工具输出。</p>
             </MessageContent>
           </Message>
         </section>
@@ -286,23 +252,15 @@ export function Specimen({ state }: { state: SampleState }) {
           <CodeBlockHeader>
             <CodeBlockTitle>display.ts</CodeBlockTitle>
             <CodeBlockActions>
-              <CodeBlockCopyButton
-                value={"return unknownResult;\nreturn confirmedResult;"}
-              />
+              <CodeBlockCopyButton value={'return unknownResult;\nreturn confirmedResult;'} />
             </CodeBlockActions>
           </CodeBlockHeader>
           <CodeBlockContent lineNumbers wrap>
-            <CodeBlockLine variant="removed">
-              return unknownResult;
-            </CodeBlockLine>
-            <CodeBlockLine variant="added">
-              return confirmedResult;
-            </CodeBlockLine>
+            <CodeBlockLine variant="removed">return unknownResult;</CodeBlockLine>
+            <CodeBlockLine variant="added">return confirmedResult;</CodeBlockLine>
           </CodeBlockContent>
         </CodeBlock>
-        <p className="specimen-note">
-          固定示例，不表示真实调用、变更或完成结果。
-        </p>
+        <p className="specimen-note">固定示例，不表示真实调用、变更或完成结果。</p>
       </section>
     </div>
   );

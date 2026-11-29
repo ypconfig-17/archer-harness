@@ -105,7 +105,10 @@ function parseBatches(
     for (const rawEvent of rawBatch) {
       const parsed = AgentEventSchema.safeParse(rawEvent);
       if (!parsed.success) {
-        const issues = parsed.error.issues.slice(0, 5).map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ');
+        const issues = parsed.error.issues
+          .slice(0, 5)
+          .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+          .join('; ');
         corrupt(`Agent 日志损坏：第 ${lineNumber} 行不符合 Agent 事件协议（${issues}）`);
       }
       const event = parsed.data;
@@ -114,7 +117,8 @@ function parseBatches(
       if (event.id !== `${agentId}:${event.seq}`) corrupt('Agent 日志损坏：事件 id 非法');
       if (event.ts < lastTs) corrupt('Agent 日志损坏：时间戳倒退');
       if (event.fact.scope === 'turn') {
-        const next = (turnSeq.get(event.fact.turnId) ?? base?.turnSeq.get(event.fact.turnId) ?? 0) + 1;
+        const next =
+          (turnSeq.get(event.fact.turnId) ?? base?.turnSeq.get(event.fact.turnId) ?? 0) + 1;
         if (event.fact.turnSeq !== next) corrupt('Agent 日志损坏：Turn 序号不连续');
         turnSeq.set(event.fact.turnId, next);
       }
@@ -212,11 +216,13 @@ interface ConfirmedTail extends SequenceState {
 
 /** 时间戳只是读取期间变化的附加检测，不能代替历史前缀的内容验证。 */
 function sameFileVersion(left: BigIntStats, right: BigIntStats): boolean {
-  return left.dev === right.dev
-    && left.ino === right.ino
-    && left.size === right.size
-    && left.mtimeNs === right.mtimeNs
-    && left.ctimeNs === right.ctimeNs;
+  return (
+    left.dev === right.dev &&
+    left.ino === right.ino &&
+    left.size === right.size &&
+    left.mtimeNs === right.mtimeNs &&
+    left.ctimeNs === right.ctimeNs
+  );
 }
 
 /** JSONL 实现；内容摘要只复用已经校验的序号状态，不代替完整恢复。 */
@@ -283,7 +289,9 @@ export class JsonlAgentJournal implements AgentJournal {
   private async appendLocked(input: AgentAppendInput): Promise<readonly AgentEvent[]> {
     const agentId = input.agentId;
     if (this.failedAgents.has(agentId)) {
-      throw new ArcherError('COMMIT_UNKNOWN', '上一次提交结果未知，必须重新打开事件日志', { agentId });
+      throw new ArcherError('COMMIT_UNKNOWN', '上一次提交结果未知，必须重新打开事件日志', {
+        agentId,
+      });
     }
     const invalid = this.invalidAgents.get(agentId);
     if (invalid) throw new ArcherError('EVENT_LOG_CORRUPT', invalid.message, { agentId });
@@ -297,7 +305,9 @@ export class JsonlAgentJournal implements AgentJournal {
     } catch (error: unknown) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
         throw new ArcherError('CONFLICT', 'Journal 正在提交或存在未处理的提交锁', {
-          agentId, lockFile, reason: 'journal_writer_lock',
+          agentId,
+          lockFile,
+          reason: 'journal_writer_lock',
         });
       }
       throw error;
@@ -318,7 +328,10 @@ export class JsonlAgentJournal implements AgentJournal {
         corrupt('Agent 日志在读取期间发生变化');
       }
       const cached = this.tails.get(agentId);
-      if (cached && (cached.dev !== before.dev || cached.ino !== before.ino || raw.length < cached.bytes)) {
+      if (
+        cached &&
+        (cached.dev !== before.dev || cached.ino !== before.ino || raw.length < cached.bytes)
+      ) {
         corrupt('Agent 日志已被替换或截断，必须重新打开并完整恢复');
       }
       // 每次读取并摘要完整已确认前缀，检测同尺寸改写与恢复 mtime 的外部修改。
@@ -337,7 +350,8 @@ export class JsonlAgentJournal implements AgentJournal {
       const seq = last?.seq ?? cached?.seq ?? 0;
       if (seq !== input.expectedSeq) {
         throw new ArcherError('CONFLICT', 'Agent 日志基线已变化', {
-          expectedSeq: input.expectedSeq, actualSeq: seq,
+          expectedSeq: input.expectedSeq,
+          actualSeq: seq,
         });
       }
       // 仅为新增事实及本批草稿建立序号覆盖层，失败前不修改已确认的 Turn 状态。
@@ -369,7 +383,11 @@ export class JsonlAgentJournal implements AgentJournal {
       const digest = hash.update(payload).digest('hex');
       const current = await stat(file, { bigint: true });
       const currentLock = await stat(lockFile, { bigint: true });
-      if (!sameFileVersion(before, current) || currentLock.dev !== ownership.dev || currentLock.ino !== ownership.ino) {
+      if (
+        !sameFileVersion(before, current) ||
+        currentLock.dev !== ownership.dev ||
+        currentLock.ino !== ownership.ino
+      ) {
         corrupt('Agent 日志或提交锁在提交前发生变化');
       }
       // 完整批次先全部校验，再修复未完成尾行；损坏的完整历史不能被修复动作掩盖。
@@ -385,14 +403,19 @@ export class JsonlAgentJournal implements AgentJournal {
       }
       const confirmed = await handle.stat({ bigint: true });
       const published = await stat(file, { bigint: true });
-      if (!sameFileVersion(confirmed, published) || confirmed.dev !== before.dev || confirmed.ino !== before.ino
-        || confirmed.size !== BigInt(completeBytes + payload.length)) {
+      if (
+        !sameFileVersion(confirmed, published) ||
+        confirmed.dev !== before.dev ||
+        confirmed.ino !== before.ino ||
+        confirmed.size !== BigInt(completeBytes + payload.length)
+      ) {
         throw new Error('Agent 日志在提交期间发生变化');
       }
       await handle.close();
       handle = undefined;
       const finalLock = await stat(lockFile, { bigint: true });
-      if (finalLock.dev !== ownership.dev || finalLock.ino !== ownership.ino) throw new Error('Journal 提交锁已变化');
+      if (finalLock.dev !== ownership.dev || finalLock.ino !== ownership.ino)
+        throw new Error('Journal 提交锁已变化');
       await writer.close();
       writerClosed = true;
       await unlink(lockFile);

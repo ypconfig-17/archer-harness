@@ -60,13 +60,7 @@
 }
 /* 示例只保留自己的内容结构；画布尺寸不再在各组件页面分别维护。 */
 .preview-frame-content
-  > :is(
-    .ai-component-demo,
-    .trace-turn-demo,
-    .plan-turn-demo,
-    .trace-part-demo,
-    .file-tree-demo
-  ) {
+  > :is(.ai-component-demo, .trace-turn-demo, .plan-turn-demo, .trace-part-demo, .file-tree-demo) {
   width: 100%;
   max-width: none;
   margin: 0;

@@ -25,10 +25,15 @@ interface SessionInfo {
   failed: boolean;
 }
 
-function sessionTitle(agent: Snapshot<AgentSummary>, state: Snapshot<AgentSnapshot> | null | undefined): string {
+function sessionTitle(
+  agent: Snapshot<AgentSummary>,
+  state: Snapshot<AgentSnapshot> | null | undefined,
+): string {
   if (state?.title) return state.title;
   if (agent.title) return agent.title;
-  const message = state?.messages.find(item => item.role === 'user' && !item.content.startsWith('[System observation]'));
+  const message = state?.messages.find(
+    (item) => item.role === 'user' && !item.content.startsWith('[System observation]'),
+  );
   return message ? message.content.replace(/\s+/g, ' ').slice(0, 70) : '新会话';
 }
 
@@ -38,25 +43,31 @@ function folderName(root: string): string {
 
 export function SessionManager({ onLeave }: { onLeave(action: () => void): void }) {
   const agents = useAgents();
-  const snapshots = useAgentStates((agents.data ?? []).map(agent => agent.id));
-  const activeAgentId = useUiStore(state => (state.view.type === 'agent' ? state.view.agentId : null));
-  const openSettings = usePreferences(state => state.openSettings);
+  const snapshots = useAgentStates((agents.data ?? []).map((agent) => agent.id));
+  const activeAgentId = useUiStore((state) =>
+    state.view.type === 'agent' ? state.view.agentId : null,
+  );
+  const openSettings = usePreferences((state) => state.openSettings);
   const [search, setSearch] = useState('');
   const [showRecovery, setShowRecovery] = useState(false);
   const keyword = search.trim().toLowerCase();
-  const sessions: SessionInfo[] = (agents.data ?? []).map((agent, index) => {
-    const state = snapshots[index]?.data;
-    return {
-      agent,
-      title: sessionTitle(agent, state),
-      workspace: state?.workspace?.cwd ?? '',
-      running: Boolean(agent.activeTurnId),
-      paused: agent.queuePaused,
-      queued: state?.queuedInputs.length ?? 0,
-      ready: snapshots[index]?.isSuccess ?? false,
-      failed: snapshots[index]?.isError ?? false,
-    };
-  }).filter(session => `${session.title} ${session.workspace} ${session.agent.id}`.toLowerCase().includes(keyword));
+  const sessions: SessionInfo[] = (agents.data ?? [])
+    .map((agent, index) => {
+      const state = snapshots[index]?.data;
+      return {
+        agent,
+        title: sessionTitle(agent, state),
+        workspace: state?.workspace?.cwd ?? '',
+        running: Boolean(agent.activeTurnId),
+        paused: agent.queuePaused,
+        queued: state?.queuedInputs.length ?? 0,
+        ready: snapshots[index]?.isSuccess ?? false,
+        failed: snapshots[index]?.isError ?? false,
+      };
+    })
+    .filter((session) =>
+      `${session.title} ${session.workspace} ${session.agent.id}`.toLowerCase().includes(keyword),
+    );
 
   function open(agentId: string) {
     onLeave(() => {
@@ -67,50 +78,110 @@ export function SessionManager({ onLeave }: { onLeave(action: () => void): void 
 
   return (
     <>
-      <Button variant="secondary" onClick={() => setShowRecovery(true)}>管理异常历史记录</Button>
+      <Button variant="secondary" onClick={() => setShowRecovery(true)}>
+        管理异常历史记录
+      </Button>
       {showRecovery && <RecoveryRecordsPanel onClose={() => setShowRecovery(false)} />}
       <section className="settings-group">
         <div className="management-toolbar">
           <label className="management-search">
             <Icon name="search" size="sm" />
-            <Input aria-label="搜索会话" placeholder="搜索会话标题或工作区" value={search} onChange={event => setSearch(event.target.value)} />
+            <Input
+              aria-label="搜索会话"
+              placeholder="搜索会话标题或工作区"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
           </label>
-          <span className="management-count">{agents.data ? (keyword ? `${sessions.length} / ${agents.data.length} 个会话` : `共 ${agents.data.length} 个会话`) : agents.isError ? '读取失败' : '正在读取…'}</span>
+          <span className="management-count">
+            {agents.data
+              ? keyword
+                ? `${sessions.length} / ${agents.data.length} 个会话`
+                : `共 ${agents.data.length} 个会话`
+              : agents.isError
+                ? '读取失败'
+                : '正在读取…'}
+          </span>
         </div>
-        {snapshots.some(snapshot => snapshot.isError) && <div className="error-banner" role="alert">
-          部分会话状态读取失败，状态与排队信息可能不完整。
-          <Button variant="link" size="xs" onClick={() => void Promise.all(snapshots.filter(snapshot => snapshot.isError).map(snapshot => snapshot.refetch()))}>重试</Button>
-        </div>}
+        {snapshots.some((snapshot) => snapshot.isError) && (
+          <div className="error-banner" role="alert">
+            部分会话状态读取失败，状态与排队信息可能不完整。
+            <Button
+              variant="link"
+              size="xs"
+              onClick={() =>
+                void Promise.all(
+                  snapshots
+                    .filter((snapshot) => snapshot.isError)
+                    .map((snapshot) => snapshot.refetch()),
+                )
+              }
+            >
+              重试
+            </Button>
+          </div>
+        )}
         {agents.isError ? (
           <div className="error-banner" role="alert">
             {agents.error.message}
-            <Button variant="link" size="xs" onClick={() => void agents.refetch()}>重新加载</Button>
+            <Button variant="link" size="xs" onClick={() => void agents.refetch()}>
+              重新加载
+            </Button>
           </div>
         ) : agents.isLoading ? (
           <p className="settings-note">正在读取会话…</p>
         ) : sessions.length === 0 ? (
-          <p className="management-empty">{keyword ? '没有匹配的会话。' : '还没有会话；开始对话后会出现在这里。'}</p>
+          <p className="management-empty">
+            {keyword ? '没有匹配的会话。' : '还没有会话；开始对话后会出现在这里。'}
+          </p>
         ) : (
           <div className="management-list" role="list">
-            {sessions.map(session => (
-              <SessionRow key={session.agent.id} session={session} active={session.agent.id === activeAgentId} onOpen={open} />
+            {sessions.map((session) => (
+              <SessionRow
+                key={session.agent.id}
+                session={session}
+                active={session.agent.id === activeAgentId}
+                onOpen={open}
+              />
             ))}
           </div>
         )}
       </section>
-      <p className="settings-note">删除会结束该会话的使用；已提交的事件日志仍保留在服务端。执行中的任务和排队输入由服务端拒绝删除，等待人工确认的会话可以直接删除。</p>
+      <p className="settings-note">
+        删除会结束该会话的使用；已提交的事件日志仍保留在服务端。执行中的任务和排队输入由服务端拒绝删除，等待人工确认的会话可以直接删除。
+      </p>
     </>
   );
 }
 
-function SessionRow({ session, active, onOpen }: { session: SessionInfo; active: boolean; onOpen(agentId: string): void }) {
+function SessionRow({
+  session,
+  active,
+  onOpen,
+}: {
+  session: SessionInfo;
+  active: boolean;
+  onOpen(agentId: string): void;
+}) {
   const removal = useSessionRemoval(session.agent.id, session.title);
-  const status = session.failed ? '状态读取失败' : !session.ready ? '读取中…' : session.running ? '运行中' : session.queued > 0 ? `排队 ${session.queued}` : session.paused ? '已暂停' : '空闲';
+  const status = session.failed
+    ? '状态读取失败'
+    : !session.ready
+      ? '读取中…'
+      : session.running
+        ? '运行中'
+        : session.queued > 0
+          ? `排队 ${session.queued}`
+          : session.paused
+            ? '已暂停'
+            : '空闲';
 
   return (
     <div className={`management-row ${active ? 'is-current' : ''}`} role="listitem">
       <div className="management-primary">
-        <strong className="management-title" title={session.title}>{session.title}</strong>
+        <strong className="management-title" title={session.title}>
+          {session.title}
+        </strong>
         <span className="management-meta">
           {session.workspace && (
             <span className="management-workspace" title={session.workspace}>
@@ -123,11 +194,17 @@ function SessionRow({ session, active, onOpen }: { session: SessionInfo; active:
         </span>
       </div>
       <div className="management-actions">
-        <span className={`management-state ${session.running ? 'running' : session.paused ? 'paused' : ''}`}>
-          <span className={`chat-dot ${session.running ? 'running' : session.paused ? 'paused' : ''}`} />
+        <span
+          className={`management-state ${session.running ? 'running' : session.paused ? 'paused' : ''}`}
+        >
+          <span
+            className={`chat-dot ${session.running ? 'running' : session.paused ? 'paused' : ''}`}
+          />
           {status}
         </span>
-        <Button variant="secondary" size="sm" onClick={() => onOpen(session.agent.id)}>打开</Button>
+        <Button variant="secondary" size="sm" onClick={() => onOpen(session.agent.id)}>
+          打开
+        </Button>
         <Button
           variant="destructive"
           size="sm"

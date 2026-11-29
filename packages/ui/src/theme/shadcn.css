@@ -55,8 +55,6 @@
   --color-sidebar-accent: var(--surface-hover);
   --color-sidebar-accent-foreground: var(--text);
   --color-sidebar-ring: var(--state-focus);
-
-
 }
 
 .cn-font-heading {
@@ -135,14 +133,14 @@
 }
 
 /* 输入区由外层容器提供边界和底色；plain 只保留文本排版。 */
-.cn-textarea[data-variant='plain'] {
+.cn-textarea[data-variant="plain"] {
   min-height: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
-.cn-textarea[data-variant='plain']:focus-visible {
+.cn-textarea[data-variant="plain"]:focus-visible {
   box-shadow: none;
 }
 
@@ -176,7 +174,7 @@
 .cn-scroll-area-scrollbar {
   @apply flex touch-none p-px select-none transition-colors duration-150;
 }
-.cn-scroll-area-scrollbar[data-orientation='vertical'] {
+.cn-scroll-area-scrollbar[data-orientation="vertical"] {
   @apply h-full w-2.5 border-l border-l-transparent;
 }
 .cn-scroll-area-thumb {
@@ -253,7 +251,6 @@
 .cn-dropdown-menu-shortcut {
   @apply text-muted-foreground ml-auto text-xs tracking-widest;
 }
-
 
 /* 官方 Input Group：容器承担表面与焦点环，内部字段只保留排版。 */
 .cn-input-group {

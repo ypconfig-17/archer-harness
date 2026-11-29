@@ -11,13 +11,16 @@ pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
 pnpm lint
+pnpm format:check
 ```
 
 测试使用测试替身实现推理端口，不要求个人模型密钥。真实模型、Electron 窗口和平台行为需要额外验证，不能由类型检查代替。
 
 ## 修改约束
 
-代码与提示词保持规范换行。修改对外行为时，补充行为测试并更新公开使用说明。
+Archer 维护的源码、测试、样式和配置统一使用仓库锁定的 Prettier。使用两个空格缩进、LF 换行和 100 列的换行目标。JavaScript 和 TypeScript 使用单引号、分号与多行尾逗号，JSX 属性和 CSS 字符串使用双引号。用 `pnpm format` 应用格式，用 `pnpm format:check` 验证。对照页的上游样本保留其参考格式，锁文件由 pnpm 写入。
+
+每行写一个独立语句，条件分支和 JSX 按逻辑层次展开。提示词按语义分段，规则与步骤逐项换行。维护已有提示词时，格式整理应保留字符串内容，因为换行也会进入模型请求。修改对外行为时，补充行为测试并更新公开使用说明。
 
 ## 提交与 Pull Request
 

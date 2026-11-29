@@ -29,17 +29,9 @@ export function Message({
 }
 
 /** 消息操作组对齐 shadcn AI MessageActions，统一承载复制、重试等辅助动作。 */
-export function MessageActions({
-  className,
-  children,
-  ...props
-}: ComponentProps<'div'>) {
+export function MessageActions({ className, children, ...props }: ComponentProps<'div'>) {
   return (
-    <div
-      role="group"
-      className={cn('inline-flex items-center gap-1', className)}
-      {...props}
-    >
+    <div role="group" className={cn('inline-flex items-center gap-1', className)} {...props}>
       {children}
     </div>
   );

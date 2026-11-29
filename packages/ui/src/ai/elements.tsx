@@ -1,7 +1,7 @@
-import type { ComponentProps, ReactNode } from "react";
-import { Icon } from "../primitives/Icon.js";
-import { Progress } from "../primitives/Progress.js";
-import { Spinner } from "./Spinner.js";
+import type { ComponentProps, ReactNode } from 'react';
+import { Icon } from '../primitives/Icon.js';
+import { Progress } from '../primitives/Progress.js';
+import { Spinner } from './Spinner.js';
 import {
   Trace,
   TraceLine,
@@ -11,15 +11,12 @@ import {
   TraceCollapsible,
   TraceCollapsibleTrigger,
   TraceCollapsibleContent,
-} from "./Trace.js";
+} from './Trace.js';
 
 /** 只组织一轮阅读结构，不推断任务状态，也不订阅外部事实。 */
-export function AgentTurn({ children, ...props }: ComponentProps<"section">) {
+export function AgentTurn({ children, ...props }: ComponentProps<'section'>) {
   return (
-    <section
-      {...props}
-      className={`archer-agent-turn ${props.className ?? ""}`}
-    >
+    <section {...props} className={`archer-agent-turn ${props.className ?? ''}`}>
       {children}
     </section>
   );
@@ -75,9 +72,7 @@ export function ActivityGroup({
             {meta && <TraceDescription>{meta}</TraceDescription>}
           </TraceLine>
         </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent keepMounted>
-          {children}
-        </TraceCollapsibleContent>
+        <TraceCollapsibleContent keepMounted>{children}</TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>
   );
@@ -86,7 +81,7 @@ export function ActivityGroup({
 export interface PlanStepView {
   id: string;
   text: string;
-  status: "pending" | "running" | "completed";
+  status: 'pending' | 'running' | 'completed';
   icon?: ReactNode;
 }
 
@@ -117,39 +112,39 @@ export function Plan({
   /** 修订记录等补充内容与步骤共用同一个展开入口。 */
   children?: ReactNode;
 }) {
-  const completed = steps.filter((step) => step.status === "completed").length;
+  const completed = steps.filter((step) => step.status === 'completed').length;
   return (
     <Trace
-      className={`archer-plan${steps.length > 0 && completed === steps.length ? " is-completed" : ""}`}
+      className={`archer-plan${steps.length > 0 && completed === steps.length ? ' is-completed' : ''}`}
     >
       <TraceCollapsible defaultOpen={defaultOpen}>
         <TraceCollapsibleTrigger>
           <TraceLine>
             {icon && <TraceIcon>{icon}</TraceIcon>}
             <TraceTitle>{title}</TraceTitle>
-            <TraceDescription>{description ?? `${completed}/${steps.length} · 模型声明`}</TraceDescription>
+            <TraceDescription>
+              {description ?? `${completed}/${steps.length} · 模型声明`}
+            </TraceDescription>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted>
           {showProgress && steps.length > 0 && (
-            <Progress
-              aria-label="声明步骤完成数"
-              value={completed}
-              max={steps.length}
-            />
+            <Progress aria-label="声明步骤完成数" value={completed} max={steps.length} />
           )}
           <Trace aria-label="计划声明步骤">
             {steps.map((step) => (
               <TraceLine
                 key={step.id}
-                data-plan-status={executionStopped && step.status === "running" ? "stopped" : step.status}
-                status={executionStopped || step.status === "completed" ? undefined : step.status}
+                data-plan-status={
+                  executionStopped && step.status === 'running' ? 'stopped' : step.status
+                }
+                status={executionStopped || step.status === 'completed' ? undefined : step.status}
               >
                 <TraceIcon>
                   {step.icon ??
-                    (step.status === "completed" ? (
+                    (step.status === 'completed' ? (
                       <Icon name="check" size="sm" />
-                    ) : step.status === "running" && !executionStopped ? (
+                    ) : step.status === 'running' && !executionStopped ? (
                       <Spinner label="进行中" />
                     ) : (
                       <Icon name="clock" size="sm" />
@@ -158,11 +153,13 @@ export function Plan({
                 <TraceTitle title={step.text}>{step.text}</TraceTitle>
                 {showStepStatus && (
                   <TraceDescription>
-                    {step.status === "completed"
-                      ? "已完成"
-                      : step.status === "running"
-                        ? executionStopped ? "已停止" : "进行中"
-                        : "待处理"}
+                    {step.status === 'completed'
+                      ? '已完成'
+                      : step.status === 'running'
+                        ? executionStopped
+                          ? '已停止'
+                          : '进行中'
+                        : '待处理'}
                   </TraceDescription>
                 )}
               </TraceLine>

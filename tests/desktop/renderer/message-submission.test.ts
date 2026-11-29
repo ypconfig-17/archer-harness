@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { messageMode, submitMessage } from '../../../apps/desktop/renderer/src/lib/message-submission';
+import {
+  messageMode,
+  submitMessage,
+} from '../../../apps/desktop/renderer/src/lib/message-submission';
 import type { Submission } from '../../../apps/desktop/renderer/src/store/submissions';
 
 const request: Submission = {
@@ -35,23 +38,34 @@ describe('停止后的发送与队列', () => {
   it('空暂停队列的新发送先准备授权，再恢复，最后发送', async () => {
     const order: string[] = [];
     const options = ports({
-      prepareAuthorization: async () => { order.push('authorization'); },
-      resumeQueue: async () => { order.push('resume'); },
-      remember: () => { order.push('remember'); },
-      send: async () => { order.push('send'); },
+      prepareAuthorization: async () => {
+        order.push('authorization');
+      },
+      resumeQueue: async () => {
+        order.push('resume');
+      },
+      remember: () => {
+        order.push('remember');
+      },
+      send: async () => {
+        order.push('send');
+      },
     });
     await submitMessage(request, options);
     expect(order).toEqual(['authorization', 'resume', 'remember', 'send']);
   });
 
-  it.each(['prepareAuthorization', 'resumeQueue'] as const)('%s 失败时不发送，不保留尚未发送的请求', async step => {
-    const options = ports();
-    options[step].mockRejectedValue(new Error('未确认'));
-    await expect(submitMessage(request, options)).rejects.toThrow('未确认');
-    expect(options.send).not.toHaveBeenCalled();
-    expect(options.remember).not.toHaveBeenCalled();
-    if (step === 'prepareAuthorization') expect(options.resumeQueue).not.toHaveBeenCalled();
-  });
+  it.each(['prepareAuthorization', 'resumeQueue'] as const)(
+    '%s 失败时不发送，不保留尚未发送的请求',
+    async (step) => {
+      const options = ports();
+      options[step].mockRejectedValue(new Error('未确认'));
+      await expect(submitMessage(request, options)).rejects.toThrow('未确认');
+      expect(options.send).not.toHaveBeenCalled();
+      expect(options.remember).not.toHaveBeenCalled();
+      if (step === 'prepareAuthorization') expect(options.resumeQueue).not.toHaveBeenCalled();
+    },
+  );
 
   it('发送结果未知后重试原请求，不解除后来提交的暂停，也不修改授权', async () => {
     const options = ports();

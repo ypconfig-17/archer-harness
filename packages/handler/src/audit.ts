@@ -5,9 +5,7 @@ import type { EffectExecutionRecord, EffectMiddleware } from './pipeline.js';
  * @param sink - 调用方提供的遥测入口；不得在其中写入事件日志。
  * @returns 不改变执行结果的中间件。
  */
-export function withAudit(
-  sink: (record: EffectExecutionRecord) => void,
-): EffectMiddleware {
+export function withAudit(sink: (record: EffectExecutionRecord) => void): EffectMiddleware {
   return (next) => async (effect, context) => {
     const startedAt = context.now();
     const outcome = await next(effect, context);

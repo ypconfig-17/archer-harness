@@ -55,10 +55,7 @@ function parseBeforeSeq(value: unknown): number | undefined {
   return parsed;
 }
 
-export function registerAgentRoutes(
-  app: FastifyInstance,
-  options: AgentRoutesOptions,
-): void {
+export function registerAgentRoutes(app: FastifyInstance, options: AgentRoutesOptions): void {
   const { archer, auth } = options;
 
   const requireAgent = async (agentId: string): Promise<Agent> => {
@@ -108,28 +105,19 @@ export function registerAgentRoutes(
     return reply.code(204).send();
   });
 
+  app.post('/api/agents/:agentId/queue/resume', { preHandler: auth }, async (request, reply) => {
+    const { agentId } = request.params as { agentId: string };
+    await archer.agents.resumeQueue(agentId);
+    return reply.code(204).send();
+  });
 
-  app.post(
-    '/api/agents/:agentId/queue/resume',
-    { preHandler: auth },
-    async (request, reply) => {
-      const { agentId } = request.params as { agentId: string };
-      await archer.agents.resumeQueue(agentId);
-      return reply.code(204).send();
-    },
-  );
+  app.post('/api/agents/:agentId/queue/clear', { preHandler: auth }, async (request, reply) => {
+    const { agentId } = request.params as { agentId: string };
+    await archer.agents.clearQueue(agentId);
+    return reply.code(204).send();
+  });
 
-  app.post(
-    '/api/agents/:agentId/queue/clear',
-    { preHandler: auth },
-    async (request, reply) => {
-      const { agentId } = request.params as { agentId: string };
-      await archer.agents.clearQueue(agentId);
-      return reply.code(204).send();
-    },
-  );
-
-  app.post('/api/agents/:agentId/human/token', { preHandler: auth }, async request => {
+  app.post('/api/agents/:agentId/human/token', { preHandler: auth }, async (request) => {
     const { agentId } = request.params as { agentId: string };
     return archer.agents.issueHumanToken(agentId, HumanTargetSchema.parse(request.body));
   });
@@ -167,17 +155,13 @@ export function registerAgentRoutes(
     return reply.code(204).send();
   });
 
-  app.post(
-    '/api/agents/:agentId/follow-up',
-    { preHandler: auth },
-    async (request, reply) => {
-      const { agentId } = request.params as { agentId: string };
-      const { input, ...commandOptions } = FollowUpAgentInputSchema.parse(request.body);
-      const agent = await requireAgent(agentId);
-      await agent.followUp(input, commandOptions);
-      return reply.code(204).send();
-    },
-  );
+  app.post('/api/agents/:agentId/follow-up', { preHandler: auth }, async (request, reply) => {
+    const { agentId } = request.params as { agentId: string };
+    const { input, ...commandOptions } = FollowUpAgentInputSchema.parse(request.body);
+    const agent = await requireAgent(agentId);
+    await agent.followUp(input, commandOptions);
+    return reply.code(204).send();
+  });
 
   app.post('/api/agents/:agentId/abort', { preHandler: auth }, async (request, reply) => {
     const { agentId } = request.params as { agentId: string };
@@ -224,32 +208,24 @@ export function registerAgentRoutes(
     },
   );
 
-  app.get(
-    '/api/agents/:agentId/turns/:turnId',
-    { preHandler: auth },
-    async (request, reply) => {
-      const { agentId, turnId } = request.params as { agentId: string; turnId: string };
-      const agent = await requireAgent(agentId);
-      const turn = await agent.turns.get(turnId);
-      if (!turn) return reply.code(404).send({ error: `Turn 不存在：${turnId}` });
-      return turn;
-    },
-  );
+  app.get('/api/agents/:agentId/turns/:turnId', { preHandler: auth }, async (request, reply) => {
+    const { agentId, turnId } = request.params as { agentId: string; turnId: string };
+    const agent = await requireAgent(agentId);
+    const turn = await agent.turns.get(turnId);
+    if (!turn) return reply.code(404).send({ error: `Turn 不存在：${turnId}` });
+    return turn;
+  });
 
-  app.get(
-    '/api/agents/:agentId/turns/:turnId/events',
-    { preHandler: auth },
-    async (request) => {
-      const { agentId, turnId } = request.params as { agentId: string; turnId: string };
-      const query = request.query as { afterSeq?: string; beforeSeq?: string; limit?: string };
-      const agent = await requireAgent(agentId);
-      return agent.turns.events(turnId, {
-        afterSeq: parseAfterSeq(query.afterSeq),
-        beforeSeq: parseBeforeSeq(query.beforeSeq),
-        limit: parseLimitQuery(query.limit),
-      });
-    },
-  );
+  app.get('/api/agents/:agentId/turns/:turnId/events', { preHandler: auth }, async (request) => {
+    const { agentId, turnId } = request.params as { agentId: string; turnId: string };
+    const query = request.query as { afterSeq?: string; beforeSeq?: string; limit?: string };
+    const agent = await requireAgent(agentId);
+    return agent.turns.events(turnId, {
+      afterSeq: parseAfterSeq(query.afterSeq),
+      beforeSeq: parseBeforeSeq(query.beforeSeq),
+      limit: parseLimitQuery(query.limit),
+    });
+  });
 
   app.get('/api/agents/:agentId/events', { preHandler: auth }, async (request) => {
     const { agentId } = request.params as { agentId: string };

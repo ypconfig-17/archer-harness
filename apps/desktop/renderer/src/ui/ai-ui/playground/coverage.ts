@@ -56,12 +56,7 @@ export const coverage = [
     'ai/stacktrace',
   ],
   ['Subagent', '未实现', '当前不具备相应运行能力，不创建假调用入口。', ''],
-  [
-    'Suggestion',
-    '已实现',
-    '快捷建议只回调宿主，不自动提交消息或推断用户意图。',
-    'ai/suggestion',
-  ],
+  ['Suggestion', '已实现', '快捷建议只回调宿主，不自动提交消息或推断用户意图。', 'ai/suggestion'],
   ['Task', '已实现', '动态活动、局部状态和步骤详情，与 Plan 分离。', 'ai/task'],
   ['Terminal', '已实现', '命令原文、输出追加、折叠和未知状态；不执行命令。', 'ai/terminal'],
   [

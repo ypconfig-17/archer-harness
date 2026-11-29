@@ -33,8 +33,10 @@ export function toolTargetRevision(path: string, revision: string | null): strin
   return `Target: ${path}\nTarget revision: ${JSON.stringify(revision)}`;
 }
 
-export const TOOL_WORKSPACE_REQUIRED = 'Execution requires an explicitly configured agent workspace.';
-export const TOOL_HUMAN_RUNTIME_REQUIRED = 'Human interaction requires the Runtime waiting boundary.';
+export const TOOL_WORKSPACE_REQUIRED =
+  'Execution requires an explicitly configured agent workspace.';
+export const TOOL_HUMAN_RUNTIME_REQUIRED =
+  'Human interaction requires the Runtime waiting boundary.';
 
 /** 目录项描述；不暴露宿主机路径 */
 export function fsEntryDescription(name: string, isDirectory: boolean): string {

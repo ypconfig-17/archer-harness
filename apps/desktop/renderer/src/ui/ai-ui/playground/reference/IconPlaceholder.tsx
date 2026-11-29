@@ -6,7 +6,7 @@ import {
   XIcon,
   CopyIcon,
   type IconProps,
-} from "@phosphor-icons/react";
+} from '@phosphor-icons/react';
 
 const icons = {
   CaretRightIcon,
@@ -28,9 +28,7 @@ export function IconPlaceholder({
   hugeicons?: string;
   remixicon?: string;
   className?: string;
-} & Pick<IconProps, "className">) {
+} & Pick<IconProps, 'className'>) {
   const Component = icons[phosphor];
-  return (
-    <Component weight="regular" className={className} aria-hidden="true" />
-  );
+  return <Component weight="regular" className={className} aria-hidden="true" />;
 }

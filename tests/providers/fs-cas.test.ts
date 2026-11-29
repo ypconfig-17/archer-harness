@@ -17,14 +17,20 @@ async function workspace(): Promise<string> {
   return root;
 }
 
-function write(provider: LocalFilesystem, target: string, payload: string, expectedRevision?: string | null) {
+function write(
+  provider: LocalFilesystem,
+  target: string,
+  payload: string,
+  expectedRevision?: string | null,
+) {
   return provider.write(target, { content: payload, expectedRevision }, signal);
 }
 
 function expectOneWinner(results: readonly FileWriteResult[]): void {
   expect(results.filter((result) => result.ok)).toHaveLength(1);
-  expect(results.filter((result) => !result.ok).map((result) => result.error.code))
-    .toEqual(Array(results.length - 1).fill('REVISION_CONFLICT'));
+  expect(results.filter((result) => !result.ok).map((result) => result.error.code)).toEqual(
+    Array(results.length - 1).fill('REVISION_CONFLICT'),
+  );
 }
 
 afterEach(async () => {
@@ -44,8 +50,10 @@ describe('文件 revision 与受控 CAS', () => {
     await utimes(file, 1700000000, 1700000000);
     const changed = await provider.inspect(target, signal);
     expect(changed.revision).not.toBe(before.revision);
-    expect(await write(provider, target, 'stale write', before.revision))
-      .toMatchObject({ ok: false, error: { code: 'REVISION_CONFLICT' } });
+    expect(await write(provider, target, 'stale write', before.revision)).toMatchObject({
+      ok: false,
+      error: { code: 'REVISION_CONFLICT' },
+    });
     expect(await readFile(file, 'utf8')).toBe('external');
   });
 
@@ -53,15 +61,19 @@ describe('文件 revision 与受控 CAS', () => {
     const provider = new LocalFilesystem(await workspace());
     const target = 'src/note.txt';
     const before = await provider.inspect(target, signal);
-    const results = await Promise.all(Array.from({ length: 16 }, (_, index) =>
-      write(provider, target, `updated-${index}`, before.revision)));
+    const results = await Promise.all(
+      Array.from({ length: 16 }, (_, index) =>
+        write(provider, target, `updated-${index}`, before.revision),
+      ),
+    );
     expectOneWinner(results);
     const winner = results.findIndex((result) => result.ok);
     expect((await provider.inspect(target, signal)).content).toBe(`updated-${winner}`);
   });
 
   it.each(['same-root', 'nested-root', 'root-symlink', 'file-symlink', 'hardlink'] as const)(
-    '不同 provider 的 %s 文件别名不能绕过受控 CAS', async (alias) => {
+    '不同 provider 的 %s 文件别名不能绕过受控 CAS',
+    async (alias) => {
       const root = await workspace();
       const first = new LocalFilesystem(root);
       const firstTarget = 'src/note.txt';
@@ -90,8 +102,9 @@ describe('文件 revision 与受控 CAS', () => {
         write(second, secondTarget, 'second update', before.revision),
       ]);
       expectOneWinner(results);
-      expect((await first.inspect(firstTarget, signal)).revision)
-        .toBe((await second.inspect(secondTarget, signal)).revision);
+      expect((await first.inspect(firstTarget, signal)).revision).toBe(
+        (await second.inspect(secondTarget, signal)).revision,
+      );
     },
   );
 
@@ -106,7 +119,9 @@ describe('文件 revision 与受控 CAS', () => {
     const reattached = new LocalFilesystem(root);
     expect((await reattached.stat(target))?.revision).toBe(result.revisionAfter);
     expect((await reattached.inspect(target, signal)).revision).toBe(result.revisionAfter);
-    expect(await write(reattached, target, 'next update', result.revisionAfter)).toMatchObject({ ok: true });
+    expect(await write(reattached, target, 'next update', result.revisionAfter)).toMatchObject({
+      ok: true,
+    });
   });
 
   it('revision 标识内容而非写入次数或修改时间，同内容写入不消费版本', async () => {
@@ -116,8 +131,11 @@ describe('文件 revision 与受控 CAS', () => {
     const before = await provider.inspect(target, signal);
     await utimes(join(root, target), 1700000100, 1700000100);
     expect((await provider.stat(target))?.revision).toBe(before.revision);
-    expect(await write(provider, target, before.content, before.revision))
-      .toMatchObject({ ok: true, revisionBefore: before.revision, revisionAfter: before.revision });
+    expect(await write(provider, target, before.content, before.revision)).toMatchObject({
+      ok: true,
+      revisionBefore: before.revision,
+      revisionAfter: before.revision,
+    });
   });
 
   it('失败或已取消的访问不占住后续 provider 的执行边界', async () => {
@@ -127,8 +145,9 @@ describe('文件 revision 与受控 CAS', () => {
     await expect(first.inspect('src/missing.txt', signal)).rejects.toThrow();
     const cancelled = new AbortController();
     cancelled.abort();
-    expect(await first.write(target, { content: 'cancelled' }, cancelled.signal))
-      .toMatchObject({ ok: false });
+    expect(await first.write(target, { content: 'cancelled' }, cancelled.signal)).toMatchObject({
+      ok: false,
+    });
     expect((await new LocalFilesystem(root).inspect(target, signal)).content).toBe('original');
   });
 
@@ -140,8 +159,9 @@ describe('文件 revision 与受控 CAS', () => {
       write(new LocalFilesystem(root), target, 'second', null),
     ]);
     expect(results.filter((result) => result.ok)).toHaveLength(1);
-    expect(results.find((result) => !result.ok)).toMatchObject({ error: { code: 'ALREADY_EXISTS' } });
-    expect(await readFile(join(root, target), 'utf8'))
-      .toBe(results[0]!.ok ? 'first' : 'second');
+    expect(results.find((result) => !result.ok)).toMatchObject({
+      error: { code: 'ALREADY_EXISTS' },
+    });
+    expect(await readFile(join(root, target), 'utf8')).toBe(results[0]!.ok ? 'first' : 'second');
   });
 });

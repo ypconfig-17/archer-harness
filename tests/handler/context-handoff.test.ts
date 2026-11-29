@@ -5,7 +5,13 @@ import { validateCompaction } from '@archer/handler';
 
 const source: Message[] = [
   { role: 'user', content: 'Update config' },
-  { role: 'tool', toolCallId: 'c1', toolName: 'check', isError: true, content: 'error: missing symbol' },
+  {
+    role: 'tool',
+    toolCallId: 'c1',
+    toolName: 'check',
+    isError: true,
+    content: 'error: missing symbol',
+  },
 ];
 
 describe('validateContextHandoff', () => {
@@ -17,12 +23,29 @@ describe('validateContextHandoff', () => {
   it('拒绝空内容、超长内容或无实质内容的敷衍短句', () => {
     expect(() => validateContextHandoff('   ', source)).toThrow('Empty handoff');
     expect(() => validateContextHandoff('ok', source)).toThrow('lacks structured summary');
-    expect(() => validateContextHandoff(`## Goal\n${'x'.repeat(16_400)}`, source)).toThrow('exceeds size limit');
+    expect(() => validateContextHandoff(`## Goal\n${'x'.repeat(16_400)}`, source)).toThrow(
+      'exceeds size limit',
+    );
   });
 
   it('识别显式无可用交接标记并抛出 ContextHandoffUnavailable', () => {
-    expect(() => validateContextHandoff('[NO_HANDOFF: no-useful-information]', source)).toThrow(ContextHandoffUnavailable);
-    expect(() => validateCompaction({ content: '[NO_HANDOFF: insufficient-evidence]' }, source)).toThrow('No usable handoff');
-    expect(() => validateCompaction({ content: JSON.stringify({ version: 2, kind: 'no-handoff', reason: 'insufficient-evidence' }) }, source)).toThrow('No usable handoff');
+    expect(() => validateContextHandoff('[NO_HANDOFF: no-useful-information]', source)).toThrow(
+      ContextHandoffUnavailable,
+    );
+    expect(() =>
+      validateCompaction({ content: '[NO_HANDOFF: insufficient-evidence]' }, source),
+    ).toThrow('No usable handoff');
+    expect(() =>
+      validateCompaction(
+        {
+          content: JSON.stringify({
+            version: 2,
+            kind: 'no-handoff',
+            reason: 'insufficient-evidence',
+          }),
+        },
+        source,
+      ),
+    ).toThrow('No usable handoff');
   });
 });

@@ -19,7 +19,13 @@ import {
 } from './prompt.js';
 import { readBoolean, readString, readText, readExpectedRevision } from './input.js';
 import { toolPath, unwrap } from './paths.js';
-import { ToolInputError, toolCancelled, type ToolContext, type ToolSpec, type ToolOutput } from './types.js';
+import {
+  ToolInputError,
+  toolCancelled,
+  type ToolContext,
+  type ToolSpec,
+  type ToolOutput,
+} from './types.js';
 
 type LineEndings = 'LF' | 'CRLF';
 
@@ -43,7 +49,10 @@ export const editTool: ToolSpec = {
     const inspected = unwrap(await context.files.inspect(target));
     const expected = readExpectedRevision(payload);
     if (expected !== undefined && expected !== inspected.revision) {
-      throw new ToolInputError('Target revision does not match expectedRevision.', 'REVISION_CONFLICT');
+      throw new ToolInputError(
+        'Target revision does not match expectedRevision.',
+        'REVISION_CONFLICT',
+      );
     }
     const raw = inspected.content;
     if (context.signal.aborted) throw toolCancelled();
@@ -55,11 +64,23 @@ export const editTool: ToolSpec = {
 
     const result = unwrap(await context.files.write(target, next, inspected.revision));
     if (!result.ok) throw new ToolInputError(result.error.message, result.error.code);
-    return { output: `${toolEditOutput(
-      inputPath,
-      edited.replacements,
-      Buffer.byteLength(next, 'utf8'),
-    )}\n${toolTargetRevision(inputPath, result.revisionAfter)}`, metadata: { fileChange: { path: target, before: raw, after: next, revisionBefore: result.revisionBefore, revisionAfter: result.revisionAfter, replacements: edited.replacements } } };
+    return {
+      output: `${toolEditOutput(
+        inputPath,
+        edited.replacements,
+        Buffer.byteLength(next, 'utf8'),
+      )}\n${toolTargetRevision(inputPath, result.revisionAfter)}`,
+      metadata: {
+        fileChange: {
+          path: target,
+          before: raw,
+          after: next,
+          revisionBefore: result.revisionBefore,
+          revisionAfter: result.revisionAfter,
+          replacements: edited.replacements,
+        },
+      },
+    };
   },
 };
 

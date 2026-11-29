@@ -106,12 +106,7 @@ export function toolGrepTruncated(limit: number): string {
 }
 
 /** grep 单条匹配 */
-export function toolGrepMatch(
-  path: string,
-  line: number,
-  column: number,
-  text: string,
-): string {
+export function toolGrepMatch(path: string, line: number, column: number, text: string): string {
   return `${path}:${line}:${column}: ${text}`;
 }
 

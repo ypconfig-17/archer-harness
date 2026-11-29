@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "\u57fa\u4e8e pi-ai \u7684\u63a8\u7406\u7aef\u53e3\u5b9e\u73b0\uff1aprovider \u8def\u7531\u3001\u6a21\u578b\u76ee\u5f55\u4e0e\u51ed\u636e\u5f15\u7528",
+  "description": "基于 pi-ai 的推理端口实现：provider 路由、模型目录与凭据引用",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

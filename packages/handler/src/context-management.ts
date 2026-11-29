@@ -75,7 +75,7 @@ function hasFailedCompactionSinceAdopted(
   }
   return inferenceHistory
     .slice(lastAdoptedIndex + 1)
-    .some(request => request.purpose === 'compaction' && request.status === 'completed');
+    .some((request) => request.purpose === 'compaction' && request.status === 'completed');
 }
 
 /** 执行无损工具结果节选并验证净收益。 */
@@ -87,7 +87,12 @@ function applyTrimStep(
   reason: ContextStepReason,
   beforeTokens: number,
 ): { prepared: InferEffect; recorded: ContextPlanStep } | null {
-  const trimmed = boundToolResults(prepared, context, step.params.minSavingsRatio, profile.targetWindowTokens);
+  const trimmed = boundToolResults(
+    prepared,
+    context,
+    step.params.minSavingsRatio,
+    profile.targetWindowTokens,
+  );
   const after = measureWindow(trimmed, context.inference);
   if (!after || after.estimatedInputTokens >= beforeTokens) return null;
   return {
@@ -121,7 +126,12 @@ async function applyCompactStep(params: {
   compactionRequests: SessionInferenceRequest[];
   callCompaction: (request: InferEffect) => Promise<SessionInferenceRequest>;
 }): Promise<
-  | { status: 'adopted'; prepared: InferEffect; summary: SessionCompaction; recorded: ContextPlanStep }
+  | {
+      status: 'adopted';
+      prepared: InferEffect;
+      summary: SessionCompaction;
+      recorded: ContextPlanStep;
+    }
   | { status: 'blocked'; error?: OperationRejected }
 > {
   const {
@@ -155,14 +165,16 @@ async function applyCompactStep(params: {
 
   // 响应已确认但尚未采用时复用原响应；无效响应也不重复花费。
   const reusable = compactionRequests.find(
-    request => request.status === 'completed' && requestIdentity(request.request) === requestIdentity(plan.request),
+    (request) =>
+      request.status === 'completed' &&
+      requestIdentity(request.request) === requestIdentity(plan.request),
   );
   // 已确认响应的采用不再调用模型，额度耗尽时仍允许恢复；仅拒绝新增摘要请求。
   if (!reusable && compactionRequests.length >= MAX_COMPACTIONS) {
     return { status: 'blocked' };
   }
 
-  const record = reusable ?? await callCompaction(plan.request);
+  const record = reusable ?? (await callCompaction(plan.request));
   if (!reusable) compactionRequests.push(record);
 
   let candidate: InferEffect;
@@ -170,7 +182,10 @@ async function applyCompactStep(params: {
   try {
     validateCompaction(
       record.result!,
-      effect.messages.slice(effect.promptPrefixCount, effect.promptPrefixCount + plan.coveredMessageCount),
+      effect.messages.slice(
+        effect.promptPrefixCount,
+        effect.promptPrefixCount + plan.coveredMessageCount,
+      ),
     );
     candidate = buildPreparedEffect(effect, context, references, {
       effectId: context.effectId,
@@ -180,20 +195,27 @@ async function applyCompactStep(params: {
     });
     const after = measureWindow(candidate, context.inference);
     if (
-      !after
-      || after.method !== windowMethod
-      || after.inputLimit !== windowInputLimit
-      || after.outputReserve !== windowOutputReserve
-      || after.safetyMargin !== windowSafetyMargin
+      !after ||
+      after.method !== windowMethod ||
+      after.inputLimit !== windowInputLimit ||
+      after.outputReserve !== windowOutputReserve ||
+      after.safetyMargin !== windowSafetyMargin
     ) {
-      throw new OperationRejected('摘要前后的窗口计量口径发生变化，不能核实压缩收益，未采用摘要。', 'CONTEXT_MEASUREMENT_CHANGED');
+      throw new OperationRejected(
+        '摘要前后的窗口计量口径发生变化，不能核实压缩收益，未采用摘要。',
+        'CONTEXT_MEASUREMENT_CHANGED',
+      );
     }
     if (after.estimatedInputTokens >= beforeTokens) {
-      throw new OperationRejected('摘要没有减少完整模型输入，未采用该摘要。', 'CONTEXT_COMPACTION_NO_GAIN');
+      throw new OperationRejected(
+        '摘要没有减少完整模型输入，未采用该摘要。',
+        'CONTEXT_COMPACTION_NO_GAIN',
+      );
     }
     afterTokens = after.estimatedInputTokens;
   } catch (error) {
-    if (!(error instanceof OperationRejected) || !RECOVERABLE_COMPACTION_ERRORS.has(error.code)) throw error;
+    if (!(error instanceof OperationRejected) || !RECOVERABLE_COMPACTION_ERRORS.has(error.code))
+      throw error;
     return { status: 'blocked', error };
   }
 
@@ -236,7 +258,9 @@ export async function manageContext(
   const blocked = new Set<string>();
   const measureGrowth = needsUncoveredTokens(profile);
   // 上限来自已提交请求而非进程内计数，崩溃重启不能重新获得四次摘要额度。
-  const compactionRequests = context.effectRequests.filter(request => request.purpose === 'compaction');
+  const compactionRequests = context.effectRequests.filter(
+    (request) => request.purpose === 'compaction',
+  );
   const failedSinceAdopted = hasFailedCompactionSinceAdopted(context.inferenceHistory, summary);
   let lastCompactionError: OperationRejected | undefined;
 
@@ -318,7 +342,8 @@ export async function manageContext(
       }
 
       // 未逼近物理模型上限（85%）时，若自上次有效摘要后已有失败尝试，暂停在增长线或软封顶上重复空耗。
-      const nearPhysicalLimit = metrics.estimatedInputTokens > Math.floor(metrics.inputLimit * 0.85);
+      const nearPhysicalLimit =
+        metrics.estimatedInputTokens > Math.floor(metrics.inputLimit * 0.85);
       if (failedSinceAdopted && (reason === 'growth' || !nearPhysicalLimit)) {
         blocked.add(step.id);
         continue;
@@ -356,22 +381,28 @@ export async function manageContext(
   }
 
   const finalWindow = measureWindow(prepared, context.inference);
-  if (lastCompactionError && finalWindow && finalWindow.estimatedInputTokens > finalWindow.inputLimit) {
+  if (
+    lastCompactionError &&
+    finalWindow &&
+    finalWindow.estimatedInputTokens > finalWindow.inputLimit
+  ) {
     throw lastCompactionError;
   }
 
   return {
     request: prepared,
-    ...(finalWindow ? {
-      plan: {
-        profileId: profile.id,
-        profileName: profile.name,
-        profileRevision: profile.revision,
-        beforeTokens: initialWindow.estimatedInputTokens,
-        afterTokens: finalWindow.estimatedInputTokens,
-        inputLimit: finalWindow.inputLimit,
-        steps: applied,
-      },
-    } : {}),
+    ...(finalWindow
+      ? {
+          plan: {
+            profileId: profile.id,
+            profileName: profile.name,
+            profileRevision: profile.revision,
+            beforeTokens: initialWindow.estimatedInputTokens,
+            afterTokens: finalWindow.estimatedInputTokens,
+            inputLimit: finalWindow.inputLimit,
+            steps: applied,
+          },
+        }
+      : {}),
   };
 }

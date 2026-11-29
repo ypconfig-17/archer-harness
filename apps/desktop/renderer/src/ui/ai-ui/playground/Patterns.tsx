@@ -1,35 +1,30 @@
-import { useMemo, useState } from "react";
-import { Button, ConversationViewport, InteractionCard, Textarea } from "@archer/ui";
-import { EventTimeline } from "../../workspace/EventTimeline";
-import { CurrentPlan } from "../../workspace/CurrentPlan";
-import { patternEvents, type PatternScene } from "./pattern-events";
-export type { PatternScene } from "./pattern-events";
+import { useMemo, useState } from 'react';
+import { Button, ConversationViewport, InteractionCard, Textarea } from '@archer/ui';
+import { EventTimeline } from '../../workspace/EventTimeline';
+import { CurrentPlan } from '../../workspace/CurrentPlan';
+import { patternEvents, type PatternScene } from './pattern-events';
+export type { PatternScene } from './pattern-events';
 
 /** 直接复用正式对话投影与正文阅读器；只有固定输入和本地回答不同。 */
 export function PatternPreview({ scene }: { scene: PatternScene }) {
   const [answered, setAnswered] = useState(false);
-  const events = useMemo(
-    () => patternEvents(scene, answered),
-    [scene, answered],
-  );
-  const waiting = scene === "confirmation" && !answered;
+  const events = useMemo(() => patternEvents(scene, answered), [scene, answered]);
+  const waiting = scene === 'confirmation' && !answered;
   return (
     <div className="explorer-pattern">
       <ConversationViewport>
         <div className="pattern-content">
-          <p className="explorer-caption">
-            固定事件演示 · 与 Desktop 共用 EventTimeline
-          </p>
+          <p className="explorer-caption">固定事件演示 · 与 Desktop 共用 EventTimeline</p>
           <EventTimeline
             events={events}
             compact
             displayTime={Date.UTC(2026, 0, 1, 10, 24, 4)}
-            active={scene !== "completed"}
+            active={scene !== 'completed'}
             pendingInteraction={
               waiting
                 ? {
-                    turnId: "preview:t1",
-                    effectId: "ask",
+                    turnId: 'preview:t1',
+                    effectId: 'ask',
                     content: (
                       <InteractionCard
                         title="需要你的确认"

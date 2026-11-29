@@ -25,13 +25,23 @@ export function turnPresentations(items: readonly TimelineItem[]): Map<string, T
     if (!('turnId' in item) || !item.turnId) continue;
     let turn = turns.get(item.turnId);
     if (!turn) {
-      turn = { operations: 0, inferenceSteps: 0, usage: { promptTokens: 0, completionTokens: 0 }, hasUsage: false, usageIncomplete: false, models: [] };
+      turn = {
+        operations: 0,
+        inferenceSteps: 0,
+        usage: { promptTokens: 0, completionTokens: 0 },
+        hasUsage: false,
+        usageIncomplete: false,
+        models: [],
+      };
       turns.set(item.turnId, turn);
     }
     if (item.kind === 'turn-start') turn.startedAt = item.at;
     if (item.kind === 'effect') {
       const entry = item.entry;
-      if (entry.effectType !== 'INFER') { turn.operations++; continue; }
+      if (entry.effectType !== 'INFER') {
+        turn.operations++;
+        continue;
+      }
       lastInference.set(item.turnId, entry);
       turn.inferenceSteps++;
       if (entry.effect?.type === 'INFER') {
@@ -46,7 +56,8 @@ export function turnPresentations(items: readonly TimelineItem[]): Map<string, T
         for (const field of ['cacheReadTokens', 'cacheWriteTokens'] as const) {
           const value = usage?.[field];
           if (!turn.hasUsage && !turn.usageIncomplete) turn.usage[field] = value;
-          else if (turn.usage[field] !== undefined && value !== undefined) turn.usage[field] += value;
+          else if (turn.usage[field] !== undefined && value !== undefined)
+            turn.usage[field] += value;
           else delete turn.usage[field];
         }
         if (usage) {
@@ -61,7 +72,10 @@ export function turnPresentations(items: readonly TimelineItem[]): Map<string, T
       if (item.fact.type === 'turn.completed') {
         const entry = lastInference.get(item.turnId);
         const end = entry?.end;
-        const text = end?.type === 'effect.completed' && end.data.effectType === 'INFER' ? assistantText(end.data.result.content) : '';
+        const text =
+          end?.type === 'effect.completed' && end.data.effectType === 'INFER'
+            ? assistantText(end.data.result.content)
+            : '';
         turn.answer = item.fact.data.summary || text || '任务已完成。';
         if (text === turn.answer) turn.finalEffectId = entry?.effectId;
       }
@@ -75,12 +89,14 @@ export function isHumanInteraction(entry: EffectEntry): boolean {
 }
 
 export type ActivityItem = Extract<TimelineItem, { kind: 'effect' | 'notice' }>;
-export type TranscriptSection = TimelineItem | {
-  kind: 'activity';
-  seq: number;
-  turnId: string;
-  items: ActivityItem[];
-};
+export type TranscriptSection =
+  | TimelineItem
+  | {
+      kind: 'activity';
+      seq: number;
+      turnId: string;
+      items: ActivityItem[];
+    };
 
 /** 只组织阅读边界，不推断语义阶段。输入、计划、人工交互与异常不能被历史收敛吞掉。 */
 export function activitySections(
@@ -89,7 +105,7 @@ export function activitySections(
   compact = false,
 ): TranscriptSection[] {
   const sections: TranscriptSection[] = [];
-  const plans = planRecords(items.flatMap(item => item.kind === 'effect' ? [item.entry] : []));
+  const plans = planRecords(items.flatMap((item) => (item.kind === 'effect' ? [item.entry] : [])));
   for (const item of items) {
     // 普通计划进度由底部稳定入口表达，不生成不可见的分段边界；原始事实仍在 items 中。
     if (item.kind === 'effect' && plans.get(item.entry.effectId)?.kind === 'progress') continue;
@@ -99,15 +115,23 @@ export function activitySections(
       const entry = item.entry;
       const isPending = item.turnId === pending?.turnId && entry.effectId === pending.effectId;
       ordinary = compact
-        ? !isPending && !isHumanInteraction(entry) && !entry.humanRequest
-          && (entry.end?.type !== 'effect.unknown' || Boolean(entry.abandonedReason))
-        : !isPending && !declaredPlan(entry) && !isHumanInteraction(entry)
-        && (!entry.humanRequest || entry.humanRequest.resumed)
-        && entry.end?.type !== 'effect.cancelled'
-        && !['error', 'warning'].includes(operationState(entry).tone);
+        ? !isPending &&
+          !isHumanInteraction(entry) &&
+          !entry.humanRequest &&
+          (entry.end?.type !== 'effect.unknown' || Boolean(entry.abandonedReason))
+        : !isPending &&
+          !declaredPlan(entry) &&
+          !isHumanInteraction(entry) &&
+          (!entry.humanRequest || entry.humanRequest.resumed) &&
+          entry.end?.type !== 'effect.cancelled' &&
+          !['error', 'warning'].includes(operationState(entry).tone);
     }
-    if (!ordinary || !('turnId' in item) || !item.turnId
-      || item.kind !== 'effect' && item.kind !== 'notice') {
+    if (
+      !ordinary ||
+      !('turnId' in item) ||
+      !item.turnId ||
+      (item.kind !== 'effect' && item.kind !== 'notice')
+    ) {
       sections.push(item);
       continue;
     }
@@ -126,25 +150,34 @@ export function activitySections(
  */
 export function activityWindow(items: readonly ActivityItem[], ended: boolean) {
   if (ended) return { earlier: items, recent: [] as readonly ActivityItem[] };
-  const calls = items.flatMap((item, index) => item.kind === 'effect' && item.entry.effectType !== 'INFER' ? [index] : []);
+  const calls = items.flatMap((item, index) =>
+    item.kind === 'effect' && item.entry.effectType !== 'INFER' ? [index] : [],
+  );
   if (calls.length <= 6) return { earlier: [] as readonly ActivityItem[], recent: items };
   const previous = calls[calls.length - 7]!;
   return { earlier: items.slice(0, previous + 1), recent: items.slice(previous + 1) };
 }
 
-
 /** 只采用已提交的公开正文。截断与错误推理只供活动页诊断。 */
 export function publicProgress(entry: EffectEntry) {
   const end = entry.end;
-  if (end?.type !== 'effect.completed' || end.data.effectType !== 'INFER'
-    || end.data.result.stopReason === 'length') return '';
+  if (
+    end?.type !== 'effect.completed' ||
+    end.data.effectType !== 'INFER' ||
+    end.data.result.stopReason === 'length'
+  )
+    return '';
   return assistantText(end.data.result.content);
 }
 
 /** 每个连续片段独立收敛，跨用户输入、审批或待对账记录均保留原位置。
  * 工具开始不会顶掉上一句公开进展。只有收到新正文才用流式预览接替它。
  */
-export function readingWindow(items: readonly ActivityItem[], current: boolean, finalEffectId?: string) {
+export function readingWindow(
+  items: readonly ActivityItem[],
+  current: boolean,
+  finalEffectId?: string,
+) {
   const rows: ActivityItem[] = [];
   let feedback: Extract<ActivityItem, { kind: 'effect' }> | undefined;
   for (const item of items) {

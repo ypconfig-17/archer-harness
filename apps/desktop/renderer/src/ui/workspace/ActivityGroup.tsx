@@ -5,20 +5,35 @@ import { Icon, ActivityGroup as UIActivityGroup, Trace, ScrollArea } from '@arch
 import { InvocationRow } from './InvocationRow';
 
 /** 连续调用组保留事实顺序，异常与当前执行不被历史折叠吞掉；flat 模式用于已收进外层工作摘要的直展列表。 */
-export const ActivityGroup = memo(function ActivityGroup({ entries, flat = false, onInspect, renderEntry }: {
+export const ActivityGroup = memo(function ActivityGroup({
+  entries,
+  flat = false,
+  onInspect,
+  renderEntry,
+}: {
   entries: EffectEntry[];
   flat?: boolean;
   onInspect?(effectId: string): void;
   /** 对话流内优先使用可就地展开详情的行组件，避免点击跳转打断阅读。 */
   renderEntry?(entry: EffectEntry): ReactNode;
 }) {
-  const row = (entry: EffectEntry) => renderEntry
-    ? renderEntry(entry)
-    : <InvocationRow key={entry.effectId} entry={entry} compact onSelect={onInspect ? () => onInspect(entry.effectId) : undefined} />;
+  const row = (entry: EffectEntry) =>
+    renderEntry ? (
+      renderEntry(entry)
+    ) : (
+      <InvocationRow
+        key={entry.effectId}
+        entry={entry}
+        compact
+        onSelect={onInspect ? () => onInspect(entry.effectId) : undefined}
+      />
+    );
   if (flat) {
-    return <div className="conversation-tool-group is-flat" aria-label="工具活动">
-      {entries.map(row)}
-    </div>;
+    return (
+      <div className="conversation-tool-group is-flat" aria-label="工具活动">
+        {entries.map(row)}
+      </div>
+    );
   }
   const nodes: ReactNode[] = [];
   let folded: EffectEntry[] = [];
@@ -30,7 +45,9 @@ export const ActivityGroup = memo(function ActivityGroup({ entries, flat = false
     const counts = { read: 0, write: 0, command: 0, other: 0 };
     for (const entry of group) counts[operationCategory(entry)]++;
     // 批次的子项数来自固定的调用清单；一个批次仍只占一条执行记录。
-    const batches = group.flatMap(entry => entry.effect?.type === 'CALL_BATCH' ? [entry.effect] : []);
+    const batches = group.flatMap((entry) =>
+      entry.effect?.type === 'CALL_BATCH' ? [entry.effect] : [],
+    );
     const batchItems = batches.reduce((sum, batch) => sum + batch.calls.length, 0);
     const breakdown = [
       counts.read > 0 ? `读取 ${counts.read} 次` : '',
@@ -38,23 +55,35 @@ export const ActivityGroup = memo(function ActivityGroup({ entries, flat = false
       counts.command > 0 ? `执行 ${counts.command} 次` : '',
       batches.length > 0 ? `含 ${batches.length} 批 · ${batchItems} 项` : '',
       counts.other > 0 ? `其他 ${counts.other} 次` : '',
-    ].filter(Boolean).join(' · ');
+    ]
+      .filter(Boolean)
+      .join(' · ');
     // 连续已结束调用折叠为一行；失败、未知与运行中调用留在原位，不被这一行吞并。
     nodes.push(
       <Trace density="compact" key={`fold-${group[0]!.effectId}`}>
-        <UIActivityGroup title={`工具活动 · ${group.length} 次调用`} meta={breakdown}
-          icon={<Icon name="terminal" size="sm" />}>
+        <UIActivityGroup
+          title={`工具活动 · ${group.length} 次调用`}
+          meta={breakdown}
+          icon={<Icon name="terminal" size="sm" />}
+        >
           <ScrollArea className="conversation-tool-scroll" aria-label="工具调用列表">
             {group.map(row)}
           </ScrollArea>
         </UIActivityGroup>
-      </Trace>
+      </Trace>,
     );
   };
   for (const entry of entries) {
     const visible = !entry.end || ['error', 'warning'].includes(operationState(entry).tone);
-    if (visible) { flush(); nodes.push(row(entry)); } else folded.push(entry);
+    if (visible) {
+      flush();
+      nodes.push(row(entry));
+    } else folded.push(entry);
   }
   flush();
-  return <div className="conversation-tool-group" aria-label="工具活动">{nodes}</div>;
+  return (
+    <div className="conversation-tool-group" aria-label="工具活动">
+      {nodes}
+    </div>
+  );
 });

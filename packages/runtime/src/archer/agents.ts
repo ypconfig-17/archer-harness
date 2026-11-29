@@ -201,7 +201,11 @@ export class AgentRegistry implements AgentManager {
         const reported = new ArcherError(
           error instanceof ArcherError ? error.code : 'EVENT_LOG_CORRUPT',
           `会话日志未通过恢复校验，已隔离，原始日志仍保留：${agentId}。原因：${error instanceof Error ? error.message : String(error)}`,
-          { agentId, recovery: true, cause: error instanceof Error ? error.message : String(error) },
+          {
+            agentId,
+            recovery: true,
+            cause: error instanceof Error ? error.message : String(error),
+          },
         );
         this.recoveryErrors.set(agentId, reported);
         options.onError(reported);
@@ -210,7 +214,10 @@ export class AgentRegistry implements AgentManager {
     return runtimes;
   }
 
-  watchProgress(agentId: string, options: ReadOptions = {}): AsyncIterable<Snapshot<InferenceProgress>> {
+  watchProgress(
+    agentId: string,
+    options: ReadOptions = {},
+  ): AsyncIterable<Snapshot<InferenceProgress>> {
     return this.requireRuntime(agentId).watchProgress(options);
   }
   issueHumanToken(agentId: string, input: HumanTarget): Promise<HumanToken> {
@@ -254,8 +261,14 @@ export class AgentRegistry implements AgentManager {
     }
     const input = parsed.data;
     if (input.workspace) {
-      try { validateWorkspace(input.workspace); }
-      catch (error) { throw new ArcherError('INVALID_ARGUMENT', error instanceof Error ? error.message : String(error)); }
+      try {
+        validateWorkspace(input.workspace);
+      } catch (error) {
+        throw new ArcherError(
+          'INVALID_ARGUMENT',
+          error instanceof Error ? error.message : String(error),
+        );
+      }
     }
     const createKey = declarationKey(input.instructions, input.inference, input.workspace);
     const next = this.createLock.then(
@@ -266,10 +279,7 @@ export class AgentRegistry implements AgentManager {
     return next;
   }
 
-  private async createLocked(
-    input: CreateAgentOptions,
-    createKey: string,
-  ): Promise<Agent> {
+  private async createLocked(input: CreateAgentOptions, createKey: string): Promise<Agent> {
     const recoveryError = this.recoveryErrors.get(input.id);
     if (recoveryError) throw recoveryError;
     const existing = this.runtimeById.get(input.id);
@@ -343,14 +353,19 @@ export class AgentRegistry implements AgentManager {
 
   async rename(agentId: string, input: RenameAgentInput): Promise<void> {
     const parsed = RenameAgentInputSchema.safeParse(input);
-    if (!parsed.success) throw new ArcherError('INVALID_ARGUMENT', '会话标题必须为 1 到 200 个字符');
+    if (!parsed.success)
+      throw new ArcherError('INVALID_ARGUMENT', '会话标题必须为 1 到 200 个字符');
     await this.requireRuntime(agentId).rename(parsed.data.title);
   }
 
   async configureExecution(agentId: string, input: ConfigureExecutionInput): Promise<void> {
     const parsed = ConfigureExecutionSchema.safeParse(input);
     if (!parsed.success) throw new ArcherError('INVALID_ARGUMENT', '执行配置不符合协议');
-    await this.requireRuntime(agentId).configureExecution(parsed.data.expectedRevision, parsed.data.workspaceAccess, parsed.data.commandAuthorization);
+    await this.requireRuntime(agentId).configureExecution(
+      parsed.data.expectedRevision,
+      parsed.data.workspaceAccess,
+      parsed.data.commandAuthorization,
+    );
   }
 
   async resumeQueue(agentId: string): Promise<void> {

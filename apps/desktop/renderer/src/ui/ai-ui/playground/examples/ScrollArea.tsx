@@ -7,7 +7,9 @@ export default function Example({ state = 'default' }: { state?: string }) {
     <ScrollArea style={{ height: 180 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12 }}>
         {Array.from({ length: lines }, (_, index) => (
-          <p key={index} style={{ margin: 0 }}>第 {index + 1} 行滚动内容</p>
+          <p key={index} style={{ margin: 0 }}>
+            第 {index + 1} 行滚动内容
+          </p>
         ))}
       </div>
     </ScrollArea>

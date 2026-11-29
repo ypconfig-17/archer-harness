@@ -11,7 +11,15 @@ const KEYWORDS: Record<string, string> = {
   about: '版本 服务 连接 关于',
 };
 
-export function settingsMatches(section: { key: string; label: string; description: string }, query: string): boolean {
-  const text = `${section.label} ${section.description} ${KEYWORDS[section.key] ?? ''}`.toLocaleLowerCase();
-  return query.trim().toLocaleLowerCase().split(/\s+/).every(word => text.includes(word));
+export function settingsMatches(
+  section: { key: string; label: string; description: string },
+  query: string,
+): boolean {
+  const text =
+    `${section.label} ${section.description} ${KEYWORDS[section.key] ?? ''}`.toLocaleLowerCase();
+  return query
+    .trim()
+    .toLocaleLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
 }

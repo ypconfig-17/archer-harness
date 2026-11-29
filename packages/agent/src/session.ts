@@ -18,7 +18,11 @@ function requireState(state: SessionState | null): SessionState {
 }
 
 /** 折叠一条草稿；输入状态会被原地更新 */
-export function foldAgentDraft(state: SessionState | null, draft: AgentDraft, seq = 0): SessionState {
+export function foldAgentDraft(
+  state: SessionState | null,
+  draft: AgentDraft,
+  seq = 0,
+): SessionState {
   const current =
     draft.scope === 'agent'
       ? applyLifecycle(state, draft.event)

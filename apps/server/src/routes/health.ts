@@ -10,13 +10,13 @@ export interface HealthRouteOptions {
   recoveryFailures?: () => number;
 }
 
-export function registerHealthRoute(
-  app: FastifyInstance,
-  options: HealthRouteOptions,
-): void {
-  app.get('/api/health', async (): Promise<HealthInfo> => ({
-    ok: true,
-    ...(options.recoveryFailures ? { recoveryFailures: options.recoveryFailures() } : {}),
-    version: VERSION,
-  }));
+export function registerHealthRoute(app: FastifyInstance, options: HealthRouteOptions): void {
+  app.get(
+    '/api/health',
+    async (): Promise<HealthInfo> => ({
+      ok: true,
+      ...(options.recoveryFailures ? { recoveryFailures: options.recoveryFailures() } : {}),
+      version: VERSION,
+    }),
+  );
 }

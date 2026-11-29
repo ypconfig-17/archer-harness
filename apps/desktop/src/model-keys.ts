@@ -8,7 +8,9 @@ export class DesktopModelKeys {
   constructor(private readonly directory: string) {}
 
   private path(provider: string, address: string): string {
-    const digest = createHash('sha256').update(JSON.stringify([provider, new URL(address).href])).digest('hex');
+    const digest = createHash('sha256')
+      .update(JSON.stringify([provider, new URL(address).href]))
+      .digest('hex');
     return join(this.directory, digest);
   }
 
@@ -37,8 +39,10 @@ export class DesktopModelKeys {
   }
 
   private async requireEncryption(): Promise<void> {
-    if (!await safeStorage.isAsyncEncryptionAvailable()
-      || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) {
+    if (
+      !(await safeStorage.isAsyncEncryptionAvailable()) ||
+      (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
+    ) {
       throw new Error('系统加密存储不可用，请启用系统凭据管理或使用环境变量。');
     }
   }
@@ -53,7 +57,11 @@ export class DesktopModelKeys {
   async save(provider: string, address: string, key: string | null): Promise<void> {
     const url = new URL(address);
     const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
-    if (url.username || url.password || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback))) {
+    if (
+      url.username ||
+      url.password ||
+      (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback))
+    ) {
       throw new Error('本机密钥需要 HTTPS 模型地址或本机 HTTP 地址。');
     }
     const destination = this.path(provider, address);

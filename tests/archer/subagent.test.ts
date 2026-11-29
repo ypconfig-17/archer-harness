@@ -52,13 +52,21 @@ describe('Subagent 委托 Provider', () => {
         provider('fs', {
           read: tool({
             description: 'Read.',
-            inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+            inputSchema: {
+              type: 'object',
+              properties: { path: { type: 'string' } },
+              required: ['path'],
+            },
             execution: 'read',
             invoke: async (input) => `contents of ${(input as { path: string }).path}`,
           }),
           write: tool({
             description: 'Write.',
-            inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+            inputSchema: {
+              type: 'object',
+              properties: { path: { type: 'string' } },
+              required: ['path'],
+            },
             execution: 'write',
             invoke: async () => 'should-not-run',
           }),

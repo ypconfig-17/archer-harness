@@ -127,9 +127,7 @@ export function renderTurnEvent(event: Snapshot<TurnEvent>, json: boolean): void
       log.warn(`已放弃追踪：${event.data.reason}（原操作结果仍未知）`);
       break;
     case 'turn.completed':
-      log.success(
-        `Turn 完成${event.data.summary ? `：${truncate(event.data.summary, 240)}` : ''}`,
-      );
+      log.success(`Turn 完成${event.data.summary ? `：${truncate(event.data.summary, 240)}` : ''}`);
       break;
     case 'turn.failed':
       log.error(`Turn 失败：${event.data.error.message}`);
@@ -148,15 +146,18 @@ export function renderAgentEvent(event: Snapshot<AgentEvent>, json: boolean): vo
     return;
   }
   if (event.fact.scope === 'turn') {
-    renderTurnEvent({
-      id: event.id,
-      agentId: event.agentId,
-      turnId: event.fact.turnId,
-      agentSeq: event.seq,
-      seq: event.fact.turnSeq,
-      ts: event.ts,
-      ...event.fact.event,
-    } as Snapshot<TurnEvent>, false);
+    renderTurnEvent(
+      {
+        id: event.id,
+        agentId: event.agentId,
+        turnId: event.fact.turnId,
+        agentSeq: event.seq,
+        seq: event.fact.turnSeq,
+        ts: event.ts,
+        ...event.fact.event,
+      } as Snapshot<TurnEvent>,
+      false,
+    );
     return;
   }
   console.log(`[${event.seq}] ${event.fact.event.type}`);
@@ -221,9 +222,7 @@ export function printAgentDetail(agent: Snapshot<AgentSnapshot>): void {
   console.log(`消息数：${agent.messages.length}`);
   console.log(`队列：${agent.queuedInputs.length} 条`);
   if (agent.activeTurn) {
-    console.log(
-      `活跃 Turn：${agent.activeTurn.turnId}（${agent.activeTurn.status}）`,
-    );
+    console.log(`活跃 Turn：${agent.activeTurn.turnId}（${agent.activeTurn.status}）`);
   }
   if (agent.fault) console.log(`故障：${agent.fault.code} ${agent.fault.message}`);
 }

@@ -30,6 +30,7 @@ import { TrashSimpleIcon } from '@phosphor-icons/react/dist/csr/TrashSimple';
 import { ArrowBendDownRightIcon } from '@phosphor-icons/react/dist/csr/ArrowBendDownRight';
 import { CopySimpleIcon } from '@phosphor-icons/react/dist/csr/CopySimple';
 import { SparkleIcon } from '@phosphor-icons/react/dist/csr/Sparkle';
+import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield';
 import { ShieldCheckIcon } from '@phosphor-icons/react/dist/csr/ShieldCheck';
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix';
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
@@ -43,56 +44,119 @@ import { LinkIcon } from '@phosphor-icons/react/dist/csr/Link';
 import { PaperclipIcon } from '@phosphor-icons/react/dist/csr/Paperclip';
 import { ImageIcon } from '@phosphor-icons/react/dist/csr/Image';
 import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch';
-export type IconName = 'home' | 'more' | 'plus' | 'panel' | 'sun' | 'moon' | 'arrow-left' | 'arrow-up' | 'arrow-down' | 'stop' | 'chevron-down' | 'chevron-left' | 'chevron-right' | 'check' | 'x' | 'alert' | 'clock' | 'file' | 'file-plain' | 'pencil' | 'compose' | 'folder' | 'folder-closed' | 'folder-plus' | 'terminal' | 'refresh' | 'trash' | 'corner' | 'copy' | 'spark' | 'shield' | 'settings' | 'search' | 'monitor' | 'list' | 'drive' | 'maximize' | 'minimize' | 'info' | 'link' | 'paperclip' | 'image' | 'git-branch';
+export type IconName =
+  | 'home'
+  | 'more'
+  | 'plus'
+  | 'panel'
+  | 'sun'
+  | 'moon'
+  | 'arrow-left'
+  | 'arrow-up'
+  | 'arrow-down'
+  | 'stop'
+  | 'chevron-down'
+  | 'chevron-left'
+  | 'chevron-right'
+  | 'check'
+  | 'x'
+  | 'alert'
+  | 'clock'
+  | 'file'
+  | 'file-plain'
+  | 'pencil'
+  | 'compose'
+  | 'folder'
+  | 'folder-closed'
+  | 'folder-plus'
+  | 'terminal'
+  | 'refresh'
+  | 'trash'
+  | 'corner'
+  | 'copy'
+  | 'spark'
+  | 'shield'
+  | 'shield-outline'
+  | 'settings'
+  | 'search'
+  | 'monitor'
+  | 'list'
+  | 'drive'
+  | 'maximize'
+  | 'minimize'
+  | 'info'
+  | 'link'
+  | 'paperclip'
+  | 'image'
+  | 'git-branch';
 const ICONS: Record<IconName, PhosphorIcon> = {
-  'home': HouseIcon,
-  'more': DotsThreeIcon,
-  'plus': PlusIcon,
-  'panel': SidebarSimpleIcon,
-  'sun': SunIcon,
-  'moon': MoonIcon,
+  home: HouseIcon,
+  more: DotsThreeIcon,
+  plus: PlusIcon,
+  panel: SidebarSimpleIcon,
+  sun: SunIcon,
+  moon: MoonIcon,
   'arrow-left': ArrowLeftIcon,
   'arrow-up': ArrowUpIcon,
   'arrow-down': ArrowDownIcon,
-  'stop': StopIcon,
+  stop: StopIcon,
   'chevron-down': CaretDownIcon,
   'chevron-left': CaretLeftIcon,
   'chevron-right': CaretRightIcon,
-  'check': CheckIcon,
-  'x': XIcon,
-  'alert': WarningCircleIcon,
-  'clock': ClockIcon,
-  'file': FileTextIcon,
+  check: CheckIcon,
+  x: XIcon,
+  alert: WarningCircleIcon,
+  clock: ClockIcon,
+  file: FileTextIcon,
   'file-plain': FileIcon,
-  'pencil': PencilSimpleIcon,
-  'compose': PencilSimpleLineIcon,
-  'folder': FolderOpenIcon,
+  pencil: PencilSimpleIcon,
+  compose: PencilSimpleLineIcon,
+  folder: FolderOpenIcon,
   'folder-closed': FolderIcon,
   'folder-plus': FolderPlusIcon,
-  'terminal': TerminalWindowIcon,
-  'refresh': ArrowClockwiseIcon,
-  'trash': TrashSimpleIcon,
-  'corner': ArrowBendDownRightIcon,
-  'copy': CopySimpleIcon,
-  'spark': SparkleIcon,
-  'shield': ShieldCheckIcon,
-  'settings': GearSixIcon,
-  'search': MagnifyingGlassIcon,
-  'monitor': MonitorIcon,
-  'list': ListBulletsIcon,
-  'drive': HardDrivesIcon,
-  'maximize': ArrowsOutSimpleIcon,
-  'minimize': ArrowsInSimpleIcon,
-  'info': InfoIcon,
-  'link': LinkIcon,
-  'paperclip': PaperclipIcon,
-  'image': ImageIcon,
+  terminal: TerminalWindowIcon,
+  refresh: ArrowClockwiseIcon,
+  trash: TrashSimpleIcon,
+  corner: ArrowBendDownRightIcon,
+  copy: CopySimpleIcon,
+  spark: SparkleIcon,
+  shield: ShieldCheckIcon,
+  'shield-outline': ShieldIcon,
+  settings: GearSixIcon,
+  search: MagnifyingGlassIcon,
+  monitor: MonitorIcon,
+  list: ListBulletsIcon,
+  drive: HardDrivesIcon,
+  maximize: ArrowsOutSimpleIcon,
+  minimize: ArrowsInSimpleIcon,
+  info: InfoIcon,
+  link: LinkIcon,
+  paperclip: PaperclipIcon,
+  image: ImageIcon,
   'git-branch': GitBranchIcon,
 };
 
 /** 图标只选语义尺寸与统一 regular 轮廓，实际尺寸集中在全局规范。 */
-export function Icon({ name, size = 'md', className, style }: { name: IconName; size?: 'xs' | 'sm' | 'md' | 'lg'; className?: string; style?: CSSProperties }): JSX.Element {
+export function Icon({
+  name,
+  size = 'md',
+  className,
+  style,
+}: {
+  name: IconName;
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  className?: string;
+  style?: CSSProperties;
+}): JSX.Element {
   const Glyph = ICONS[name];
   const sizeClass = { xs: 'icon-mini', sm: 'icon-small', md: '', lg: 'icon-brand' }[size];
-  return <Glyph weight="regular" className={['ui-icon', sizeClass, className].filter(Boolean).join(' ')} style={style} aria-hidden="true" focusable="false" />;
+  return (
+    <Glyph
+      weight="regular"
+      className={['ui-icon', sizeClass, className].filter(Boolean).join(' ')}
+      style={style}
+      aria-hidden="true"
+      focusable="false"
+    />
+  );
 }

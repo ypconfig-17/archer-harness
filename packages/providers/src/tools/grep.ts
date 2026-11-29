@@ -21,7 +21,13 @@ import {
 import { readBoolean, readInteger, readOptionalString, readString } from './input.js';
 import { matchesGlob, normalizeGlobPattern } from './glob-pattern.js';
 import { toolPath } from './paths.js';
-import { ToolInputError, toolCancelled, type ToolContext, type ToolSpec, type ToolOutput } from './types.js';
+import {
+  ToolInputError,
+  toolCancelled,
+  type ToolContext,
+  type ToolSpec,
+  type ToolOutput,
+} from './types.js';
 import { walkFiles } from './walk.js';
 
 interface GrepMatch {
@@ -43,8 +49,8 @@ export const grepTool: ToolSpec = {
     const glob = readOptionalString(payload, 'glob');
     const ignoreCase = readBoolean(payload, 'ignoreCase') ?? false;
     const maxResults =
-      readInteger(payload, 'maxResults', 1, TOOL_GREP_MAX_RESULTS_LIMIT)
-      ?? TOOL_GREP_DEFAULT_MAX_RESULTS;
+      readInteger(payload, 'maxResults', 1, TOOL_GREP_MAX_RESULTS_LIMIT) ??
+      TOOL_GREP_DEFAULT_MAX_RESULTS;
 
     let expression: RegExp;
     try {
@@ -62,7 +68,8 @@ export const grepTool: ToolSpec = {
     let truncated = false;
 
     await walkFiles(target, context, async (file) => {
-      if (normalizedGlob !== undefined && !matchesGlob(file.relativePath, normalizedGlob)) return true;
+      if (normalizedGlob !== undefined && !matchesGlob(file.relativePath, normalizedGlob))
+        return true;
       const inspected = await context.files.inspect(file.path);
       if (!inspected.ok) return true;
       const content = inspected.value.content;
@@ -87,20 +94,19 @@ export const grepTool: ToolSpec = {
       return true;
     });
 
-    matches.sort(
-      (a, b) =>
-        a.path.localeCompare(b.path)
-        || a.line - b.line
-        || a.column - b.column,
-    );
+    matches.sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || a.column - b.column);
 
-    if (matches.length === 0) return { output: TOOL_GREP_NO_MATCHES, metadata: { search: { count: 0, truncated: false } } };
+    if (matches.length === 0)
+      return { output: TOOL_GREP_NO_MATCHES, metadata: { search: { count: 0, truncated: false } } };
     const lines = matches.map((match) =>
       toolGrepMatch(match.path, match.line, match.column, match.text),
     );
-    return { metadata: { search: { count: matches.length, truncated } }, output: truncated
-      ? `${lines.join('\n')}\n\n${toolGrepTruncated(maxResults)}`
-      : lines.join('\n') };
+    return {
+      metadata: { search: { count: matches.length, truncated } },
+      output: truncated
+        ? `${lines.join('\n')}\n\n${toolGrepTruncated(maxResults)}`
+        : lines.join('\n'),
+    };
   },
 };
 

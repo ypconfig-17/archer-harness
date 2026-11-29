@@ -30,12 +30,15 @@ async function journalDir(): Promise<string> {
 }
 
 async function waitPending(agent: Agent): Promise<void> {
-  await expect.poll(async () => (await agent.getState()).activeTurn?.pending?.kind).toMatch(/human|reconcile/);
+  await expect
+    .poll(async () => (await agent.getState()).activeTurn?.pending?.kind)
+    .toMatch(/human|reconcile/);
 }
 
 it('等待人工确认的会话可以直接删除，旧凭证不能再推进', async () => {
   const archer = memoryArcher({
-    infer: async effect => toolReply(effect, 'files.ask', { reason: 'Continue?', options: ['yes', 'no'] })
+    infer: async (effect) =>
+      toolReply(effect, 'files.ask', { reason: 'Continue?', options: ['yes', 'no'] }),
   });
   await archer.start();
   const agent = await archer.agents.create({ id: 'removable', instructions: 'Ask.' });
@@ -49,14 +52,28 @@ it('等待人工确认的会话可以直接删除，旧凭证不能再推进', a
 
   expect(await archer.agents.get(agent.id)).toBeNull();
   expect(await archer.agents.list()).toEqual([]);
-  await expect((async () => archer.agents.reply(agent.id, { ...target, token: token.token, approved: true, response: 'yes' }))())
-    .rejects.toMatchObject({ code: 'NOT_FOUND' });
+  await expect(
+    (async () =>
+      archer.agents.reply(agent.id, {
+        ...target,
+        token: token.token,
+        approved: true,
+        response: 'yes',
+      }))(),
+  ).rejects.toMatchObject({ code: 'NOT_FOUND' });
 });
 
 it('执行中的 Turn 仍拒绝删除', async () => {
   let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  const archer = memoryArcher({ infer: async () => { await gate; return { content: 'Done.' }; } });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const archer = memoryArcher({
+    infer: async () => {
+      await gate;
+      return { content: 'Done.' };
+    },
+  });
   await archer.start();
   const agent = await archer.agents.create({ id: 'busy', instructions: 'Work.' });
   const turn = await agent.send('Go');
@@ -68,8 +85,15 @@ it('执行中的 Turn 仍拒绝删除', async () => {
 
 it('执行中或排队的会话在收束前仍拒绝删除', async () => {
   let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  const archer = memoryArcher({ infer: async () => { await gate; return { content: 'Done.' }; } });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const archer = memoryArcher({
+    infer: async () => {
+      await gate;
+      return { content: 'Done.' };
+    },
+  });
   await archer.start();
   const agent = await archer.agents.create({ id: 'queued', instructions: 'Work.' });
   const turn = await agent.send('One');
@@ -86,18 +110,36 @@ it('执行中或排队的会话在收束前仍拒绝删除', async () => {
 
 it('重启后等待对账的未知写入可以不补写结果直接删除', async () => {
   const dir = await journalDir();
-  const aborted = (signal: AbortSignal) => new Promise<never>((_, reject) => {
-    if (signal.aborted) reject(signal.reason);
-    else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-  });
+  const aborted = (signal: AbortSignal) =>
+    new Promise<never>((_, reject) => {
+      if (signal.aborted) reject(signal.reason);
+      else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
   let enter!: () => void;
-  const entered = new Promise<void>(resolve => { enter = resolve; });
-  const source = provider('external', {
-    write: tool({ description: 'Write.', execution: 'write', inputSchema: { type: 'object' }, invoke: async (_input, context) => { enter(); return aborted(context.signal); } })
+  const entered = new Promise<void>((resolve) => {
+    enter = resolve;
   });
-  const inference: Inference = { infer: async effect => effect.messages.at(-1)?.role === 'tool' ? { content: 'Done.' } : toolReply(effect, 'external.write') };
+  const source = provider('external', {
+    write: tool({
+      description: 'Write.',
+      execution: 'write',
+      inputSchema: { type: 'object' },
+      invoke: async (_input, context) => {
+        enter();
+        return aborted(context.signal);
+      },
+    }),
+  });
+  const inference: Inference = {
+    infer: async (effect) =>
+      effect.messages.at(-1)?.role === 'tool'
+        ? { content: 'Done.' }
+        : toolReply(effect, 'external.write'),
+  };
 
-  const first = createArcher({ camp: testCamp({ journal: new JsonlAgentJournal(dir), inference, providers: [source] }) });
+  const first = createArcher({
+    camp: testCamp({ journal: new JsonlAgentJournal(dir), inference, providers: [source] }),
+  });
   running.push(first);
   await first.start();
   const agent = await first.agents.create({ id: 'crash', instructions: 'Write.' });
@@ -105,7 +147,9 @@ it('重启后等待对账的未知写入可以不补写结果直接删除', asyn
   await entered;
   await first.stop();
 
-  const second = createArcher({ camp: testCamp({ journal: new JsonlAgentJournal(dir), inference, providers: [source] }) });
+  const second = createArcher({
+    camp: testCamp({ journal: new JsonlAgentJournal(dir), inference, providers: [source] }),
+  });
   running.push(second);
   await second.start();
   const restored = (await second.agents.get(agent.id))!;
@@ -116,7 +160,7 @@ it('重启后等待对账的未知写入可以不补写结果直接删除', asyn
 
   expect(await second.agents.get(agent.id)).toBeNull();
   const events = await new JsonlAgentJournal(dir).read(agent.id);
-  const facts = events.map(event => event.fact.event.type);
+  const facts = events.map((event) => event.fact.event.type);
   expect(facts.at(-1)).toBe('agent.removed');
   expect(facts).not.toContain('turn.failed');
   expect(facts).not.toContain('effect.abandoned');

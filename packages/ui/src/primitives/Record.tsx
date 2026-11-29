@@ -3,7 +3,12 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './Collapsib
 import { Button } from './Surface.js';
 
 /** 设置与工作区共用记录表面；展开与键盘操作交给公共折叠原语。 */
-export function RecordDisclosure({ summary, children, className = '', ...props }: Omit<ComponentProps<typeof Collapsible>, 'children'> & {
+export function RecordDisclosure({
+  summary,
+  children,
+  className = '',
+  ...props
+}: Omit<ComponentProps<typeof Collapsible>, 'children'> & {
   summary: ReactNode;
   children: ReactNode;
 }) {

@@ -20,7 +20,9 @@ it('停止并清空后不展示空队列或无任务可恢复的按钮', () => {
 
 it('积压的暂停队列显示内容及恢复入口，操作锁同时禁止恢复和清空', () => {
   const queued = [{ inputId: 'i1', input: '下一任务' }];
-  const markup = renderToStaticMarkup(createElement(QueuePanel, { ...props, queued, disabled: true }));
+  const markup = renderToStaticMarkup(
+    createElement(QueuePanel, { ...props, queued, disabled: true }),
+  );
   expect(markup).toContain('下一任务');
   expect(markup).toContain('已暂停');
   expect(markup).toContain('恢复队列');

@@ -17,14 +17,21 @@ export function skillPath(metadata: JsonObject): string | undefined {
 
 export function skillResources(metadata: JsonObject): SkillResource[] {
   if (!Array.isArray(metadata.resources)) return [];
-  return metadata.resources.filter((item): item is SkillResource => item !== null && typeof item === 'object' && !Array.isArray(item)
-    && typeof item.path === 'string' && typeof item.size === 'number');
+  return metadata.resources.filter(
+    (item): item is SkillResource =>
+      item !== null &&
+      typeof item === 'object' &&
+      !Array.isArray(item) &&
+      typeof item.path === 'string' &&
+      typeof item.size === 'number',
+  );
 }
 
 export function groupResources(resources: readonly SkillResource[]) {
-  return RESOURCE_GROUPS
-    .map(group => ({ group, items: resources.filter(item => item.path.startsWith(`${group}/`)) }))
-    .filter(item => item.items.length);
+  return RESOURCE_GROUPS.map((group) => ({
+    group,
+    items: resources.filter((item) => item.path.startsWith(`${group}/`)),
+  })).filter((item) => item.items.length);
 }
 
 export function readableResource(path: string): boolean {

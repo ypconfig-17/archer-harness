@@ -28,7 +28,9 @@ export default function Example() {
           <p>当前说明：{value}</p>
         </CardContent>
         <CardFooter>
-          <Button variant="secondary" onClick={() => setOpen(true)}>打开对话框</Button>
+          <Button variant="secondary" onClick={() => setOpen(true)}>
+            打开对话框
+          </Button>
         </CardFooter>
       </Card>
       {open && (
@@ -42,7 +44,9 @@ export default function Example() {
               <Button variant="outline" onClick={() => setOpen(false)}>
                 取消
               </Button>
-              <Button variant="default" onClick={() => setOpen(false)}>保存</Button>
+              <Button variant="default" onClick={() => setOpen(false)}>
+                保存
+              </Button>
             </DialogActions>
           }
         >

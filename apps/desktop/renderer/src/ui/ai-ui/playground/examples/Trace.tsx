@@ -9,28 +9,20 @@ import {
   TraceCollapsibleContent,
   Icon,
   CodeSnippet,
-} from "@archer/ui";
+} from '@archer/ui';
 
 /** 可复制示例只操作本地展示，不访问业务服务。 */
-export default function Example({ state = "default" }: { state?: string }) {
+export default function Example({ state = 'default' }: { state?: string }) {
   return (
     <div className="trace-part-demo">
       <Trace density="compact">
         <TraceLine
-          status={
-            state === "running"
-              ? "running"
-              : state === "error"
-                ? "error"
-                : undefined
-          }
+          status={state === 'running' ? 'running' : state === 'error' ? 'error' : undefined}
         >
           <TraceIcon>
             <Icon name="file" size="sm" />
           </TraceIcon>
-          <TraceTitle>
-            {state === "error" ? "读取文件失败" : "已读取设计文档"}
-          </TraceTitle>
+          <TraceTitle>{state === 'error' ? '读取文件失败' : '已读取设计文档'}</TraceTitle>
           <TraceDescription>2 个文件</TraceDescription>
         </TraceLine>
         <TraceCollapsible>

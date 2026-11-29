@@ -53,11 +53,13 @@ export function Workbench({
               size="icon-sm"
               aria-label="返回工作台"
               title="返回工作台"
-              onClick={event => {
+              onClick={(event) => {
                 const host = event.currentTarget.closest('.workbench-panel');
                 onView('workbench');
                 // 返回后把焦点交还打开该项的卡片，不留在已卸载内容里。
-                requestAnimationFrame(() => host?.querySelector<HTMLButtonElement>(`[data-view="${view}"]`)?.focus());
+                requestAnimationFrame(() =>
+                  host?.querySelector<HTMLButtonElement>(`[data-view="${view}"]`)?.focus(),
+                );
               }}
             >
               <Icon name="arrow-left" size="sm" />
@@ -96,11 +98,13 @@ export function Workbench({
             size="icon-sm"
             aria-label="收起工作台"
             title="收起工作台"
-            onClick={event => {
+            onClick={(event) => {
               const page = event.currentTarget.closest('.chat-page');
               onClose();
               // 收起后把焦点交还重新出现的打开入口，避免焦点留在卸载节点。
-              requestAnimationFrame(() => page?.querySelector<HTMLButtonElement>('[aria-label="打开工作台"]')?.focus());
+              requestAnimationFrame(() =>
+                page?.querySelector<HTMLButtonElement>('[aria-label="打开工作台"]')?.focus(),
+              );
             }}
           >
             <Icon name="panel" size="md" />
@@ -121,7 +125,10 @@ export interface WorkbenchEntry {
 }
 
 /** 首页只投影会话里已有的阅读对象；没有接入的能力不占位。 */
-export function WorkbenchHome({ entries, onOpen }: {
+export function WorkbenchHome({
+  entries,
+  onOpen,
+}: {
   entries: readonly WorkbenchEntry[];
   onOpen(view: WorkbenchEntry['view']): void;
 }) {
@@ -130,10 +137,17 @@ export function WorkbenchHome({ entries, onOpen }: {
       <div className="workbench-home-inner">
         <p className="workbench-home-label">当前会话</p>
         <ul className="workbench-cards">
-          {entries.map(entry => (
+          {entries.map((entry) => (
             <li key={entry.view}>
-              <Button variant="ghost" className="workbench-card" data-view={entry.view} onClick={() => onOpen(entry.view)}>
-                <span className="workbench-card-icon"><Icon name={entry.icon} size="md" /></span>
+              <Button
+                variant="ghost"
+                className="workbench-card"
+                data-view={entry.view}
+                onClick={() => onOpen(entry.view)}
+              >
+                <span className="workbench-card-icon">
+                  <Icon name={entry.icon} size="md" />
+                </span>
                 <span className="workbench-card-copy">
                   <strong>{entry.title}</strong>
                   <small>{entry.description}</small>

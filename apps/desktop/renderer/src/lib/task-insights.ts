@@ -11,8 +11,13 @@ export function taskChanges(entries: readonly EffectEntry[]): FileChangeView[] {
     if (!change) continue;
     const previous = last.get(change.path);
     // 中间发生外部写入时保留独立片段，不能拼成不存在的连续修改。
-    if (previous && change.before !== undefined && previous.after === change.before) previous.after = change.after;
-    else { const next = { ...change }; changes.push(next); last.set(change.path, next); }
+    if (previous && change.before !== undefined && previous.after === change.before)
+      previous.after = change.after;
+    else {
+      const next = { ...change };
+      changes.push(next);
+      last.set(change.path, next);
+    }
   }
   return changes;
 }
@@ -86,13 +91,20 @@ export function summarizeChangeFiles(files: readonly TaskChangeFile[]): TaskChan
 
 /** 只有成功提交的合法声明参与计划投影，请求、错误与未知结果都不能推进版本。 */
 export function declaredPlan(entry: EffectEntry): TaskPlan | undefined {
-  if (entry.end?.type !== 'effect.completed' || entry.end.data.effectType !== 'CALL'
-    || entry.end.data.result.isError) return undefined;
+  if (
+    entry.end?.type !== 'effect.completed' ||
+    entry.end.data.effectType !== 'CALL' ||
+    entry.end.data.result.isError
+  )
+    return undefined;
   const parsed = TaskPlanSchema.safeParse(resultMetadata(entry).plan);
   return parsed.success ? parsed.data : undefined;
 }
 export function taskPlan(entries: readonly EffectEntry[]): TaskPlan | undefined {
-  return [...entries].reverse().map(declaredPlan).find(plan => plan !== undefined);
+  return [...entries]
+    .reverse()
+    .map(declaredPlan)
+    .find((plan) => plan !== undefined);
 }
 export interface PlanRecord {
   plan: TaskPlan;
@@ -109,16 +121,29 @@ export function planRecords(entries: readonly EffectEntry[]): Map<string, PlanRe
     const plan = declaredPlan(entry);
     if (!plan) continue;
     const target = entry.effect?.type === 'CALL' ? entry.effect.target : undefined;
-    const key = JSON.stringify([entry.turnId, target?.providerId, target?.capabilityId, target?.contractId, target?.revision, plan.planId]);
+    const key = JSON.stringify([
+      entry.turnId,
+      target?.providerId,
+      target?.capabilityId,
+      target?.contractId,
+      target?.revision,
+      plan.planId,
+    ]);
     const previous = latest.get(key);
-    const changed = previous && (previous.title !== plan.title
-      || JSON.stringify(previous.steps.map(step => step.text)) !== JSON.stringify(plan.steps.map(step => step.text)));
+    const changed =
+      previous &&
+      (previous.title !== plan.title ||
+        JSON.stringify(previous.steps.map((step) => step.text)) !==
+          JSON.stringify(plan.steps.map((step) => step.text)));
     const versions = histories.get(key) ?? [];
     versions.push(plan);
     histories.set(key, versions);
     records.set(entry.effectId, {
-      plan, previous, versions,
-      kind: plan.revision === 1 ? 'created' : !previous ? 'snapshot' : changed ? 'revised' : 'progress',
+      plan,
+      previous,
+      versions,
+      kind:
+        plan.revision === 1 ? 'created' : !previous ? 'snapshot' : changed ? 'revised' : 'progress',
     });
     latest.set(key, plan);
   }
@@ -126,12 +151,18 @@ export function planRecords(entries: readonly EffectEntry[]): Map<string, PlanRe
 }
 
 export function inferenceContext(entries: readonly EffectEntry[]) {
-  const entry = [...entries].reverse().find(item => item.effect?.type === 'INFER');
+  const entry = [...entries].reverse().find((item) => item.effect?.type === 'INFER');
   if (entry?.effect?.type !== 'INFER') return undefined;
   const request = entry.inferenceRequests?.at(-1);
   const effect = request?.request ?? entry.effect;
   const result = request?.result;
-  return { effect, usage: result?.usage, preparations: result?.preparations,
-    reasoningLevel: result?.reasoningLevel ?? effect.config?.reasoning, purpose: request?.purpose, sent: Boolean(request),
-    contextPlan: result?.contextPlan };
+  return {
+    effect,
+    usage: result?.usage,
+    preparations: result?.preparations,
+    reasoningLevel: result?.reasoningLevel ?? effect.config?.reasoning,
+    purpose: request?.purpose,
+    sent: Boolean(request),
+    contextPlan: result?.contextPlan,
+  };
 }

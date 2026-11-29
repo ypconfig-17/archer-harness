@@ -3,22 +3,30 @@ import { expect, it, vi } from 'vitest';
 import { createCamp, provider, skill, SKILL } from '@archer/camp';
 
 function source(description: string, close = vi.fn(async () => undefined)) {
-  return provider('skills', {
-    review: skill({
-      name: 'review',
-      description,
-      load: async () => ({ content: description }),
-    }),
-  }, { close });
+  return provider(
+    'skills',
+    {
+      review: skill({
+        name: 'review',
+        description,
+        load: async () => ({ content: description }),
+      }),
+    },
+    { close },
+  );
 }
 
 it('工厂无需刷新方法，刷新发布新声明，旧引用在既有借用内仍可执行', async () => {
   let description = 'Before';
   const closed = vi.fn(async () => undefined);
-  const camp = await createCamp({ providers: [{
-    id: 'skills',
-    create: () => source(description, closed),
-  }] });
+  const camp = await createCamp({
+    providers: [
+      {
+        id: 'skills',
+        create: () => source(description, closed),
+      },
+    ],
+  });
   const release = camp.acquire();
   const original = camp.list(SKILL)[0]!.ref;
   try {
@@ -26,7 +34,9 @@ it('工厂无需刷新方法，刷新发布新声明，旧引用在既有借用�
     await camp.refreshProvider('skills');
     expect(camp.list(SKILL)[0]!.metadata.description).toBe('After');
     expect(camp.providers()[0]!.capabilities[0]!.metadata.description).toBe('After');
-    expect(await camp.resolve(original, SKILL).load({ signal: camp.signal })).toEqual({ content: 'Before' });
+    expect(await camp.resolve(original, SKILL).load({ signal: camp.signal })).toEqual({
+      content: 'Before',
+    });
     expect(closed).not.toHaveBeenCalled();
     release();
     await Promise.resolve();
@@ -40,12 +50,22 @@ it('工厂无需刷新方法，刷新发布新声明，旧引用在既有借用�
 
 it('候选初始化失败不替换当前实例，之后仍能刷新', async () => {
   let fail = false;
-  const camp = await createCamp({ providers: [{
-    id: 'skills',
-    create: () => fail
-      ? { ...source('Broken'), open: async () => { throw new Error('open failed'); } }
-      : source('Valid'),
-  }] });
+  const camp = await createCamp({
+    providers: [
+      {
+        id: 'skills',
+        create: () =>
+          fail
+            ? {
+                ...source('Broken'),
+                open: async () => {
+                  throw new Error('open failed');
+                },
+              }
+            : source('Valid'),
+      },
+    ],
+  });
   try {
     const before = camp.list(SKILL);
     fail = true;
@@ -60,10 +80,12 @@ it('候选初始化失败不替换当前实例，之后仍能刷新', async () =
 
 it('静态实例不具备重建定义，未知 ID 与工厂身份错误明确拒绝', async () => {
   let wrong = false;
-  const camp = await createCamp({ providers: [
-    provider('fixed', {}),
-    { id: 'skills', create: () => wrong ? provider('other', {}) : source('Valid') },
-  ] });
+  const camp = await createCamp({
+    providers: [
+      provider('fixed', {}),
+      { id: 'skills', create: () => (wrong ? provider('other', {}) : source('Valid')) },
+    ],
+  });
   try {
     await expect(camp.refreshProvider('fixed')).rejects.toThrow('creation definition');
     await expect(camp.refreshProvider('missing')).rejects.toThrow('creation definition');
@@ -78,20 +100,28 @@ it('静态实例不具备重建定义，未知 ID 与工厂身份错误明确拒
 it('刷新准备期间关闭容器，候选不能发布且必须关闭', async () => {
   let unblock!: () => void;
   let entered!: () => void;
-  const opened = new Promise<void>(resolve => { entered = resolve; });
-  const gate = new Promise<void>(resolve => { unblock = resolve; });
+  const opened = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    unblock = resolve;
+  });
   let refreshing = false;
   const closed = vi.fn(async () => undefined);
-  const camp = await createCamp({ providers: [{
-    id: 'skills',
-    create: async () => {
-      if (refreshing) {
-        entered();
-        await gate;
-      }
-      return source('Valid', closed);
-    },
-  }] });
+  const camp = await createCamp({
+    providers: [
+      {
+        id: 'skills',
+        create: async () => {
+          if (refreshing) {
+            entered();
+            await gate;
+          }
+          return source('Valid', closed);
+        },
+      },
+    ],
+  });
   refreshing = true;
   const result = camp.refreshProvider('skills');
   const rejected = expect(result).rejects.toThrow('unavailable');
@@ -107,22 +137,36 @@ it('并发刷新串行创建，连续替换不改变其他 Provider 的声明顺
   let generation = 0;
   let constructing = false;
   const closed: number[] = [];
-  const camp = await createCamp({ providers: [
-    { id: 'skills', create: async () => {
-      expect(constructing).toBe(false);
-      constructing = true;
-      const value = ++generation;
-      await Promise.resolve();
-      constructing = false;
-      return source(String(value), vi.fn(async () => { closed.push(value); }));
-    } },
-    provider('other', {
-      guide: skill({ name: 'guide', description: 'Guide.', load: async () => ({ content: 'Guide.' }) }),
-    }),
-  ] });
+  const camp = await createCamp({
+    providers: [
+      {
+        id: 'skills',
+        create: async () => {
+          expect(constructing).toBe(false);
+          constructing = true;
+          const value = ++generation;
+          await Promise.resolve();
+          constructing = false;
+          return source(
+            String(value),
+            vi.fn(async () => {
+              closed.push(value);
+            }),
+          );
+        },
+      },
+      provider('other', {
+        guide: skill({
+          name: 'guide',
+          description: 'Guide.',
+          load: async () => ({ content: 'Guide.' }),
+        }),
+      }),
+    ],
+  });
   try {
     await Promise.all([camp.refreshProvider('skills'), camp.refreshProvider('skills')]);
-    expect(camp.list(SKILL).map(item => item.metadata.description)).toEqual(['3', 'Guide.']);
+    expect(camp.list(SKILL).map((item) => item.metadata.description)).toEqual(['3', 'Guide.']);
     expect(closed).toEqual([1, 2]);
   } finally {
     await camp.close();
@@ -132,16 +176,23 @@ it('并发刷新串行创建，连续替换不改变其他 Provider 的声明顺
 
 it('退役清理失败不撤销新声明，关闭聚合报告错误', async () => {
   let first = true;
-  const camp = await createCamp({ providers: [{
-    id: 'skills',
-    create: () => {
-      const fail = first;
-      first = false;
-      return source(fail ? 'Before' : 'After', vi.fn(async () => {
-        if (fail) throw new Error('cleanup failed');
-      }));
-    },
-  }] });
+  const camp = await createCamp({
+    providers: [
+      {
+        id: 'skills',
+        create: () => {
+          const fail = first;
+          first = false;
+          return source(
+            fail ? 'Before' : 'After',
+            vi.fn(async () => {
+              if (fail) throw new Error('cleanup failed');
+            }),
+          );
+        },
+      },
+    ],
+  });
   await camp.refreshProvider('skills');
   expect(camp.list(SKILL)[0]!.metadata.description).toBe('After');
   await expect(camp.close()).rejects.toMatchObject({

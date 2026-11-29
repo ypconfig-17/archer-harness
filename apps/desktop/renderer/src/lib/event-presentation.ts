@@ -2,7 +2,12 @@ import { capabilityLabel } from './capability';
 /** 已提交事实的展示投影：只把事件翻译成中文摘要，不推断未提交的状态。 */
 import type { AgentEvent, Effect, Snapshot } from '@archer/contracts';
 import { inputText, truncate } from './format';
-import { commandAuthorizationLabel, EFFECT_TYPE_LABELS, MESSAGE_ROLE_LABELS, turnNumber } from './labels';
+import {
+  commandAuthorizationLabel,
+  EFFECT_TYPE_LABELS,
+  MESSAGE_ROLE_LABELS,
+  turnNumber,
+} from './labels';
 import { durationText, operationState } from './operation';
 
 export type EventCategory = 'agent' | 'turn' | 'effect';
@@ -45,7 +50,11 @@ const COMMAND_LABELS = {
 function fields(inputs: readonly FieldInput[]): EventField[] {
   return inputs
     .filter(([, value]) => value !== undefined && value !== '')
-    .map(([label, value, mono]) => ({ label, value: value as string, ...(mono ? { mono: true } : {}) }));
+    .map(([label, value, mono]) => ({
+      label,
+      value: value as string,
+      ...(mono ? { mono: true } : {}),
+    }));
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -77,7 +86,9 @@ function effectTarget(effect: Snapshot<Effect>): string {
 }
 
 function effectLabel(effect: Snapshot<Effect>): string {
-  return effect.type === 'CALL' ? callAction(effect.target.capabilityId) : EFFECT_TYPE_LABELS[effect.type];
+  return effect.type === 'CALL'
+    ? callAction(effect.target.capabilityId)
+    : EFFECT_TYPE_LABELS[effect.type];
 }
 
 function errorFields(error: { code: string; message: string }): FieldInput[] {
@@ -96,7 +107,14 @@ function agentPresentation(fact: AgentFact): EventPresentation {
         fields: fields([
           ['会话 ID', fact.data.id, true],
           ['工作区', fact.data.workspace?.cwd, true],
-          ['工作区权限', fact.data.workspace ? (fact.data.workspace.access === 'edit' ? '可编辑' : '只读') : '未绑定'],
+          [
+            '工作区权限',
+            fact.data.workspace
+              ? fact.data.workspace.access === 'edit'
+                ? '可编辑'
+                : '只读'
+              : '未绑定',
+          ],
           ['推理模型', fact.data.inference.model],
           ['能力格式', fact.data.capabilityFormat],
           ['创建时间', new Date(fact.data.createdAt).toLocaleString('zh-CN', { hour12: false })],
@@ -111,7 +129,10 @@ function agentPresentation(fact: AgentFact): EventPresentation {
         fields: fields([
           ['输入 ID', fact.data.inputId, true],
           ['请求 ID', fact.data.requestId, true],
-          ['命令授权', commandAuthorizationLabel(fact.data.allowShell, fact.data.commandMode ?? 'ask')],
+          [
+            '命令授权',
+            commandAuthorizationLabel(fact.data.allowShell, fact.data.commandMode ?? 'ask'),
+          ],
           ['推理模型', fact.data.inference?.model],
           ['接收时间', new Date(fact.data.receivedAt).toLocaleString('zh-CN', { hour12: false })],
         ]),
@@ -122,7 +143,10 @@ function agentPresentation(fact: AgentFact): EventPresentation {
       return {
         title: '输入已进入任务',
         summary: `已用于任务 ${turnNumber(fact.data.turnId)}`,
-        fields: fields([['输入 ID', fact.data.inputId, true], ['任务', `任务 ${turnNumber(fact.data.turnId)}`]]),
+        fields: fields([
+          ['输入 ID', fact.data.inputId, true],
+          ['任务', `任务 ${turnNumber(fact.data.turnId)}`],
+        ]),
         tone: 'neutral',
         category: 'agent',
       };
@@ -130,7 +154,10 @@ function agentPresentation(fact: AgentFact): EventPresentation {
       return {
         title: '输入未生效',
         summary: fact.data.reason,
-        fields: fields([['输入 ID', fact.data.inputId, true], ['原因', fact.data.reason]]),
+        fields: fields([
+          ['输入 ID', fact.data.inputId, true],
+          ['原因', fact.data.reason],
+        ]),
         tone: 'warning',
         category: 'agent',
       };
@@ -150,7 +177,10 @@ function agentPresentation(fact: AgentFact): EventPresentation {
       return {
         title: '补充要求已应用',
         summary: `已用于任务 ${turnNumber(fact.data.turnId)}`,
-        fields: fields([['输入 ID', fact.data.inputId, true], ['任务', `任务 ${turnNumber(fact.data.turnId)}`]]),
+        fields: fields([
+          ['输入 ID', fact.data.inputId, true],
+          ['任务', `任务 ${turnNumber(fact.data.turnId)}`],
+        ]),
         tone: 'neutral',
         category: 'agent',
       };
@@ -187,7 +217,13 @@ function agentPresentation(fact: AgentFact): EventPresentation {
         category: 'agent',
       };
     case 'queue.resumed':
-      return { title: '输入队列已恢复', summary: '后续排队输入将继续处理', fields: [], tone: 'info', category: 'agent' };
+      return {
+        title: '输入队列已恢复',
+        summary: '后续排队输入将继续处理',
+        fields: [],
+        tone: 'info',
+        category: 'agent',
+      };
     case 'queue.cleared':
       return {
         title: '输入队列已清空',
@@ -202,7 +238,14 @@ function agentPresentation(fact: AgentFact): EventPresentation {
         summary: `修订 ${fact.data.revision}`,
         fields: fields([
           ['配置修订', String(fact.data.revision)],
-          ['工作区权限', fact.data.workspaceAccess === 'edit' ? '可编辑' : fact.data.workspaceAccess === 'read' ? '只读' : undefined],
+          [
+            '工作区权限',
+            fact.data.workspaceAccess === 'edit'
+              ? '可编辑'
+              : fact.data.workspaceAccess === 'read'
+                ? '只读'
+                : undefined,
+          ],
         ]),
         tone: 'info',
         category: 'agent',
@@ -222,7 +265,9 @@ function agentPresentation(fact: AgentFact): EventPresentation {
       return {
         title: '会话已删除',
         summary: '已提交的事件日志仍保留',
-        fields: fields([['删除时间', new Date(fact.data.removedAt).toLocaleString('zh-CN', { hour12: false })]]),
+        fields: fields([
+          ['删除时间', new Date(fact.data.removedAt).toLocaleString('zh-CN', { hour12: false })],
+        ]),
         tone: 'warning',
         category: 'agent',
       };
@@ -238,7 +283,10 @@ function turnPresentation(fact: TurnFact, turnId: string): EventPresentation {
         summary: `命令${fact.data.allowShell ? commandAuthorizationLabel(true, fact.data.commandMode ?? 'ask') : '关闭'}`,
         fields: fields([
           ['任务', turn],
-          ['命令授权', commandAuthorizationLabel(fact.data.allowShell, fact.data.commandMode ?? 'ask')],
+          [
+            '命令授权',
+            commandAuthorizationLabel(fact.data.allowShell, fact.data.commandMode ?? 'ask'),
+          ],
           ['推理步数上限', fact.data.limits?.maxInferenceSteps?.toString()],
           ['Token 预算', fact.data.limits?.tokenBudget?.toLocaleString()],
           ['创建时间', new Date(fact.data.createdAt).toLocaleString('zh-CN', { hour12: false })],
@@ -247,11 +295,19 @@ function turnPresentation(fact: TurnFact, turnId: string): EventPresentation {
         category: 'turn',
       };
     case 'turn.status': {
-      const label = fact.data.status === 'waiting' ? '等待处理' : fact.data.status === 'cancelling' ? '等待取消确认' : '进行中';
+      const label =
+        fact.data.status === 'waiting'
+          ? '等待处理'
+          : fact.data.status === 'cancelling'
+            ? '等待取消确认'
+            : '进行中';
       return {
         title: '任务状态变更',
         summary: `${label}${fact.data.reason ? ` · ${fact.data.reason}` : ''}`,
-        fields: fields([['状态', label], ['原因', fact.data.reason]]),
+        fields: fields([
+          ['状态', label],
+          ['原因', fact.data.reason],
+        ]),
         tone: fact.data.status === 'waiting' ? 'warning' : 'info',
         category: 'turn',
       };
@@ -260,7 +316,9 @@ function turnPresentation(fact: TurnFact, turnId: string): EventPresentation {
       return {
         title: '命令授权已调整',
         summary: commandAuthorizationLabel(fact.data.allowShell, fact.data.commandMode),
-        fields: fields([['命令授权', commandAuthorizationLabel(fact.data.allowShell, fact.data.commandMode)]]),
+        fields: fields([
+          ['命令授权', commandAuthorizationLabel(fact.data.allowShell, fact.data.commandMode)],
+        ]),
         tone: 'info',
         category: 'turn',
       };
@@ -292,15 +350,47 @@ function turnPresentation(fact: TurnFact, turnId: string): EventPresentation {
       };
     }
     case 'completion.review.requested':
-      return { title: '完成前复核', summary: '文件变更后复核验证结果或说明未验证原因', fields: fields([['操作边界', fact.data.afterEffectId, true]]), tone: 'info', category: 'turn' };
+      return {
+        title: '完成前复核',
+        summary: '文件变更后复核验证结果或说明未验证原因',
+        fields: fields([['操作边界', fact.data.afterEffectId, true]]),
+        tone: 'info',
+        category: 'turn',
+      };
     case 'inference.requested':
-      return { title: fact.data.purpose === 'compaction' ? '摘要请求已提交' : '模型请求已提交', summary: `${fact.data.request.messages.length} 条输入消息`, fields: fields([['请求 ID', fact.data.requestId, true]]), tone: 'info', category: 'effect' };
+      return {
+        title: fact.data.purpose === 'compaction' ? '摘要请求已提交' : '模型请求已提交',
+        summary: `${fact.data.request.messages.length} 条输入消息`,
+        fields: fields([['请求 ID', fact.data.requestId, true]]),
+        tone: 'info',
+        category: 'effect',
+      };
     case 'inference.responded':
-      return { title: '模型响应已提交', summary: fact.data.result.usage ? `输入 ${fact.data.result.usage.promptTokens} · 输出 ${fact.data.result.usage.completionTokens} tokens` : '用量未知', fields: fields([['请求 ID', fact.data.requestId, true]]), tone: 'success', category: 'effect' };
+      return {
+        title: '模型响应已提交',
+        summary: fact.data.result.usage
+          ? `输入 ${fact.data.result.usage.promptTokens} · 输出 ${fact.data.result.usage.completionTokens} tokens`
+          : '用量未知',
+        fields: fields([['请求 ID', fact.data.requestId, true]]),
+        tone: 'success',
+        category: 'effect',
+      };
     case 'inference.request.failed':
-      return { title: '模型请求异常', summary: fact.data.error.message, fields: fields([['请求 ID', fact.data.requestId, true]]), tone: 'error', category: 'effect' };
+      return {
+        title: '模型请求异常',
+        summary: fact.data.error.message,
+        fields: fields([['请求 ID', fact.data.requestId, true]]),
+        tone: 'error',
+        category: 'effect',
+      };
     case 'context.compacted':
-      return { title: '历史摘要已采用', summary: `覆盖前 ${fact.data.coveredMessageCount} 条历史；原始消息完整保留`, fields: fields([['请求 ID', fact.data.requestId, true]]), tone: 'info', category: 'effect' };
+      return {
+        title: '历史摘要已采用',
+        summary: `覆盖前 ${fact.data.coveredMessageCount} 条历史；原始消息完整保留`,
+        fields: fields([['请求 ID', fact.data.requestId, true]]),
+        tone: 'info',
+        category: 'effect',
+      };
     case 'inference.started':
       return {
         title: '开始推理',
@@ -313,8 +403,15 @@ function turnPresentation(fact: TurnFact, turnId: string): EventPresentation {
         category: 'effect',
       };
     case 'inference.planned': {
-      const actions = fact.data.actions.map(action => `${callAction(action.target.capabilityId)} ${capabilityLabel(action.target)}`);
-      const terminal = fact.data.terminal?.kind === 'done' ? '结束任务' : fact.data.terminal?.kind === 'respond' ? '生成答复' : undefined;
+      const actions = fact.data.actions.map(
+        (action) => `${callAction(action.target.capabilityId)} ${capabilityLabel(action.target)}`,
+      );
+      const terminal =
+        fact.data.terminal?.kind === 'done'
+          ? '结束任务'
+          : fact.data.terminal?.kind === 'respond'
+            ? '生成答复'
+            : undefined;
       return {
         title: '推理已产生计划',
         summary: `${actions.length} 个动作${terminal ? ` · ${terminal}` : ''}`,
@@ -362,7 +459,12 @@ function turnPresentation(fact: TurnFact, turnId: string): EventPresentation {
           ['操作 ID', fact.data.effectId, true],
           ['原因', fact.data.reason],
           ['恢复凭据', fact.data.resumeTokenHash, true],
-          ['过期时间', fact.data.expiresAt === undefined ? undefined : new Date(fact.data.expiresAt).toLocaleString('zh-CN', { hour12: false })],
+          [
+            '过期时间',
+            fact.data.expiresAt === undefined
+              ? undefined
+              : new Date(fact.data.expiresAt).toLocaleString('zh-CN', { hour12: false }),
+          ],
         ]),
         tone: 'warning',
         category: 'effect',
@@ -383,7 +485,13 @@ function turnPresentation(fact: TurnFact, turnId: string): EventPresentation {
     case 'effect.completed': {
       const data = fact.data;
       // 调用返回不等于工具成功；只读取本条回执，不沿用后来重试的最终状态。
-      const resultState = operationState({ effectId: data.effectId, turnId: turn, createdAt: 0, attempt: 1, end: fact });
+      const resultState = operationState({
+        effectId: data.effectId,
+        turnId: turn,
+        createdAt: 0,
+        attempt: 1,
+        end: fact,
+      });
       const unsuccessful = resultState.tone === 'error';
       let summary = '已完成';
       if (data.effectType === 'INFER') {
@@ -393,12 +501,17 @@ function turnPresentation(fact: TurnFact, turnId: string): EventPresentation {
       } else if (data.effectType === 'CALL') {
         summary = '已完成';
       } else if (data.effectType === 'CALL_BATCH') {
-        const failed = data.result.results.filter(item => item.status === 'failed').length;
-        summary = failed > 0 ? `完成 ${data.result.results.length - failed} 项 · 失败 ${failed} 项` : `已完成 ${data.result.results.length} 项`;
+        const failed = data.result.results.filter((item) => item.status === 'failed').length;
+        summary =
+          failed > 0
+            ? `完成 ${data.result.results.length - failed} 项 · 失败 ${failed} 项`
+            : `已完成 ${data.result.results.length} 项`;
       }
       return {
         title: unsuccessful ? resultState.label : '操作已完成',
-        summary: unsuccessful ? resultState.detail ?? '调用已结束，工具报告未成功' : `${EFFECT_TYPE_LABELS[data.effectType]} · ${summary}`,
+        summary: unsuccessful
+          ? (resultState.detail ?? '调用已结束，工具报告未成功')
+          : `${EFFECT_TYPE_LABELS[data.effectType]} · ${summary}`,
         fields: fields([
           ['操作 ID', data.effectId, true],
           ['类型', EFFECT_TYPE_LABELS[data.effectType]],
@@ -417,7 +530,10 @@ function turnPresentation(fact: TurnFact, turnId: string): EventPresentation {
           ['操作 ID', fact.data.effectId, true],
           ['类型', EFFECT_TYPE_LABELS[fact.data.effectType]],
           ...errorFields(fact.data.error),
-          ['耗时', fact.data.durationMs === undefined ? undefined : durationText(fact.data.durationMs)],
+          [
+            '耗时',
+            fact.data.durationMs === undefined ? undefined : durationText(fact.data.durationMs),
+          ],
           ['失败时间', new Date(fact.data.finishedAt).toLocaleString('zh-CN', { hour12: false })],
         ]),
         tone: 'error',
@@ -463,7 +579,8 @@ function turnPresentation(fact: TurnFact, turnId: string): EventPresentation {
     case 'turn.completed':
       return {
         title: '任务已完成',
-        summary: fact.data.summary ?? (fact.data.stopReason === 'respond' ? '已生成回复' : '已完成'),
+        summary:
+          fact.data.summary ?? (fact.data.stopReason === 'respond' ? '已生成回复' : '已完成'),
         fields: fields([
           ['结束方式', fact.data.stopReason === 'respond' ? '生成答复' : '完成'],
           ['完成时间', new Date(fact.data.completedAt).toLocaleString('zh-CN', { hour12: false })],

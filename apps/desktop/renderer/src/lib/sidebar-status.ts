@@ -14,10 +14,15 @@ export function sidebarTurnStatus(
 /** 终态完成与已停止不留提醒点；空闲也不等于完成或未读。 */
 export function sidebarStatusLabel(status?: TurnStatus): string | undefined {
   switch (status) {
-    case 'running': return '任务进行中';
-    case 'waiting': return '等待确认';
-    case 'cancelling': return '正在停止';
-    case 'failed': return '最近任务失败';
-    default: return undefined;
+    case 'running':
+      return '任务进行中';
+    case 'waiting':
+      return '等待确认';
+    case 'cancelling':
+      return '正在停止';
+    case 'failed':
+      return '最近任务失败';
+    default:
+      return undefined;
   }
 }

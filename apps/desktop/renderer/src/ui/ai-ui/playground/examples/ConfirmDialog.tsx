@@ -25,7 +25,9 @@ export default function Example() {
           <p>确认操作只更新本页状态，不删除真实数据。</p>
         </CardContent>
         <CardFooter>
-          <Button variant="secondary" onClick={() => setOpen(true)}>打开确认框</Button>
+          <Button variant="secondary" onClick={() => setOpen(true)}>
+            打开确认框
+          </Button>
           <span className="ai-example-note" role="status">
             {result}
           </span>

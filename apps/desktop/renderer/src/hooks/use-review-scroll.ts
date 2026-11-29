@@ -20,7 +20,9 @@ export function useReviewScroll(key: string, ready = true) {
     };
     const observer = new ResizeObserver(restore);
     for (const child of node.children) observer.observe(child);
-    const takeControl = () => { restoring = false; };
+    const takeControl = () => {
+      restoring = false;
+    };
     const save = () => {
       if (!restoring) positions.current.set(key, { top: node.scrollTop, left: node.scrollLeft });
     };

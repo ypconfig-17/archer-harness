@@ -48,7 +48,9 @@ export function registerErrorHandler(app: FastifyInstance): void {
     // 能力明确拒绝时保留其错误码；只读预览直接调用 Tool，不经过 Handler 的错误归类。
     if (error instanceof OperationRejected) {
       const code = error.code as ArcherErrorCode;
-      return reply.code(STATUS_BY_CODE[code] ?? 400).send({ error: error.message, code: error.code });
+      return reply
+        .code(STATUS_BY_CODE[code] ?? 400)
+        .send({ error: error.message, code: error.code });
     }
 
     request.log.error(error);

@@ -9,13 +9,23 @@ import { usageAdmission } from './usage.js';
 import { infer } from './infer.js';
 import { abortedOutcome, elapsedMs, toErrorData } from './outcome.js';
 
-export async function executeInference(effect: InferEffect, context: HandlerContext): Promise<SessionEffectOutcome | null> {
+export async function executeInference(
+  effect: InferEffect,
+  context: HandlerContext,
+): Promise<SessionEffectOutcome | null> {
   if (context.signal.aborted) return abortedOutcome(context);
   const startedAt = context.now();
   const usage = [...context.inferenceHistory];
-  const existing = context.effectRequests.find(request => request.purpose === 'agent' && request.status === 'completed');
+  const existing = context.effectRequests.find(
+    (request) => request.purpose === 'agent' && request.status === 'completed',
+  );
   // 已提交模型结果但外层尚未收束时直接复用，不再次读取参考或调用模型。
-  if (existing?.result) return { status: 'completed', result: existing.result, durationMs: elapsedMs(startedAt, context) };
+  if (existing?.result)
+    return {
+      status: 'completed',
+      result: existing.result,
+      durationMs: elapsedMs(startedAt, context),
+    };
   try {
     const admit = () => {
       const error = usageAdmission(usage, context.tokenBudget);
@@ -32,7 +42,10 @@ export async function executeInference(effect: InferEffect, context: HandlerCont
       const window = assertWindow(request, context.inference);
       // 请求先经宿主提交再调用；摘要和普通推理共用同一预算账本。
       const record = await context.executeInference(request, purpose, async () => ({
-        ...await infer(request, purpose === 'compaction' ? { ...context, onInferenceProgress: undefined } : context),
+        ...(await infer(
+          request,
+          purpose === 'compaction' ? { ...context, onInferenceProgress: undefined } : context,
+        )),
         ...(preparations ? { preparations } : {}),
         ...(window ? { contextWindow: window } : {}),
         ...(plan ? { contextPlan: plan } : {}),
@@ -44,10 +57,12 @@ export async function executeInference(effect: InferEffect, context: HandlerCont
     // 参考每次 INFER 只准备一次；摘要请求不运行项目准备或普通上下文链。
     const preparation = await prepareInference(effect, context);
     if (!preparation || context.signal.aborted) return abortedOutcome(context);
-    const managed = await manageContext(effect, context, preparation.references, request => call(request, 'compaction'));
+    const managed = await manageContext(effect, context, preparation.references, (request) =>
+      call(request, 'compaction'),
+    );
     if (effect.config?.compactOnly) {
       // 手动压缩只提交摘要并结束本轮，不再触发一次常规问答推理。
-      const compactStep = managed.plan?.steps.find(step => step.kind === 'compact');
+      const compactStep = managed.plan?.steps.find((step) => step.kind === 'compact');
       return {
         status: 'completed',
         result: {
@@ -61,10 +76,18 @@ export async function executeInference(effect: InferEffect, context: HandlerCont
       };
     }
     const result = await call(managed.request, 'agent', preparation.preparations, managed.plan);
-    return { status: 'completed', result: result.result!, durationMs: elapsedMs(startedAt, context) };
+    return {
+      status: 'completed',
+      result: result.result!,
+      durationMs: elapsedMs(startedAt, context),
+    };
   } catch (error) {
     if (error instanceof ExecutionCommitError) throw error;
     if (context.signal.aborted) return abortedOutcome(context);
-    return { status: 'failed', error: toErrorData(error), durationMs: elapsedMs(startedAt, context) };
+    return {
+      status: 'failed',
+      error: toErrorData(error),
+      durationMs: elapsedMs(startedAt, context),
+    };
   }
 }

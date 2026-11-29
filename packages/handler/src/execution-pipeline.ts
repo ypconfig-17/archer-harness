@@ -8,7 +8,9 @@ import { withAudit } from './audit.js';
 import { executeInference } from './inference-pipeline.js';
 import { call, callBatch } from './call.js';
 
-export function createExecutionPipeline(onEffectExecuted?: (record: EffectExecutionRecord) => void): EffectHandler {
+export function createExecutionPipeline(
+  onEffectExecuted?: (record: EffectExecutionRecord) => void,
+): EffectHandler {
   return createDispatcher({ INFER: executeInference, CALL: call, CALL_BATCH: callBatch }, [
     withHumanInteraction,
     withJournal,

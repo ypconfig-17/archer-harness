@@ -3,10 +3,24 @@ import type { CSSProperties } from 'react';
 import type { CapabilityDescriptor } from '@archer/contracts';
 import { resourceArtwork } from '../../lib/resource-artwork';
 
-export function ResourceIcon({ providerId, capability }: { providerId: string; capability?: CapabilityDescriptor }) {
+export function ResourceIcon({
+  providerId,
+  capability,
+}: {
+  providerId: string;
+  capability?: CapabilityDescriptor;
+}) {
   const [column, row] = resourceArtwork(providerId, capability);
-  return <span className="resource-artwork" aria-hidden="true" style={{
-    '--artwork-column': column,
-    '--artwork-row': row,
-  } as CSSProperties} />;
+  return (
+    <span
+      className="resource-artwork"
+      aria-hidden="true"
+      style={
+        {
+          '--artwork-column': column,
+          '--artwork-row': row,
+        } as CSSProperties
+      }
+    />
+  );
 }

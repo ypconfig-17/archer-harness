@@ -6,10 +6,32 @@
  */
 
 import { z } from 'zod';
-import type { AgentDraft, AgentEvent, AgentInput, AgentListInput, AgentSnapshot, AgentSummary, FollowUpOptions,
-  TurnEvent, TurnRef, TurnSnapshot } from './agent-session.js';
-import type { AbortOptions, CreateAgentOptions, EventReadInput, PromptOptions, ReadOptions, RenameAgentInput,
-  ConfigureExecutionInput, SteerOptions, SubmitOptions, TurnListInput, WaitOptions, WatchOptions } from './agent-session.js';
+import type {
+  AgentDraft,
+  AgentEvent,
+  AgentInput,
+  AgentListInput,
+  AgentSnapshot,
+  AgentSummary,
+  FollowUpOptions,
+  TurnEvent,
+  TurnRef,
+  TurnSnapshot,
+} from './agent-session.js';
+import type {
+  AbortOptions,
+  CreateAgentOptions,
+  EventReadInput,
+  PromptOptions,
+  ReadOptions,
+  RenameAgentInput,
+  ConfigureExecutionInput,
+  SteerOptions,
+  SubmitOptions,
+  TurnListInput,
+  WaitOptions,
+  WatchOptions,
+} from './agent-session.js';
 import { ArcherError } from './archer-error.js';
 import type { EffectType } from './effect.js';
 import type { Snapshot } from './json.js';
@@ -31,21 +53,17 @@ export interface Opened<T> {
 }
 
 /** 直接提供实例表示借用；提供 open 表示容器拥有返回的 Opened */
-export type Dependency<T> = T | {
-  open(context: OpenContext): Promise<Opened<T>>;
-};
+export type Dependency<T> =
+  | T
+  | {
+      open(context: OpenContext): Promise<Opened<T>>;
+    };
 
 // ─────────────────────────────────────────────
 // 容器
 // ─────────────────────────────────────────────
 
-export type ArcherState =
-  | 'created'
-  | 'starting'
-  | 'running'
-  | 'stopping'
-  | 'stopped'
-  | 'failed';
+export type ArcherState = 'created' | 'starting' | 'running' | 'stopping' | 'stopped' | 'failed';
 
 export interface StopOptions {
   /** 不提供表示不设停止预算 */
@@ -90,10 +108,7 @@ export interface Archer {
 export interface AgentManager {
   create(options: CreateAgentOptions): Promise<Agent>;
   get(agentId: string, options?: ReadOptions): Promise<Agent | null>;
-  list(
-    input?: AgentListInput,
-    options?: ReadOptions,
-  ): Promise<readonly Snapshot<AgentSummary>[]>;
+  list(input?: AgentListInput, options?: ReadOptions): Promise<readonly Snapshot<AgentSummary>[]>;
   remove(agentId: string): Promise<void>;
   rename(agentId: string, input: RenameAgentInput): Promise<void>;
   configureExecution(agentId: string, input: ConfigureExecutionInput): Promise<void>;
@@ -107,18 +122,9 @@ export interface AgentManager {
 }
 
 export interface TurnQueries {
-  get(
-    turnId: string,
-    options?: ReadOptions,
-  ): Promise<Snapshot<TurnSnapshot> | null>;
-  findByRequestId(
-    requestId: string,
-    options?: ReadOptions,
-  ): Promise<Snapshot<TurnSnapshot> | null>;
-  list(
-    input?: TurnListInput,
-    options?: ReadOptions,
-  ): Promise<readonly Snapshot<TurnSnapshot>[]>;
+  get(turnId: string, options?: ReadOptions): Promise<Snapshot<TurnSnapshot> | null>;
+  findByRequestId(requestId: string, options?: ReadOptions): Promise<Snapshot<TurnSnapshot> | null>;
+  list(input?: TurnListInput, options?: ReadOptions): Promise<readonly Snapshot<TurnSnapshot>[]>;
   events(
     turnId: string,
     input?: EventReadInput,
@@ -138,10 +144,7 @@ export interface Agent {
   abort(options?: AbortOptions): Promise<void>;
   wait(turnId: string, options?: WaitOptions): Promise<void>;
   getState(options?: ReadOptions): Promise<Snapshot<AgentSnapshot>>;
-  events(
-    input?: EventReadInput,
-    options?: ReadOptions,
-  ): Promise<readonly Snapshot<AgentEvent>[]>;
+  events(input?: EventReadInput, options?: ReadOptions): Promise<readonly Snapshot<AgentEvent>[]>;
   subscribe(listener: (event: AgentEvent) => void): () => void;
 }
 
@@ -200,6 +203,17 @@ export type {
 };
 
 /** 人工命令由入口鉴权保护，凭证只绑定指定的等待项。 */
-export const HumanTargetSchema = z.object({ turnId: z.string().min(1), effectId: z.string().min(1) }).strict();
-export const HumanReplySchema = HumanTargetSchema.extend({ token: z.string().min(1), approved: z.boolean(), response: z.string() }).strict();
-export const ReconcileInputSchema = HumanTargetSchema.extend({ decision: z.discriminatedUnion('kind', [z.object({ kind: z.literal('retry') }).strict(), z.object({ kind: z.literal('abandon'), reason: z.string().min(1) }).strict()]) }).strict();
+export const HumanTargetSchema = z
+  .object({ turnId: z.string().min(1), effectId: z.string().min(1) })
+  .strict();
+export const HumanReplySchema = HumanTargetSchema.extend({
+  token: z.string().min(1),
+  approved: z.boolean(),
+  response: z.string(),
+}).strict();
+export const ReconcileInputSchema = HumanTargetSchema.extend({
+  decision: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('retry') }).strict(),
+    z.object({ kind: z.literal('abandon'), reason: z.string().min(1) }).strict(),
+  ]),
+}).strict();

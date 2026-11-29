@@ -11,9 +11,15 @@ const readLibrary = (path: string) => readFileSync(new URL(path, library), 'utf8
 
 /** 逐条取出选择器最后命中的声明；同名规则合并，避免后出现的覆盖被漏检。 */
 function declarations(source: string, selector: string): string {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const matches = [...source.matchAll(new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`, 'g'))];
-  return matches.map(match => match[1]).join(';');
+  const normalizeAttributeQuotes = (css: string) =>
+    css.replace(/\[([\w-]+)=(['"])([\w-]+)\2\]/g, '[$1="$3"]');
+  const escaped = normalizeAttributeQuotes(selector).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matches = [
+    ...normalizeAttributeQuotes(source).matchAll(
+      new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`, 'g'),
+    ),
+  ];
+  return matches.map((match) => match[1]).join(';');
 }
 
 const TOKENS = [
@@ -37,7 +43,11 @@ it('强调色提供填充、文字、浅表面、边界、焦点与交互层级'
 
 const HOME_RULES: Array<[string, string, string]> = [
   ['navigation/navigation.css', '.chat-dot.running', '--accent'],
-  ['navigation/navigation.css', ".app-sidebar [data-sidebar='menu-button'][data-active] > svg:first-child", '--accent-muted'],
+  [
+    'navigation/navigation.css',
+    ".app-sidebar [data-sidebar='menu-button'][data-active] > svg:first-child",
+    '--accent-muted',
+  ],
   ['workspace/activity.css', '.composer-picker:focus-within', '--accent-border'],
   ['workspace/conversation.css', '.current-plan-dock li.is-current', '--accent-subtle'],
   ['workspace/composer.css', '.composer:focus-within', '--accent'],
@@ -76,38 +86,45 @@ it('当前阶段的图标和加载指示器跟随强调色，正文保持辅助�
 
 /** 视图页签与 Turn 摘要已收敛到 @archer/ui，强调色断言跟随组件所在文件。 */
 const LIBRARY_ACCENT_RULES: Array<[string, string, string]> = [
-  ['primitives/surfaces.css', '.ui-tabs button[aria-selected=\'true\']', '--accent-text'],
-  ['primitives/surfaces.css', '.ui-tabs button[aria-selected=\'true\']', '--accent'],
-  ['styles.css', '.archer-turn-summary[data-tone=\'running\'] strong', '--accent-text'],
+  ['primitives/surfaces.css', ".ui-tabs button[aria-selected='true']", '--accent-text'],
+  ['primitives/surfaces.css', ".ui-tabs button[aria-selected='true']", '--accent'],
+  ['styles.css', ".archer-turn-summary[data-tone='running'] strong", '--accent-text'],
 ];
 
 it('主页导航、当前活动、输入与主操作实际消费强调色', () => {
   for (const [file, selector, token] of HOME_RULES) {
-    expect(declarations(read(file), selector), `${file} ${selector} 缺少 ${token}`).toContain(`var(${token})`);
+    expect(declarations(read(file), selector), `${file} ${selector} 缺少 ${token}`).toContain(
+      `var(${token})`,
+    );
   }
   for (const [file, selector, token] of LIBRARY_ACCENT_RULES) {
-    expect(declarations(readLibrary(file), selector), `@archer/ui ${file} ${selector} 缺少 ${token}`).toContain(`var(${token})`);
+    expect(
+      declarations(readLibrary(file), selector),
+      `@archer/ui ${file} ${selector} 缺少 ${token}`,
+    ).toContain(`var(${token})`);
   }
   // 主操作按钮由 shadcn 变体消费 --color-primary，桥接层必须指向强调色。
   expect(readLibrary('theme/shadcn.css')).toContain('--color-primary: var(--accent);');
-  expect(readLibrary('theme/shadcn.css')).toContain('--color-primary-foreground: var(--on-accent);');
+  expect(readLibrary('theme/shadcn.css')).toContain(
+    '--color-primary-foreground: var(--on-accent);',
+  );
   // 发送键已收敛到共享输入区组件，强调色仍由默认按钮变体提供。
   for (const file of ['workspace/AgentDetail.tsx', 'workspace/NewAgentForm.tsx']) {
     expect(read(file), `${file} 发送键应使用共享发送键`).toContain('ComposerSendButton');
   }
   expect(read('workspace/ComposerPrompt.tsx')).toContain('className="send-button"');
-  expect(readLibrary('ai/PromptInput.tsx')).toContain('variant = "default"');
+  expect(readLibrary('ai/PromptInput.tsx')).toMatch(/\bvariant\s*=\s*(['"])default\1/);
 });
 
 it('会话选中使用中性浅表面，普通悬停保持中性', () => {
   const css = read('navigation/navigation.css');
   // 会话选中保持中性表面，避免与项目行的强调图标冲突。
-  expect(
-    declarations(css, '.app-sidebar [data-sidebar=\'menu-button\']:hover'),
-  ).toContain('var(--surface-hover)');
-  expect(
-    declarations(css, '.app-sidebar [data-sidebar=\'menu-sub-button\'][data-active]'),
-  ).toContain('var(--surface-selected)');
+  expect(declarations(css, ".app-sidebar [data-sidebar='menu-button']:hover")).toContain(
+    'var(--surface-hover)',
+  );
+  expect(declarations(css, ".app-sidebar [data-sidebar='menu-sub-button'][data-active]")).toContain(
+    'var(--surface-selected)',
+  );
   expect(declarations(css, '.search')).toContain('transparent');
   expect(css).not.toContain('inset 2px');
   // 不再维护第二套行与分组样式。
@@ -125,17 +142,22 @@ const SEMANTIC_RULES: Array<[string, string, string]> = [
 
 /** Turn 结束状态的语义色随统一摘要组件迁入 @archer/ui。 */
 const LIBRARY_SEMANTIC_RULES: Array<[string, string, string]> = [
-  ['styles.css', '.archer-turn-summary[data-status=\'completed\'] strong', '--success'],
-  ['styles.css', '.archer-turn-summary[data-status=\'failed\'] strong', '--danger'],
-  ['styles.css', '.archer-turn-summary[data-tone=\'warning\'] strong', '--warning'],
+  ['styles.css', ".archer-turn-summary[data-status='completed'] strong", '--success'],
+  ['styles.css', ".archer-turn-summary[data-status='failed'] strong", '--danger'],
+  ['styles.css', ".archer-turn-summary[data-tone='warning'] strong", '--warning'],
 ];
 
 it('成功、失败、警告与暂停仍使用独立语义色，运行状态不再占用固定蓝色', () => {
   for (const [file, selector, token] of SEMANTIC_RULES) {
-    expect(declarations(read(file), selector), `${file} ${selector} 缺少 ${token}`).toContain(`var(${token})`);
+    expect(declarations(read(file), selector), `${file} ${selector} 缺少 ${token}`).toContain(
+      `var(${token})`,
+    );
   }
   for (const [file, selector, token] of LIBRARY_SEMANTIC_RULES) {
-    expect(declarations(readLibrary(file), selector), `@archer/ui ${file} ${selector} 缺少 ${token}`).toContain(`var(${token})`);
+    expect(
+      declarations(readLibrary(file), selector),
+      `@archer/ui ${file} ${selector} 缺少 ${token}`,
+    ).toContain(`var(${token})`);
   }
   const allCss = [
     'navigation/navigation.css',
@@ -147,7 +169,9 @@ it('成功、失败、警告与暂停仍使用独立语义色，运行状态不�
     'panels/inspector.css',
     'primitives/surfaces.css',
     'theme/design-tokens.css',
-  ].map(read).join('\n');
+  ]
+    .map(read)
+    .join('\n');
   expect(allCss).not.toContain('--run-active');
 });
 

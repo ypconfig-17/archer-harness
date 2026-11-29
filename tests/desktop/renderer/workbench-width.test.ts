@@ -15,7 +15,8 @@ it('工作台可保存超过旧上限的宽度并在重新加载时恢复', asyn
   first.getState().setInspectorWidth(780);
   expect(first.getState().inspectorWidth).toBe(780);
   vi.resetModules();
-  const reopened = (await import('../../../apps/desktop/renderer/src/store/workbench')).useWorkbench;
+  const reopened = (await import('../../../apps/desktop/renderer/src/store/workbench'))
+    .useWorkbench;
   expect(reopened.getState().inspectorWidth).toBe(780);
   reopened.getState().setInspectorWidth(100);
   expect(reopened.getState().inspectorWidth).toBe(320);

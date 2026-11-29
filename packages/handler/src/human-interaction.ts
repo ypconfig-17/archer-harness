@@ -5,8 +5,13 @@ import type { EffectMiddleware } from './pipeline.js';
 export const withHumanInteraction: EffectMiddleware = (next) => async (effect, context) => {
   if (effect.type !== 'CALL' || effect.interaction !== 'human') return next(effect, context);
   if (!context.journal) throw new Error('Execution journal is required.');
-  if (context.targetError || context.target?.metadata.interaction !== 'human') return next(effect, context);
-  try { validateInput(context.target.metadata.inputSchema, effect.input); } catch { return next(effect, context); }
+  if (context.targetError || context.target?.metadata.interaction !== 'human')
+    return next(effect, context);
+  try {
+    validateInput(context.target.metadata.inputSchema, effect.input);
+  } catch {
+    return next(effect, context);
+  }
   await context.journal.suspend();
   return null;
 };

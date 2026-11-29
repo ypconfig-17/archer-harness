@@ -11,11 +11,11 @@ fs.open = async (...args) => {
       const read = handle.readFile.bind(handle);
       handle.readFile = async () => {
         process.send('locked');
-        await new Promise(resolve => process.once('message', resolve));
+        await new Promise((resolve) => process.once('message', resolve));
         return read();
       };
     } else {
-      handle.writeFile = async bytes => {
+      handle.writeFile = async (bytes) => {
         await handle.write(bytes.subarray(0, Math.floor(bytes.length / 2)));
         process.exit(23);
       };
@@ -26,7 +26,10 @@ fs.open = async (...args) => {
 syncBuiltinESMExports();
 const { JsonlAgentJournal } = await import('../../../packages/storage/dist/agent-journal.js');
 await new JsonlAgentJournal(directory).append({
-  agentId: 'a', expectedSeq: 1,
-  drafts: [{ scope: 'agent', event: { type: 'agent.renamed', data: { title: 'child', renamedAt: 100 } } }],
+  agentId: 'a',
+  expectedSeq: 1,
+  drafts: [
+    { scope: 'agent', event: { type: 'agent.renamed', data: { title: 'child', renamedAt: 100 } } },
+  ],
 });
 process.disconnect();

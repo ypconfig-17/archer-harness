@@ -10,7 +10,8 @@ export const SHELL_SCHEMA: SchemaDescriptor = {
     command: { type: 'string', description: 'Command to execute' },
     cwd: {
       type: 'string',
-      description: 'Initial working directory (workspace-relative or absolute inside it); does not isolate paths.',
+      description:
+        'Initial working directory (workspace-relative or absolute inside it); does not isolate paths.',
     },
     timeout: { type: 'number', description: 'Timeout in milliseconds' },
   },

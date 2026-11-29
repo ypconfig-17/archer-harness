@@ -10,15 +10,52 @@ import { PendingInteraction } from '../../../apps/desktop/renderer/src/ui/worksp
 
 function render(cwd?: string) {
   const query = new QueryClient();
-  const turn = { turnId: 't', pending: { kind: 'human', purpose: 'command', effectId: 'e', reason: 'Run command' } } as TurnSnapshot;
+  const turn = {
+    turnId: 't',
+    pending: { kind: 'human', purpose: 'command', effectId: 'e', reason: 'Run command' },
+  } as TurnSnapshot;
   const command = 'grep -rn "@Test" src/test | wc -l';
-  const events = [{ seq: 1, fact: { scope: 'turn', turnId: 't', event: { type: 'effect.created', data: {
-    effectId: 'e', effect: { type: 'CALL', target: { providerId: 'shell', capabilityId: 'bash', contractId: 'archer.tool@1', revision: 'v1' }, input: { command, ...(cwd ? { cwd } : {}) } },
-  } } } }] as TimelineEvent[];
+  const events = [
+    {
+      seq: 1,
+      fact: {
+        scope: 'turn',
+        turnId: 't',
+        event: {
+          type: 'effect.created',
+          data: {
+            effectId: 'e',
+            effect: {
+              type: 'CALL',
+              target: {
+                providerId: 'shell',
+                capabilityId: 'bash',
+                contractId: 'archer.tool@1',
+                revision: 'v1',
+              },
+              input: { command, ...(cwd ? { cwd } : {}) },
+            },
+          },
+        },
+      },
+    },
+  ] as TimelineEvent[];
   try {
-    return renderToStaticMarkup(createElement(QueryClientProvider, { client: query },
-      createElement(PendingInteraction, { agentId: 'a', turn, events, workspacePath: '/workspace' })));
-  } finally { query.clear(); }
+    return renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: query },
+        createElement(PendingInteraction, {
+          agentId: 'a',
+          turn,
+          events,
+          workspacePath: '/workspace',
+        }),
+      ),
+    );
+  } finally {
+    query.clear();
+  }
 }
 it('命令完整保留，目录参数与当前工作区区分，操作文案明确仅本次执行', () => {
   const explicit = render('/custom');
@@ -37,28 +74,60 @@ it('命令完整保留，目录参数与当前工作区区分，操作文案明�
 
 it('任务已结束时旧 pending 不再显示可操作表单，取消请求仍保留未知结果入口', () => {
   const query = new QueryClient();
-  const pending = { kind: 'reconcile', effectId: 'e', target: { providerId: 'shell', capabilityId: 'bash', contractId: 'archer.tool@1', revision: 'v1' } };
-  const html = (status: string, ended = false) => renderToStaticMarkup(createElement(QueryClientProvider, { client: query },
-    createElement(PendingInteraction, {
-      agentId: 'a',
-      turn: { turnId: 't', status, pending } as TurnSnapshot,
-      events: ended ? [{ fact: { scope: 'turn', turnId: 't', event: { type: 'turn.cancelled' } } }] as TimelineEvent[] : [],
-    })));
+  const pending = {
+    kind: 'reconcile',
+    effectId: 'e',
+    target: {
+      providerId: 'shell',
+      capabilityId: 'bash',
+      contractId: 'archer.tool@1',
+      revision: 'v1',
+    },
+  };
+  const html = (status: string, ended = false) =>
+    renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: query },
+        createElement(PendingInteraction, {
+          agentId: 'a',
+          turn: { turnId: 't', status, pending } as TurnSnapshot,
+          events: ended
+            ? ([
+                { fact: { scope: 'turn', turnId: 't', event: { type: 'turn.cancelled' } } },
+              ] as TimelineEvent[])
+            : [],
+        }),
+      ),
+    );
   try {
     expect(html('cancelled')).toBe('');
     expect(html('waiting', true)).toBe('');
     expect(html('cancelling')).toContain('外部操作结果未知');
     expect(html('cancelling')).toContain('明确重试原操作');
-  } finally { query.clear(); }
+  } finally {
+    query.clear();
+  }
 });
 
 it('人工确认使用单选项语义与继续含义，不把选择伪装成已提交答案', () => {
   const query = new QueryClient();
-  const turn = { turnId: 't', pending: {
-    kind: 'human', effectId: 'e', reason: '请选择冲突处理方式', options: ['优先用户目录', '合并两个 Skill'],
-  } } as TurnSnapshot;
-  const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: query },
-    createElement(PendingInteraction, { agentId: 'a', turn, events: [] })));
+  const turn = {
+    turnId: 't',
+    pending: {
+      kind: 'human',
+      effectId: 'e',
+      reason: '请选择冲突处理方式',
+      options: ['优先用户目录', '合并两个 Skill'],
+    },
+  } as TurnSnapshot;
+  const html = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client: query },
+      createElement(PendingInteraction, { agentId: 'a', turn, events: [] }),
+    ),
+  );
   try {
     expect(html).toContain('需要你的确认');
     expect(html).toContain('role="radiogroup"');
@@ -66,5 +135,7 @@ it('人工确认使用单选项语义与继续含义，不把选择伪装成已�
     expect(html).toContain('aria-checked="false"');
     expect(html).toContain('确认并继续');
     expect(html).not.toContain('已回答');
-  } finally { query.clear(); }
+  } finally {
+    query.clear();
+  }
 });

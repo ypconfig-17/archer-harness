@@ -106,22 +106,24 @@ export function scopeCamp(parent: Camp, policy: CampScopePolicy): Camp {
       return result;
     },
     list<I, M extends object>(contract: Contract<I, M>) {
-      return parent
-        .list(contract)
-        .filter((entry) =>
-          allowed({
-            ref: entry.ref,
-            metadata: entry.metadata as unknown as CapabilityDescriptor['metadata'],
-          }),
-        );
+      return parent.list(contract).filter((entry) =>
+        allowed({
+          ref: entry.ref,
+          metadata: entry.metadata as unknown as CapabilityDescriptor['metadata'],
+        }),
+      );
     },
     resolve<I, M extends object>(ref: CapabilityRef, contract: Contract<I, M>): I {
       const descriptor = findDescriptor(ref);
       if (!descriptor || !allowed(descriptor)) {
-        throw new ArcherError('CAPABILITY_UNAVAILABLE', 'Capability is outside the scoped Camp view.', {
-          providerId: ref.providerId,
-          capabilityId: ref.capabilityId,
-        });
+        throw new ArcherError(
+          'CAPABILITY_UNAVAILABLE',
+          'Capability is outside the scoped Camp view.',
+          {
+            providerId: ref.providerId,
+            capabilityId: ref.capabilityId,
+          },
+        );
       }
       return parent.resolve(ref, contract);
     },
@@ -129,7 +131,10 @@ export function scopeCamp(parent: Camp, policy: CampScopePolicy): Camp {
       return parent.acquire();
     },
     async refreshProvider() {
-      throw new ArcherError('PERMISSION_DENIED', 'Scoped Camp view cannot refresh parent providers.');
+      throw new ArcherError(
+        'PERMISSION_DENIED',
+        'Scoped Camp view cannot refresh parent providers.',
+      );
     },
     async close() {
       // 借用视图不拥有父容器资源，关闭父容器由宿主负责。

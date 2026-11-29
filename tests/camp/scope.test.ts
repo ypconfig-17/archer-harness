@@ -1,7 +1,17 @@
 /** scopeCamp 受限能力视图：隐藏列表、拦截越权 resolve、共享借用计数、隔离 close/refresh。 */
 import { describe, expect, it } from 'vitest';
 import { ArcherError } from '@archer/contracts';
-import { createCamp, offer, provider, scopeCamp, skill, tool, INFERENCE, TOOL, SKILL } from '@archer/camp';
+import {
+  createCamp,
+  offer,
+  provider,
+  scopeCamp,
+  skill,
+  tool,
+  INFERENCE,
+  TOOL,
+  SKILL,
+} from '@archer/camp';
 
 describe('scopeCamp 能力视图裁剪', () => {
   it('按策略过滤只读工具与技能，并在 resolve 边界拒绝越权引用', async () => {
@@ -29,7 +39,11 @@ describe('scopeCamp 能力视图裁剪', () => {
           }),
         }),
         provider('ai', {
-          model: offer(INFERENCE, { description: 'Model' }, { infer: async () => ({ content: '' }) }),
+          model: offer(
+            INFERENCE,
+            { description: 'Model' },
+            { infer: async () => ({ content: '' }) },
+          ),
         }),
       ],
     });
@@ -45,7 +59,9 @@ describe('scopeCamp 能力视图裁剪', () => {
 
       expect(() => scoped.resolve(writeRef, TOOL)).toThrowError(ArcherError);
       expect(() => scoped.resolve(skillRef, SKILL)).toThrowError('outside the scoped Camp view');
-      await expect(scoped.refreshProvider('fs')).rejects.toThrowError('cannot refresh parent providers');
+      await expect(scoped.refreshProvider('fs')).rejects.toThrowError(
+        'cannot refresh parent providers',
+      );
 
       // 关闭借用视图不应关闭父 Camp
       await scoped.close();

@@ -6,10 +6,13 @@ import { expect, it, vi } from 'vitest';
 import { useReviewScroll } from '../../../apps/desktop/renderer/src/hooks/use-review-scroll';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-vi.stubGlobal('ResizeObserver', class {
-  observe() {}
-  disconnect() {}
-});
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    observe() {}
+    disconnect() {}
+  },
+);
 
 function Reader({ identity }: { identity: string }) {
   const ref = useReviewScroll(identity);

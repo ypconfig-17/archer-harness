@@ -108,9 +108,7 @@ export function applyLifecycle(
     }
     case 'steering.consumed':
     case 'steering.unapplied': {
-      const index = state.pendingSteering.findIndex(
-        (item) => item.inputId === fact.data.inputId,
-      );
+      const index = state.pendingSteering.findIndex((item) => item.inputId === fact.data.inputId);
       if (index < 0) corrupt(`steer 事实引用了不在待处理集合中的输入：${fact.data.inputId}`);
       state.pendingSteering.splice(index, 1);
       break;

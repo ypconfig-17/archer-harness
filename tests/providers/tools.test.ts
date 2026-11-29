@@ -2,14 +2,7 @@
  * 工具目录测试：目录发现、读写编辑、搜索、路径边界与 Shell 开关。
  */
 
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -32,8 +25,16 @@ async function makeWorkspace(): Promise<Workspace> {
   await mkdir(join(root, 'node_modules', 'pkg'), { recursive: true });
   await writeFile(join(root, 'README.md'), '# 示例\n\n第二行\n', 'utf-8');
   await writeFile(join(root, 'src', 'index.ts'), 'export const x = 1;\n', 'utf-8');
-  await writeFile(join(root, 'src', 'util.ts'), 'export function add(a: number, b: number) {\n  return a + b;\n}\n', 'utf-8');
-  await writeFile(join(root, 'node_modules', 'pkg', 'index.ts'), 'export const hidden = true;\n', 'utf-8');
+  await writeFile(
+    join(root, 'src', 'util.ts'),
+    'export function add(a: number, b: number) {\n  return a + b;\n}\n',
+    'utf-8',
+  );
+  await writeFile(
+    join(root, 'node_modules', 'pkg', 'index.ts'),
+    'export const hidden = true;\n',
+    'utf-8',
+  );
   await writeFile(join(root, 'crlf.txt'), 'const a = 1;\r\nconst b = 2;\r\n', 'utf-8');
   await writeFile(join(root, 'blob.bin'), Buffer.from([0x61, 0x00, 0x62]));
   await writeFile(join(parent, 'outside.txt'), 'outside\n', 'utf-8');
@@ -41,8 +42,12 @@ async function makeWorkspace(): Promise<Workspace> {
   return { parent, root };
 }
 
-interface Environment { files: FileAccess }
-function createEnvironment(root: string): Environment { return { files: workspaceFiles({ cwd: root, access: 'edit' }, signal) }; }
+interface Environment {
+  files: FileAccess;
+}
+function createEnvironment(root: string): Environment {
+  return { files: workspaceFiles({ cwd: root, access: 'edit' }, signal) };
+}
 async function invoke(environment: Environment, id: string, input: unknown) {
   const contribution = toolsProvider().capabilities[id]!;
   const metadata = TOOL.metadata.parse(contribution.metadata);
@@ -52,18 +57,24 @@ async function invoke(environment: Environment, id: string, input: unknown) {
 
 const signal = new AbortController().signal;
 
-async function callTool(
-  environment: Environment,
-  tool: string,
-  payload: unknown,
-): Promise<string> {
+async function callTool(environment: Environment, tool: string, payload: unknown): Promise<string> {
   const result = await invoke(environment, tool, payload);
   return (result as { output: string }).output;
 }
 
-async function failTool(environment: Environment, tool: string, payload: unknown): Promise<{ code: string; message: string }> {
-  try { await invoke(environment, tool, payload); }
-  catch (error) { return { code: (error as { code?: string }).code ?? 'PROVIDER_ERROR', message: (error as Error).message }; }
+async function failTool(
+  environment: Environment,
+  tool: string,
+  payload: unknown,
+): Promise<{ code: string; message: string }> {
+  try {
+    await invoke(environment, tool, payload);
+  } catch (error) {
+    return {
+      code: (error as { code?: string }).code ?? 'PROVIDER_ERROR',
+      message: (error as Error).message,
+    };
+  }
   throw new Error('Expected failure.');
 }
 
@@ -229,15 +240,33 @@ describe('搜索工具', () => {
 describe('节点取消语义', () => {
   it('已取消时拒绝调用，不开始工具执行', async () => {
     const { root } = await makeWorkspace();
-    await expect(invoke({ files: workspaceFiles({ cwd: root, access: 'edit' }, AbortSignal.abort()) }, 'read', { path: 'README.md' })).rejects.toThrow('cancelled');
+    await expect(
+      invoke(
+        { files: workspaceFiles({ cwd: root, access: 'edit' }, AbortSignal.abort()) },
+        'read',
+        { path: 'README.md' },
+      ),
+    ).rejects.toThrow('cancelled');
   });
 });
 
 it('编辑结果记录实际的原文和写入内容，供历史 diff 使用', async () => {
   const workspace = await makeWorkspace();
   const environment = createEnvironment(workspace.root);
-  const result = await invoke(environment, 'edit', { path: 'src/index.ts', old_string: 'x = 1', new_string: 'x = 2' });
-  expect(result).toMatchObject({ metadata: { fileChange: { path: 'src/index.ts', before: 'export const x = 1;\n', after: 'export const x = 2;\n' } } });
+  const result = await invoke(environment, 'edit', {
+    path: 'src/index.ts',
+    old_string: 'x = 1',
+    new_string: 'x = 2',
+  });
+  expect(result).toMatchObject({
+    metadata: {
+      fileChange: {
+        path: 'src/index.ts',
+        before: 'export const x = 1;\n',
+        after: 'export const x = 2;\n',
+      },
+    },
+  });
   await writeFile(join(workspace.root, 'src', 'index.ts'), 'external change');
   expect(result).toMatchObject({ metadata: { fileChange: { after: 'export const x = 2;\n' } } });
 });
@@ -246,9 +275,13 @@ it('无 Git 的整体写入回执保留原文、连续写入和确认新增', as
   const { root } = await makeWorkspace();
   const environment = createEnvironment(root);
   const first = await invoke(environment, 'write', { path: 'src/index.ts', content: 'second\n' });
-  expect(first).toMatchObject({ metadata: { fileChange: { before: 'export const x = 1;\n', after: 'second\n' } } });
+  expect(first).toMatchObject({
+    metadata: { fileChange: { before: 'export const x = 1;\n', after: 'second\n' } },
+  });
   const second = await invoke(environment, 'write', { path: 'src/index.ts', content: 'third\n' });
-  expect(second).toMatchObject({ metadata: { fileChange: { before: 'second\n', after: 'third\n' } } });
+  expect(second).toMatchObject({
+    metadata: { fileChange: { before: 'second\n', after: 'third\n' } },
+  });
   const added = await invoke(environment, 'write', { path: 'new.ts', content: 'new\n' });
   expect(added).toMatchObject({ metadata: { fileChange: { before: null, after: 'new\n' } } });
 });
@@ -256,6 +289,9 @@ it('无 Git 的整体写入回执保留原文、连续写入和确认新增', as
 it('超限旧文件不把原文省略伪装为空', async () => {
   const { root } = await makeWorkspace();
   await writeFile(join(root, 'large.txt'), 'x'.repeat(256 * 1024 + 1));
-  const result = await invoke(createEnvironment(root), 'write', { path: 'large.txt', content: 'small' });
+  const result = await invoke(createEnvironment(root), 'write', {
+    path: 'large.txt',
+    content: 'small',
+  });
   expect(result).not.toHaveProperty('metadata.fileChange.before');
 });

@@ -12,5 +12,9 @@ export function toolPath(input: string): string {
   if (input.includes('\0') || input.includes('\\') || input.split('/').includes('..')) {
     throw new ToolInputError('Invalid workspace file path.', 'PATH_INVALID');
   }
-  return input === '/' ? '/' : input === '.' ? '.' : input.replace(/^\.\//, '').replace(/\/$/, '') || '.';
+  return input === '/'
+    ? '/'
+    : input === '.'
+      ? '.'
+      : input.replace(/^\.\//, '').replace(/\/$/, '') || '.';
 }

@@ -4,12 +4,7 @@
  * 只生成草稿与命令，不直接执行 I/O 或持久化；提交成功后由 Runtime 分发。
  */
 
-import type {
-  AgentInput,
-  CreateAgentOptions,
-  InferConfig,
-  TurnLimits,
-} from '@archer/contracts';
+import type { AgentInput, CreateAgentOptions, InferConfig, TurnLimits } from '@archer/contracts';
 import {
   ArcherError,
   agentInputMessage,

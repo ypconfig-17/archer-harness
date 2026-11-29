@@ -33,8 +33,8 @@ export function validateContextHandoff(content: string, _source?: readonly Messa
     try {
       const parsed = JSON.parse(trimmed) as { kind?: unknown; reason?: unknown };
       if (
-        parsed?.kind === 'no-handoff'
-        && (parsed.reason === 'no-useful-information' || parsed.reason === 'insufficient-evidence')
+        parsed?.kind === 'no-handoff' &&
+        (parsed.reason === 'no-useful-information' || parsed.reason === 'insufficient-evidence')
       ) {
         throw new ContextHandoffUnavailable(parsed.reason);
       }
@@ -44,7 +44,7 @@ export function validateContextHandoff(content: string, _source?: readonly Messa
   }
 
   const hasSectionHeading = /^##\s+\S+/m.test(trimmed);
-  const nonEmptyLines = trimmed.split(/\r?\n/).filter(line => line.trim().length > 0);
+  const nonEmptyLines = trimmed.split(/\r?\n/).filter((line) => line.trim().length > 0);
   if (!hasSectionHeading && (nonEmptyLines.length < 2 || trimmed.length < 32)) {
     throw new Error('Handoff lacks structured summary content.');
   }

@@ -38,9 +38,7 @@ export const KernelErrorSchema = z.object({
 export type KernelError = z.infer<typeof KernelErrorSchema>;
 
 /** 纯函数统一使用的显式结果类型；失败不抛异常 */
-export type Result<T, E = KernelError> =
-  | { ok: true; value: T }
-  | { ok: false; error: E };
+export type Result<T, E = KernelError> = { ok: true; value: T } | { ok: false; error: E };
 
 /** 构造成功结果 */
 export function ok<T>(value: T): Result<T, never> {

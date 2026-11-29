@@ -6,12 +6,7 @@
  * 这里只声明鉴权方式，不持有密钥。
  */
 
-import type {
-  Api,
-  ApiKeyAuth,
-  Model,
-  Provider,
-} from '@earendil-works/pi-ai';
+import type { Api, ApiKeyAuth, Model, Provider } from '@earendil-works/pi-ai';
 import { createProvider } from '@earendil-works/pi-ai/models';
 import type { ResolvedPiRoute } from './config.js';
 import { catalogProvider } from './catalog.js';
@@ -37,10 +32,11 @@ export interface PiProviderSpec {
 function harnessApiKeyAuth(name: string): ApiKeyAuth {
   return {
     name,
-    resolve: ({ credential }) => Promise.resolve({
-      auth: credential?.key === undefined ? {} : { apiKey: credential.key },
-      source: name,
-    }),
+    resolve: ({ credential }) =>
+      Promise.resolve({
+        auth: credential?.key === undefined ? {} : { apiKey: credential.key },
+        source: name,
+      }),
   };
 }
 
@@ -96,8 +92,8 @@ export function buildPiProvider(route: ResolvedPiRoute, hostCanResolveKey = fals
   if (route.api === undefined) {
     throw new PiInferenceError(
       'CONFIG_INVALID',
-      `服务「${route.provider}」不在内置模型目录中，必须填写协议；`
-      + `可用协议：${Object.keys(PI_PROTOCOLS).join(', ')}`,
+      `服务「${route.provider}」不在内置模型目录中，必须填写协议；` +
+        `可用协议：${Object.keys(PI_PROTOCOLS).join(', ')}`,
     );
   }
 

@@ -9,5 +9,10 @@ export function validateInput(schema: SchemaDescriptor, input: JsonValue): void 
 }
 /** 能力明确拒绝本次操作，确认没有不确定副作用。 */
 export class OperationRejected extends Error {
-  constructor(message: string, readonly code: string = 'PROVIDER_ERROR') { super(message); }
+  constructor(
+    message: string,
+    readonly code: string = 'PROVIDER_ERROR',
+  ) {
+    super(message);
+  }
 }

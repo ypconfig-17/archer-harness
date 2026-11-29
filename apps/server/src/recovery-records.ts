@@ -40,7 +40,10 @@ export class RecoveryRecords {
       const isolated = join(this.directory, 'isolated-agents');
       await mkdir(isolated, { recursive: true });
       const target = await mkdtemp(join(isolated, `${agentId}-`));
-      await rename(join(this.directory, 'agents', `${agentId}.jsonl`), join(target, `${agentId}.jsonl`));
+      await rename(
+        join(this.directory, 'agents', `${agentId}.jsonl`),
+        join(target, `${agentId}.jsonl`),
+      );
       // 移动成功后才清除诊断，失败保留原有处理入口。
       this.failures.delete(agentId);
     } finally {

@@ -42,8 +42,7 @@ export function StackTrace({
                 <li
                   className="ui-stack-frame"
                   key={
-                    frame.id ??
-                    `${frame.file}:${frame.line ?? ''}:${frame.column ?? ''}:${index}`
+                    frame.id ?? `${frame.file}:${frame.line ?? ''}:${frame.column ?? ''}:${index}`
                   }
                 >
                   <span className="ui-stack-frame-index" aria-hidden="true">

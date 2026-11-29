@@ -65,9 +65,10 @@ export async function* openSseStream(
           const chunk = await reader.read();
           if (chunk.done) break;
           for (const message of sse.push(text.decode(chunk.value, { stream: true }))) {
-            const seq = options.streamId === undefined || message.id === undefined
-              ? null
-              : parseSseEventId(message.id, options.streamId);
+            const seq =
+              options.streamId === undefined || message.id === undefined
+                ? null
+                : parseSseEventId(message.id, options.streamId);
             if (seq !== null) afterSeq = seq;
             yield message;
           }

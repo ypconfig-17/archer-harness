@@ -26,6 +26,8 @@ export function Popover({
   className = '',
   role,
   contentRef,
+  open: controlledOpen,
+  side = 'bottom',
   onOpenChange,
   onKeyDown,
   onClick,
@@ -36,12 +38,15 @@ export function Popover({
   className?: string;
   role?: string;
   contentRef?: RefObject<HTMLDivElement | null>;
+  open?: boolean;
+  side?: 'top' | 'bottom';
   onOpenChange?(open: boolean): void;
   onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
   onClick?: MouseEventHandler<HTMLDivElement>;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
   const triggerProps: PopoverTriggerProps = {
     id: `${id}-trigger`,
     'aria-expanded': open,
@@ -49,15 +54,30 @@ export function Popover({
     'aria-haspopup': 'dialog',
   };
   return (
-    <Primitive.Root open={open} onOpenChange={next => {
-      setOpen(next);
-      onOpenChange?.(next);
-    }}>
-      <Primitive.Trigger render={
-        trigger ? trigger(triggerProps) as ReactElement : <Button variant="secondary">{label}</Button>
-      } />
+    <Primitive.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (controlledOpen === undefined) setLocalOpen(next);
+        onOpenChange?.(next);
+      }}
+    >
+      <Primitive.Trigger
+        render={
+          trigger ? (
+            (trigger(triggerProps) as ReactElement)
+          ) : (
+            <Button variant="secondary">{label}</Button>
+          )
+        }
+      />
       <Primitive.Portal>
-        <Primitive.Positioner sideOffset={8} align="start" collisionPadding={8} className="ui-popover-positioner">
+        <Primitive.Positioner
+          side={side}
+          sideOffset={8}
+          align="start"
+          collisionPadding={8}
+          className="ui-popover-positioner"
+        >
           <Primitive.Popup
             ref={contentRef}
             id={id}

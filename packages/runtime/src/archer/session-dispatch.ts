@@ -71,7 +71,12 @@ export interface DispatchHost {
     chunk: InferenceChunk,
     phase?: 'generating' | 'settled' | 'interrupted',
   ): void;
-  getLatestProgress(): { effectId: string; phase: string; content: string; reasoning?: string } | null;
+  getLatestProgress(): {
+    effectId: string;
+    phase: string;
+    content: string;
+    reasoning?: string;
+  } | null;
   suspend(effectId: string): Promise<void>;
   maybeConsumeQueue(): Promise<void>;
 }
@@ -137,10 +142,7 @@ async function approveCommand(host: DispatchHost, plan: DispatchPlan): Promise<b
       turn.allowShell &&
       !effect.commandApproved &&
       turn.commandMode !== 'full' &&
-      !(
-        turn.commandMode === 'auto' &&
-        automaticallyApproved(effect.effect.input, process.platform)
-      )
+      !(turn.commandMode === 'auto' && automaticallyApproved(effect.effect.input, process.platform))
     ) {
       const now = host.getClock()();
       const hash = createHash('sha256').update(randomBytes(32)).digest('hex');
@@ -189,7 +191,11 @@ function prepareDispatch(host: DispatchHost, effectId: string): DispatchPlan | n
       try {
         for (const item of effect.effect.calls) {
           try {
-            const target = resolveCall(camp, { type: 'CALL', target: item.target, input: item.input });
+            const target = resolveCall(camp, {
+              type: 'CALL',
+              target: item.target,
+              input: item.input,
+            });
             batchTargets.push(target);
             batchErrors.push(null);
           } catch (error) {
@@ -297,7 +303,9 @@ async function executeModelRequest(
   const commitFact = async (build: (builder: DraftBuilder) => void) =>
     host.withLock(async () => {
       if (host.hasFault()) {
-        throw new ExecutionCommitError(new ArcherError('CONFLICT', '会话已隔离，不能继续提交模型请求'));
+        throw new ExecutionCommitError(
+          new ArcherError('CONFLICT', '会话已隔离，不能继续提交模型请求'),
+        );
       }
       const builder = new DraftBuilder(host.getState());
       build(builder);

@@ -27,7 +27,11 @@ export interface FileWriteInput {
 export interface FileAccess {
   inspect(path: string): Promise<Result<FileReadResult, KernelError>>;
   list(path: string): Promise<Result<readonly FileEntry[], KernelError>>;
-  write(path: string, content: string, expectedRevision?: string | null): Promise<Result<FileWriteResult, KernelError>>;
+  write(
+    path: string,
+    content: string,
+    expectedRevision?: string | null,
+  ): Promise<Result<FileWriteResult, KernelError>>;
 }
 
 export const FileReadResultSchema = z.object({

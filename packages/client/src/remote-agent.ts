@@ -64,15 +64,11 @@ export async function* watchAgentEvents(
   options: WatchOptions,
 ): AsyncGenerator<Snapshot<AgentEvent>, void, void> {
   let lastSeq = options.afterSeq;
-  for await (const message of openSseStream(
-    http,
-    `/api/agents/${segment(agentId)}/events/stream`,
-    {
-      streamId: agentId,
-      afterSeq: options.afterSeq,
-      ...(options.signal === undefined ? {} : { signal: options.signal }),
-    },
-  )) {
+  for await (const message of openSseStream(http, `/api/agents/${segment(agentId)}/events/stream`, {
+    streamId: agentId,
+    afterSeq: options.afterSeq,
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  })) {
     const event = parseAgentEvent(message);
     if (!event || event.seq <= lastSeq) continue;
     lastSeq = event.seq;
@@ -120,10 +116,7 @@ export class RemoteTurnQueries implements TurnQueries {
     private readonly agentId: string,
   ) {}
 
-  async get(
-    turnId: string,
-    options: ReadOptions = {},
-  ): Promise<Snapshot<TurnSnapshot> | null> {
+  async get(turnId: string, options: ReadOptions = {}): Promise<Snapshot<TurnSnapshot> | null> {
     try {
       return await this.http.request<Snapshot<TurnSnapshot>>(
         `/api/agents/${segment(this.agentId)}/turns/${segment(turnId)}`,
@@ -177,18 +170,12 @@ export class RemoteTurnQueries implements TurnQueries {
     );
   }
 
-  watch(
-    turnId: string,
-    options: WatchOptions,
-  ): AsyncIterable<Snapshot<TurnEvent>> {
+  watch(turnId: string, options: WatchOptions): AsyncIterable<Snapshot<TurnEvent>> {
     return watchTurnEvents(this.http, this.agentId, turnId, options);
   }
 }
 
-function submitBody(
-  input: AgentInput,
-  options: SubmitOptions,
-): Record<string, unknown> {
+function submitBody(input: AgentInput, options: SubmitOptions): Record<string, unknown> {
   return {
     input,
     ...(options.requestId === undefined ? {} : { requestId: options.requestId }),
@@ -213,11 +200,7 @@ export class RemoteAgent implements Agent {
     this.turns = new RemoteTurnQueries(http, id);
   }
 
-  private async command(
-    pathname: string,
-    body: unknown,
-    signal?: AbortSignal,
-  ): Promise<void> {
+  private async command(pathname: string, body: unknown, signal?: AbortSignal): Promise<void> {
     try {
       await this.http.request<void>(`/api/agents/${segment(this.id)}${pathname}`, {
         method: 'POST',
@@ -266,11 +249,7 @@ export class RemoteAgent implements Agent {
   }
 
   async wait(turnId: string, options: WaitOptions = {}): Promise<void> {
-    await this.command(
-      `/turns/${segment(turnId)}/wait`,
-      {},
-      options.signal,
-    );
+    await this.command(`/turns/${segment(turnId)}/wait`, {}, options.signal);
   }
 
   getState(options: ReadOptions = {}): Promise<Snapshot<AgentSnapshot>> {

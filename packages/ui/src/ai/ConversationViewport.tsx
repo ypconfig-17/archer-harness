@@ -4,7 +4,13 @@ import { ScrollArea } from '../primitives/ScrollArea.js';
 import { Button } from '../primitives/Surface.js';
 
 /** 仅底部阅读跟随尺寸与流式内容变化；向前加载历史时用高度差保留阅读位置。 */
-export function ConversationViewport({ children, historyKey }: { children: ReactNode; historyKey?: string }) {
+export function ConversationViewport({
+  children,
+  historyKey,
+}: {
+  children: ReactNode;
+  historyKey?: string;
+}) {
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -67,10 +73,10 @@ export function ConversationViewport({ children, historyKey }: { children: React
           className: 'archer-viewport',
           tabIndex: 0,
           'aria-label': '对话记录',
-          onWheel: event => {
+          onWheel: (event) => {
             if (event.deltaY < 0) following.current = false;
           },
-          onScroll: event => {
+          onScroll: (event) => {
             const node = event.currentTarget;
             const near = node.scrollHeight - node.scrollTop - node.clientHeight < 48;
             following.current = near;

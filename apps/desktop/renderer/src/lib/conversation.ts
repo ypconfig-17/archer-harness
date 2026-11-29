@@ -1,17 +1,29 @@
 /** 已提交事件的纯展示投影，不负责执行与调度。 */
-import type { AgentEvent, Effect, EffectType, Snapshot, InferEffect, InferResult, ImageBlock } from '@archer/contracts';
+import type {
+  AgentEvent,
+  Effect,
+  EffectType,
+  Snapshot,
+  InferEffect,
+  InferResult,
+  ImageBlock,
+} from '@archer/contracts';
 import { inputText, type DisplayInput } from './format';
 
 /** 用户气泡直接渲染图片缩略图，不再保留冗余的 `[image]` 文本占位。 */
 function userMessageText(input: DisplayInput): string {
   if (typeof input === 'string') return input;
-  const nonImageBlocks = input.content.filter(block => block.type !== 'image');
+  const nonImageBlocks = input.content.filter((block) => block.type !== 'image');
   return nonImageBlocks.length > 0 ? inputText({ content: nonImageBlocks }) : '';
 }
 
 export type TimelineEvent = Snapshot<AgentEvent>;
-type AgentScopeEvent = Omit<TimelineEvent, 'fact'> & { fact: Extract<TimelineEvent['fact'], { scope: 'agent' }> };
-type TurnScopeEvent = Omit<TimelineEvent, 'fact'> & { fact: Extract<TimelineEvent['fact'], { scope: 'turn' }> };
+type AgentScopeEvent = Omit<TimelineEvent, 'fact'> & {
+  fact: Extract<TimelineEvent['fact'], { scope: 'agent' }>;
+};
+type TurnScopeEvent = Omit<TimelineEvent, 'fact'> & {
+  fact: Extract<TimelineEvent['fact'], { scope: 'turn' }>;
+};
 type TurnFactView = TurnScopeEvent['fact']['event'];
 type InputCommand = Extract<
   AgentScopeEvent['fact']['event'],
@@ -24,11 +36,7 @@ type TerminalFact = Extract<
 type EffectEnd = Extract<
   TurnFactView,
   {
-    type:
-      | 'effect.completed'
-      | 'effect.failed'
-      | 'effect.cancelled'
-      | 'effect.unknown';
+    type: 'effect.completed' | 'effect.failed' | 'effect.cancelled' | 'effect.unknown';
   }
 >;
 
@@ -101,7 +109,10 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
             seq: event.seq,
             label: COMMAND_LABEL[fact.data.command],
             text: userMessageText(fact.data.input),
-            images: typeof fact.data.input === 'string' ? [] : fact.data.input.content.filter(block => block.type === 'image'),
+            images:
+              typeof fact.data.input === 'string'
+                ? []
+                : fact.data.input.content.filter((block) => block.type === 'image'),
             at: fact.data.receivedAt,
           });
           break;
@@ -119,7 +130,10 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
             seq: event.seq,
             label: '引导',
             text: userMessageText(fact.data.input),
-            images: typeof fact.data.input === 'string' ? [] : fact.data.input.content.filter(block => block.type === 'image'),
+            images:
+              typeof fact.data.input === 'string'
+                ? []
+                : fact.data.input.content.filter((block) => block.type === 'image'),
             at: fact.data.receivedAt,
           });
           break;
@@ -171,7 +185,13 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
     switch (fact.type) {
       case 'turn.created': {
         const note = [
-          fact.data.allowShell ? fact.data.commandMode === 'full' ? '完全访问' : fact.data.commandMode === 'auto' ? '自动审批' : '每次询问' : null,
+          fact.data.allowShell
+            ? fact.data.commandMode === 'full'
+              ? '完全访问'
+              : fact.data.commandMode === 'auto'
+                ? '自动审批'
+                : '每次询问'
+            : null,
           fact.data.limits?.maxInferenceSteps !== undefined
             ? `最多 ${fact.data.limits.maxInferenceSteps} 步`
             : null,
@@ -191,7 +211,13 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
         break;
       }
       case 'turn.authorization.changed':
-        items.push({ kind: 'notice', seq: event.seq, turnId, text: `命令授权已调整：${!fact.data.allowShell ? '关闭' : fact.data.commandMode === 'full' ? '完全访问' : fact.data.commandMode === 'auto' ? '自动审批' : '每次询问'}`, tone: 'info' });
+        items.push({
+          kind: 'notice',
+          seq: event.seq,
+          turnId,
+          text: `命令授权已调整：${!fact.data.allowShell ? '关闭' : fact.data.commandMode === 'full' ? '完全访问' : fact.data.commandMode === 'auto' ? '自动审批' : '每次询问'}`,
+          tone: 'info',
+        });
         break;
       case 'turn.status':
         if (fact.data.status === 'waiting') {
@@ -235,17 +261,32 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
       }
       case 'effect.started': {
         const entry = entries.get(fact.data.effectId);
-        if (entry) { entry.effectType = fact.data.effectType; entry.started = true; entry.startedAt = fact.data.startedAt; entry.attempt = fact.data.attempt; delete entry.end; }
+        if (entry) {
+          entry.effectType = fact.data.effectType;
+          entry.started = true;
+          entry.startedAt = fact.data.startedAt;
+          entry.attempt = fact.data.attempt;
+          delete entry.end;
+        }
         break;
       }
       case 'inference.requested': {
         const entry = entries.get(fact.data.effectId);
-        if (entry) (entry.inferenceRequests ??= []).push({ requestId: fact.data.requestId, requestedAt: fact.data.requestedAt, attempt: entry.attempt, purpose: fact.data.purpose, request: fact.data.request });
+        if (entry)
+          (entry.inferenceRequests ??= []).push({
+            requestId: fact.data.requestId,
+            requestedAt: fact.data.requestedAt,
+            attempt: entry.attempt,
+            purpose: fact.data.purpose,
+            request: fact.data.request,
+          });
         break;
       }
       case 'inference.responded':
       case 'inference.request.failed': {
-        const request = entries.get(fact.data.effectId)?.inferenceRequests?.find(item => item.requestId === fact.data.requestId);
+        const request = entries
+          .get(fact.data.effectId)
+          ?.inferenceRequests?.find((item) => item.requestId === fact.data.requestId);
         if (request) {
           if (fact.type === 'inference.responded') request.result = fact.data.result;
           else request.failed = true;
@@ -254,7 +295,9 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
       }
       case 'context.compacted': {
         // 只有采用事实才能表示整理成功，收到模型响应本身不代表摘要可用。
-        const request = entries.get(fact.data.effectId)?.inferenceRequests?.find(item => item.requestId === fact.data.requestId);
+        const request = entries
+          .get(fact.data.effectId)
+          ?.inferenceRequests?.find((item) => item.requestId === fact.data.requestId);
         if (request) {
           request.adopted = true;
           request.summary = fact.data.summary;
@@ -305,4 +348,3 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
 
   return items;
 }
-

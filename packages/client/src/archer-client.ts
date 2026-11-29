@@ -52,7 +52,9 @@ export class ArcherClient implements AgentManager {
     return this.http.request('/api/skills/library');
   }
 
-  addSkill(content: string): Promise<{ name: string; path: string; activation: 'restart-required' }> {
+  addSkill(
+    content: string,
+  ): Promise<{ name: string; path: string; activation: 'restart-required' }> {
     return this.http.request('/api/skills/library', {
       method: 'POST',
       body: JSON.stringify({ content }),
@@ -64,9 +66,16 @@ export class ArcherClient implements AgentManager {
     return this.http.request(this.skillPath(ref), options.signal ? { signal: options.signal } : {});
   }
 
-  skillResource(ref: CapabilityRef, path: string, options: ReadOptions = {}): Promise<SkillResourceDocument> {
+  skillResource(
+    ref: CapabilityRef,
+    path: string,
+    options: ReadOptions = {},
+  ): Promise<SkillResourceDocument> {
     const query = new URLSearchParams({ path });
-    return this.http.request(`${this.skillPath(ref)}/resource?${query.toString()}`, options.signal ? { signal: options.signal } : {});
+    return this.http.request(
+      `${this.skillPath(ref)}/resource?${query.toString()}`,
+      options.signal ? { signal: options.signal } : {},
+    );
   }
 
   private skillPath(ref: CapabilityRef): string {
@@ -81,7 +90,9 @@ export class ArcherClient implements AgentManager {
     return new RemoteAgent(this.http, created.id);
   }
 
-  providers(options: ReadOptions = {}): Promise<readonly import('@archer/contracts').ProviderInfo[]> {
+  providers(
+    options: ReadOptions = {},
+  ): Promise<readonly import('@archer/contracts').ProviderInfo[]> {
     return this.http.request('/api/providers', options.signal ? { signal: options.signal } : {});
   }
 
@@ -129,7 +140,9 @@ export class ArcherClient implements AgentManager {
   }
 
   isolateRecoveryRecord(agentId: string): Promise<void> {
-    return this.http.request(`/api/recovery-records/${encodeURIComponent(agentId)}`, { method: 'DELETE' });
+    return this.http.request(`/api/recovery-records/${encodeURIComponent(agentId)}`, {
+      method: 'DELETE',
+    });
   }
 
   remove(agentId: string): Promise<void> {
@@ -139,56 +152,72 @@ export class ArcherClient implements AgentManager {
   }
 
   configureExecution(agentId: string, input: ConfigureExecutionInput): Promise<void> {
-    return this.http.request<void>(
-      `/api/agents/${encodeURIComponent(agentId)}/execution`,
-      { method: 'PUT', body: JSON.stringify(input) },
-    );
+    return this.http.request<void>(`/api/agents/${encodeURIComponent(agentId)}/execution`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
   }
 
   rename(agentId: string, input: RenameAgentInput): Promise<void> {
-    return this.http.request<void>(
-      `/api/agents/${encodeURIComponent(agentId)}/title`,
-      { method: 'PUT', body: JSON.stringify(input) },
-    );
+    return this.http.request<void>(`/api/agents/${encodeURIComponent(agentId)}/title`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
   }
 
-  async *watchProgress(agentId: string, options: ReadOptions = {}): AsyncGenerator<Snapshot<InferenceProgress>> {
-    for await (const message of openSseStream(this.http, `/api/agents/${encodeURIComponent(agentId)}/progress/stream`, options)) {
+  async *watchProgress(
+    agentId: string,
+    options: ReadOptions = {},
+  ): AsyncGenerator<Snapshot<InferenceProgress>> {
+    for await (const message of openSseStream(
+      this.http,
+      `/api/agents/${encodeURIComponent(agentId)}/progress/stream`,
+      options,
+    )) {
       let data: unknown;
-      try { data = JSON.parse(message.data); } catch { continue; }
+      try {
+        data = JSON.parse(message.data);
+      } catch {
+        continue;
+      }
       const frame = InferenceProgressSchema.safeParse(data);
-      if (frame.success && frame.data.agentId === agentId) yield frame.data as Snapshot<InferenceProgress>;
+      if (frame.success && frame.data.agentId === agentId)
+        yield frame.data as Snapshot<InferenceProgress>;
     }
   }
 
   issueHumanToken(agentId: string, input: HumanTarget): Promise<HumanToken> {
-    return this.http.request(`/api/agents/${encodeURIComponent(agentId)}/human/token`, { method: 'POST', body: JSON.stringify(input) });
+    return this.http.request(`/api/agents/${encodeURIComponent(agentId)}/human/token`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
   reply(agentId: string, input: HumanReply): Promise<void> {
-    return this.http.request(`/api/agents/${encodeURIComponent(agentId)}/human/reply`, { method: 'POST', body: JSON.stringify(input) });
+    return this.http.request(`/api/agents/${encodeURIComponent(agentId)}/human/reply`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
   reconcile(agentId: string, input: ReconcileInput): Promise<void> {
-    return this.http.request(`/api/agents/${encodeURIComponent(agentId)}/reconcile`, { method: 'POST', body: JSON.stringify(input) });
+    return this.http.request(`/api/agents/${encodeURIComponent(agentId)}/reconcile`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
   resumeQueue(agentId: string): Promise<void> {
-    return this.http.request<void>(
-      `/api/agents/${encodeURIComponent(agentId)}/queue/resume`,
-      { method: 'POST' },
-    );
+    return this.http.request<void>(`/api/agents/${encodeURIComponent(agentId)}/queue/resume`, {
+      method: 'POST',
+    });
   }
 
   clearQueue(agentId: string): Promise<void> {
-    return this.http.request<void>(
-      `/api/agents/${encodeURIComponent(agentId)}/queue/clear`,
-      { method: 'POST' },
-    );
+    return this.http.request<void>(`/api/agents/${encodeURIComponent(agentId)}/queue/clear`, {
+      method: 'POST',
+    });
   }
 
-  watch(
-    agentId: string,
-    options: WatchOptions,
-  ): AsyncIterable<Snapshot<AgentEvent>> {
+  watch(agentId: string, options: WatchOptions): AsyncIterable<Snapshot<AgentEvent>> {
     return watchAgentEvents(this.http, agentId, options);
   }
 
@@ -213,7 +242,10 @@ export class ArcherClient implements AgentManager {
     return this.http.request<ModelSettings>('/api/settings/models');
   }
   updateModelSettings(input: ModelSettingsUpdate): Promise<ModelSettings> {
-    return this.http.request<ModelSettings>('/api/settings/models', { method: 'PUT', body: JSON.stringify(input) });
+    return this.http.request<ModelSettings>('/api/settings/models', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
   }
 
   health(): Promise<HealthInfo> {
@@ -221,7 +253,10 @@ export class ArcherClient implements AgentManager {
   }
 
   /** 读取会话工作区当前的 Git 未提交改动；不写入任务事实。 */
-  workspaceGitChanges(agentId: string, options: ReadOptions & { scope?: 'all' | 'staged' | 'unstaged'; path?: string } = {}): Promise<WorkspaceGitChanges> {
+  workspaceGitChanges(
+    agentId: string,
+    options: ReadOptions & { scope?: 'all' | 'staged' | 'unstaged'; path?: string } = {},
+  ): Promise<WorkspaceGitChanges> {
     return this.http.request(
       `/api/agents/${encodeURIComponent(agentId)}/workspace/git-changes?${new URLSearchParams({ scope: options.scope ?? 'all', ...(options.path ? { path: options.path } : {}) })}`,
       options.signal ? { signal: options.signal } : {},

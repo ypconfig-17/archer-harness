@@ -15,12 +15,21 @@ import {
 } from '@archer/contracts';
 
 type CompactStep = Extract<ContextStep, { kind: 'compact' }>;
-function compactStep(overrides: Partial<CompactStep> = {}, params: Partial<CompactStep['params']> = {}): CompactStep {
+function compactStep(
+  overrides: Partial<CompactStep> = {},
+  params: Partial<CompactStep['params']> = {},
+): CompactStep {
   return {
     kind: 'compact',
     id: 'compact-1',
     enabled: true,
-    params: { reserveTokens: 0, growthTokens: 60_000, keepRecentTokens: 4_000, summaryBudgetTokens: 0, ...params },
+    params: {
+      reserveTokens: 0,
+      growthTokens: 60_000,
+      keepRecentTokens: 4_000,
+      summaryBudgetTokens: 0,
+      ...params,
+    },
     ...overrides,
   };
 }
@@ -60,33 +69,59 @@ it('解析生效配置时自定义优先，未知标识回退默认模板', () =
 });
 
 it('拒绝无法执行或会悄悄改变语义的配置', () => {
-  const duplicate = profile({ steps: [
-    { kind: 'compact', id: 'same', enabled: true, params: { reserveTokens: 0, growthTokens: 1, keepRecentTokens: 1, summaryBudgetTokens: 0 } },
-    { kind: 'trim-tool-results', id: 'same', enabled: true, params: { minSavingsRatio: 0.25 } },
-  ] });
-  expect(validateContextProfile(duplicate).map(issue => issue.message)).toEqual([expect.stringContaining('步骤标识重复')]);
-  const twoTrims = profile({ steps: [
-    { kind: 'trim-tool-results', id: 'trim-1', enabled: true, params: { minSavingsRatio: 0.2 } },
-    { kind: 'trim-tool-results', id: 'trim-2', enabled: true, params: { minSavingsRatio: 0.3 } },
-  ] });
-  expect(validateContextProfile(twoTrims).map(issue => issue.message)).toEqual([expect.stringContaining('最多启用一个工具结果节选步骤')]);
-  expect(validateContextProfile({ ...profile(), steps: [] }).map(issue => issue.message)).toEqual([expect.stringContaining('至少保留一个步骤')]);
-  expect(validateContextProfile(profile({ id: 'Bad ID' })).map(issue => issue.message)).toEqual([expect.stringContaining('只能使用小写字母、数字和连字符')]);
+  const duplicate = profile({
+    steps: [
+      {
+        kind: 'compact',
+        id: 'same',
+        enabled: true,
+        params: { reserveTokens: 0, growthTokens: 1, keepRecentTokens: 1, summaryBudgetTokens: 0 },
+      },
+      { kind: 'trim-tool-results', id: 'same', enabled: true, params: { minSavingsRatio: 0.25 } },
+    ],
+  });
+  expect(validateContextProfile(duplicate).map((issue) => issue.message)).toEqual([
+    expect.stringContaining('步骤标识重复'),
+  ]);
+  const twoTrims = profile({
+    steps: [
+      { kind: 'trim-tool-results', id: 'trim-1', enabled: true, params: { minSavingsRatio: 0.2 } },
+      { kind: 'trim-tool-results', id: 'trim-2', enabled: true, params: { minSavingsRatio: 0.3 } },
+    ],
+  });
+  expect(validateContextProfile(twoTrims).map((issue) => issue.message)).toEqual([
+    expect.stringContaining('最多启用一个工具结果节选步骤'),
+  ]);
+  expect(validateContextProfile({ ...profile(), steps: [] }).map((issue) => issue.message)).toEqual(
+    [expect.stringContaining('至少保留一个步骤')],
+  );
+  expect(validateContextProfile(profile({ id: 'Bad ID' })).map((issue) => issue.message)).toEqual([
+    expect.stringContaining('只能使用小写字母、数字和连字符'),
+  ]);
 });
 
 it('步骤参数使用同一份 Schema 校验', () => {
   const invalidBudget = profile({ steps: [compactStep({}, { summaryBudgetTokens: 500 })] });
-  expect(validateContextProfile(invalidBudget).map(issue => issue.message)).toEqual([expect.stringContaining('摘要预算至少 1,024')]);
+  expect(validateContextProfile(invalidBudget).map((issue) => issue.message)).toEqual([
+    expect.stringContaining('摘要预算至少 1,024'),
+  ]);
   const negativeGrowth = profile({ steps: [compactStep({}, { growthTokens: 0 })] });
-  expect(validateContextProfile(negativeGrowth).map(issue => issue.message)).toEqual([expect.stringContaining('增长阈值必须大于 0')]);
+  expect(validateContextProfile(negativeGrowth).map((issue) => issue.message)).toEqual([
+    expect.stringContaining('增长阈值必须大于 0'),
+  ]);
 });
 
 it('API 与事实 Schema 拒绝重复步骤与多重节选', () => {
   const invalidProfiles = [
     profile({ steps: [compactStep(), compactStep()] }),
-    profile({ steps: ['trim-a', 'trim-b'].map(id => ({
-      kind: 'trim-tool-results', id, enabled: true, params: { minSavingsRatio: 0.25 },
-    })) }),
+    profile({
+      steps: ['trim-a', 'trim-b'].map((id) => ({
+        kind: 'trim-tool-results',
+        id,
+        enabled: true,
+        params: { minSavingsRatio: 0.25 },
+      })),
+    }),
   ];
   for (const invalid of invalidProfiles) {
     expect(ContextProfileSchema.safeParse(invalid).success).toBe(false);

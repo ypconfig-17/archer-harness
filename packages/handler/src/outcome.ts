@@ -6,16 +6,14 @@ import type { HandlerContext } from './pipeline.js';
 /** 从任意异常提取可提交的错误事实；非领域错误统一归为 PROVIDER_ERROR。 */
 export function toErrorData(error: unknown): ErrorData {
   if (
-    typeof error === 'object'
-    && error !== null
-    && 'code' in error
-    && 'message' in error
-    && typeof error.code === 'string'
-    && typeof error.message === 'string'
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    'message' in error &&
+    typeof error.code === 'string' &&
+    typeof error.message === 'string'
   ) {
-    const details = JsonObjectSchema.safeParse(
-      'details' in error ? error.details : undefined,
-    );
+    const details = JsonObjectSchema.safeParse('details' in error ? error.details : undefined);
     return {
       code: error.code,
       message: error.message,
@@ -54,4 +52,3 @@ export function unknownSideEffect(message: string): SessionEffectOutcome {
 export function elapsedMs(startedAt: number, context: HandlerContext): number {
   return Math.max(0, Math.trunc(context.now() - startedAt));
 }
-

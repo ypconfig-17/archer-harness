@@ -7,14 +7,22 @@ import { buildServer } from '../../apps/server/src/app.js';
 
 it('Agent 与 Turn 的 SSE 保留跨域头，并只补齐游标之后的事实', async () => {
   const archer = createArcher({
-    camp: testCamp({ journal: new MemoryAgentJournal(),
-      inference: { async infer() { return { content: 'ok' }; } } }),
-
+    camp: testCamp({
+      journal: new MemoryAgentJournal(),
+      inference: {
+        async infer() {
+          return { content: 'ok' };
+        },
+      },
+    }),
   });
   await archer.start();
   const server = await buildServer({ archer });
   try {
-    const agent = await archer.agents.create({ id: 'sse-cors', instructions: 'Inspect visible nodes.' });
+    const agent = await archer.agents.create({
+      id: 'sse-cors',
+      instructions: 'Inspect visible nodes.',
+    });
     await agent.prompt('Inspect.');
     const turn = (await agent.turns.list())[0]!;
     const address = await server.listen({ host: '127.0.0.1', port: 0 });
@@ -24,7 +32,10 @@ it('Agent 与 Turn 的 SSE 保留跨域头，并只补齐游标之后的事实',
     ]) {
       const controller = new AbortController();
       try {
-        const response = await fetch(`${address}${path}`, { headers: { Origin: 'http://localhost:5173' }, signal: controller.signal });
+        const response = await fetch(`${address}${path}`, {
+          headers: { Origin: 'http://localhost:5173' },
+          signal: controller.signal,
+        });
         expect(response.status).toBe(200);
         expect(response.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
         expect(response.headers.get('content-type')).toContain('text/event-stream');
@@ -38,7 +49,9 @@ it('Agent 与 Turn 的 SSE 保留跨域头，并只补齐游标之后的事实',
         expect(text).toContain('"seq":2');
         expect(text).not.toContain('"seq":1,');
         await reader.cancel();
-      } finally { controller.abort(); }
+      } finally {
+        controller.abort();
+      }
     }
   } finally {
     server.server.closeAllConnections();

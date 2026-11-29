@@ -7,7 +7,9 @@ export default defineConfig({
   resolve: {
     alias: {
       // 界面集成测试复用桌面依赖，根包不重复安装前端运行库。
-      '@tanstack/react-query': resolveWorkspace('./apps/desktop/node_modules/@tanstack/react-query'),
+      '@tanstack/react-query': resolveWorkspace(
+        './apps/desktop/node_modules/@tanstack/react-query',
+      ),
       '@archer/memory': resolveWorkspace('./packages/memory/src/index.ts'),
       '@archer/skills': resolveWorkspace('./packages/skills/src/index.ts'),
       '@archer/contracts': resolveWorkspace('./packages/contracts/src/index.ts'),

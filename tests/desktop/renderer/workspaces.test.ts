@@ -13,7 +13,8 @@ async function open(serviceKey = 'desktop-local') {
     location: { origin: 'file://' },
     localStorage: globalThis.localStorage,
   });
-  return (await import('../../../apps/desktop/renderer/src/store/workspaces')).useWorkspaceNavigation;
+  return (await import('../../../apps/desktop/renderer/src/store/workspaces'))
+    .useWorkspaceNavigation;
 }
 afterEach(() => {
   saved.clear();
@@ -45,7 +46,6 @@ it('移除记录清除本机导航偏好，重新打开后不再恢复', async (
   expect(reopened.getState().recent).toEqual(['/tmp/b']);
   expect(reopened.getState().hidden).toEqual([]);
 });
-
 
 it('选择已有项目不置顶，新项目追加且重新打开保留顺序', async () => {
   const store = await open();

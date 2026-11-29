@@ -24,7 +24,8 @@ export class DesktopBackend {
   start(): Promise<string> {
     if (this.closed) return Promise.reject(new Error('Desktop backend is closed.'));
     if (this.starting) return this.starting;
-    if (!existsSync(this.options.entry)) return Promise.reject(new Error('未找到 Server 构建产物，请先运行 pnpm build。'));
+    if (!existsSync(this.options.entry))
+      return Promise.reject(new Error('未找到 Server 构建产物，请先运行 pnpm build。'));
     mkdirSync(this.options.dataDir, { recursive: true });
     const child = spawn(this.options.executable, [this.options.entry], {
       cwd: this.options.dataDir,
@@ -41,7 +42,12 @@ export class DesktopBackend {
       windowsHide: true,
     });
     this.child = child;
-    child.stderr?.on('data', (chunk: Buffer) => { this.diagnostics = `${this.diagnostics}${chunk.toString()}`.slice(-8192).split(this.token).join('[已隐藏]'); });
+    child.stderr?.on('data', (chunk: Buffer) => {
+      this.diagnostics = `${this.diagnostics}${chunk.toString()}`
+        .slice(-8192)
+        .split(this.token)
+        .join('[已隐藏]');
+    });
     this.starting = new Promise<string>((resolve, reject) => {
       let ready = false;
       const timeout = setTimeout(() => {
@@ -50,10 +56,18 @@ export class DesktopBackend {
       }, 30_000);
       child.on('message', (value: unknown) => {
         if (!value || typeof value !== 'object' || !('type' in value)) return;
-        if (ready && !this.closed && this.options.resolveModelKey && value.type === 'archer.model-key'
-          && 'id' in value && typeof value.id === 'string'
-          && 'provider' in value && typeof value.provider === 'string'
-          && 'address' in value && typeof value.address === 'string') {
+        if (
+          ready &&
+          !this.closed &&
+          this.options.resolveModelKey &&
+          value.type === 'archer.model-key' &&
+          'id' in value &&
+          typeof value.id === 'string' &&
+          'provider' in value &&
+          typeof value.provider === 'string' &&
+          'address' in value &&
+          typeof value.address === 'string'
+        ) {
           const { id, provider, address } = value;
           const respond = (payload: { key?: string } | { failed: true }): void => {
             if (child.connected) {
@@ -62,20 +76,34 @@ export class DesktopBackend {
           };
           // 密钥只通过父子进程的私有通道返回，不继承到 Shell 环境。
           void this.options.resolveModelKey(provider, address).then(
-            key => respond(key === undefined ? {} : { key }),
+            (key) => respond(key === undefined ? {} : { key }),
             () => respond({ failed: true }),
           );
           return;
         }
-        if (ready || this.closed || value.type !== 'archer.ready' || !('url' in value) || typeof value.url !== 'string') return;
+        if (
+          ready ||
+          this.closed ||
+          value.type !== 'archer.ready' ||
+          !('url' in value) ||
+          typeof value.url !== 'string'
+        )
+          return;
         let url: URL;
-        try { url = new URL(value.url); } catch { return; }
+        try {
+          url = new URL(value.url);
+        } catch {
+          return;
+        }
         if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port) return;
         ready = true;
         clearTimeout(timeout);
         resolve(url.origin);
       });
-      child.once('error', error => { clearTimeout(timeout); reject(error); });
+      child.once('error', (error) => {
+        clearTimeout(timeout);
+        reject(error);
+      });
       child.once('exit', (code, signal) => {
         clearTimeout(timeout);
         const message = `本机服务已退出（${signal ?? code ?? 'unknown'}）。${this.diagnostics ? `\n${this.diagnostics}` : ''}`;
@@ -91,10 +119,16 @@ export class DesktopBackend {
     if (this.stopping) return this.stopping;
     this.closed = true;
     const child = this.child;
-    if (!child || !child.pid || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
-    this.stopping = new Promise<void>(resolve => {
-      const timeout = setTimeout(() => { child.kill('SIGKILL'); }, 20_000);
-      child.once('exit', () => { clearTimeout(timeout); resolve(); });
+    if (!child || !child.pid || child.exitCode !== null || child.signalCode !== null)
+      return Promise.resolve();
+    this.stopping = new Promise<void>((resolve) => {
+      const timeout = setTimeout(() => {
+        child.kill('SIGKILL');
+      }, 20_000);
+      child.once('exit', () => {
+        clearTimeout(timeout);
+        resolve();
+      });
       child.kill('SIGTERM');
     });
     return this.stopping;
