@@ -2,8 +2,12 @@
 import { provider, tool } from '@archer/camp';
 import { OperationRejected } from '@archer/contracts';
 import { createToolSpecs } from './tools/index.js';
+import { committedActivities, activityResult } from './tools/activity.js';
 import { committedPlans, planResult } from './tools/plan.js';
 import {
+  TOOL_ACTIVITY_DESCRIPTION,
+  TOOL_ACTIVITY_SUMMARY,
+  TOOL_ACTIVITY_SCHEMA,
   TOOL_PLAN_DESCRIPTION,
   TOOL_PLAN_SUMMARY,
   TOOL_PLAN_SCHEMA,
@@ -47,6 +51,13 @@ export function toolsProvider() {
         inputSchema: TOOL_PLAN_SCHEMA,
         execution: 'read',
         invoke: async (input, context) => planResult(input, committedPlans(context)),
+      }),
+      activity_update: tool({
+        description: TOOL_ACTIVITY_DESCRIPTION,
+        summary: TOOL_ACTIVITY_SUMMARY,
+        inputSchema: TOOL_ACTIVITY_SCHEMA,
+        execution: 'read',
+        invoke: async (input, context) => activityResult(input, committedActivities(context)),
       }),
       ask: tool({
         description: ASK_DESCRIPTION,

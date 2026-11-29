@@ -1,5 +1,5 @@
 /** 洞察只读取已提交事实；窗口不完整时不声称覆盖整个任务。 */
-import { TaskPlanSchema, type TaskPlan } from '@archer/contracts';
+import { TaskActivitySchema, TaskPlanSchema, type TaskActivity, type TaskPlan } from '@archer/contracts';
 import type { EffectEntry } from './conversation';
 import { fileChange, record, resultMetadata, type FileChangeView } from './operation';
 
@@ -116,6 +116,29 @@ export function taskPlan(entries: readonly EffectEntry[]): TaskPlan | undefined 
     .reverse()
     .map(declaredPlan)
     .find((plan) => plan !== undefined);
+}
+
+/** 只有成功提交的合法声明参与活动分段与标题投影。 */
+export function declaredActivity(entry: EffectEntry): TaskActivity | undefined {
+  if (
+    entry.end?.type !== 'effect.completed' ||
+    entry.end.data.effectType !== 'CALL' ||
+    entry.end.data.result.isError
+  ) {
+    return undefined;
+  }
+  const parsed = TaskActivitySchema.safeParse(resultMetadata(entry).activity);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/**
+ * Activity 声明属于展示控制操作，不计入业务操作数量，也不作为普通工具调用暴露给用户。
+ */
+export function isActivityDeclaration(entry: EffectEntry): boolean {
+  if (declaredActivity(entry) !== undefined) return true;
+  if (entry.effect?.type !== 'CALL') return false;
+  const capabilityId = entry.effect.target.capabilityId;
+  return capabilityId === 'activity_update' || capabilityId.endsWith('.activity_update');
 }
 export interface PlanRecord {
   plan: TaskPlan;

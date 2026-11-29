@@ -66,9 +66,20 @@ describe('compileTurnPrompt', () => {
 
     expect(system?.role).toBe('system');
     expect(system?.content).toContain('## Responses');
-    expect(system?.content).toContain('Lead with the answer, the requested deliverable');
-    expect(system?.content).toContain("Follow the user's requested format and level of detail.");
+    expect(system?.content).toContain('leading with the answer, requested deliverable');
+    expect(system?.content).toContain('following the requested format and level of detail');
     expect(system?.content).toContain('Include all requested deliverables');
+  });
+
+  it('计划按 Turn 隔离：续接未完成的多步工作要先重新声明，而不是沿用旧版本', () => {
+    const [system] = frame.prefix;
+
+    expect(system?.content).toContain('## Planning');
+    expect(system?.content).toContain('## Activity');
+    expect(system?.content).toContain('Plans are turn-local');
+    expect(system?.content).toContain('declare the plan again');
+    expect(system?.content).toContain('including after a stop or cancellation');
+    expect(system?.content).toContain('(action="create", expectedRevision=null)');
   });
 
   it('相同输入产生完全相同的 Frame', () => {

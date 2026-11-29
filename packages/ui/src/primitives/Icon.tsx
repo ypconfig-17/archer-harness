@@ -29,6 +29,8 @@ import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwis
 import { TrashSimpleIcon } from '@phosphor-icons/react/dist/csr/TrashSimple';
 import { ArrowBendDownRightIcon } from '@phosphor-icons/react/dist/csr/ArrowBendDownRight';
 import { CopySimpleIcon } from '@phosphor-icons/react/dist/csr/CopySimple';
+import { ThumbsUpIcon } from '@phosphor-icons/react/dist/csr/ThumbsUp';
+import { ThumbsDownIcon } from '@phosphor-icons/react/dist/csr/ThumbsDown';
 import { SparkleIcon } from '@phosphor-icons/react/dist/csr/Sparkle';
 import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield';
 import { ShieldCheckIcon } from '@phosphor-icons/react/dist/csr/ShieldCheck';
@@ -74,6 +76,8 @@ export type IconName =
   | 'trash'
   | 'corner'
   | 'copy'
+  | 'thumbs-up'
+  | 'thumbs-down'
   | 'spark'
   | 'shield'
   | 'shield-outline'
@@ -119,6 +123,8 @@ const ICONS: Record<IconName, PhosphorIcon> = {
   trash: TrashSimpleIcon,
   corner: ArrowBendDownRightIcon,
   copy: CopySimpleIcon,
+  'thumbs-up': ThumbsUpIcon,
+  'thumbs-down': ThumbsDownIcon,
   spark: SparkleIcon,
   shield: ShieldCheckIcon,
   'shield-outline': ShieldIcon,

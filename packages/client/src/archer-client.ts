@@ -28,7 +28,9 @@ import type {
   SkillContent,
   Snapshot,
   WatchOptions,
+  WorkspaceFileContent,
   WorkspaceGitChanges,
+  WorkspaceTree,
 } from '@archer/contracts';
 import { InferenceProgressSchema } from '@archer/contracts';
 import { openSseStream } from './sse-stream.js';
@@ -259,6 +261,26 @@ export class ArcherClient implements AgentManager {
   ): Promise<WorkspaceGitChanges> {
     return this.http.request(
       `/api/agents/${encodeURIComponent(agentId)}/workspace/git-changes?${new URLSearchParams({ scope: options.scope ?? 'all', ...(options.path ? { path: options.path } : {}) })}`,
+      options.signal ? { signal: options.signal } : {},
+    );
+  }
+
+  /** 读取会话工作区的目录文件树；不写入任务事实。 */
+  workspaceTree(agentId: string, options: ReadOptions = {}): Promise<WorkspaceTree> {
+    return this.http.request(
+      `/api/agents/${encodeURIComponent(agentId)}/workspace/tree`,
+      options.signal ? { signal: options.signal } : {},
+    );
+  }
+
+  /** 读取会话工作区内的指定源文件内容；不写入任务事实。 */
+  workspaceFile(
+    agentId: string,
+    path: string,
+    options: ReadOptions = {},
+  ): Promise<WorkspaceFileContent> {
+    return this.http.request(
+      `/api/agents/${encodeURIComponent(agentId)}/workspace/file?${new URLSearchParams({ path })}`,
       options.signal ? { signal: options.signal } : {},
     );
   }

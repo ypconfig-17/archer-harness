@@ -97,6 +97,8 @@ it('通过真实 HTTP 在推理结束前显示进度，最终结果成为唯一�
     await archer.stop();
   }
 });
+/** 临时正文的哨兵必须是不会出现在工具描述等提示词里的唯一字符串，避免与入日志的声明撞词。 */
+const provisional = 'PROVISIONAL-9d41c7';
 it('中断保留临时内容，但不伪造完成事实；恢复不会将临时内容当作正式回复', async () => {
   const journal = new MemoryAgentJournal();
   const ready = deferred();
@@ -105,7 +107,7 @@ it('中断保留临时内容，但不伪造完成事实；恢复不会将临时�
       journal,
       inference: {
         infer: async (_effect, signal, progress) => {
-          progress?.({ content: '{"message":"unfinished' });
+          progress?.({ content: `{"message":"${provisional}` });
           ready.resolve();
           await new Promise<void>((_resolve, reject) =>
             signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }),
@@ -126,10 +128,13 @@ it('中断保留临时内容，但不伪造完成事实；恢复不会将临时�
     const stream = archer.agents.watchProgress(agent.id, { signal: controller.signal });
     const iterator = stream[Symbol.asyncIterator]();
     const frame = await iterator.next();
-    expect(frame.value).toMatchObject({ phase: 'interrupted', content: '{"message":"unfinished' });
+    expect(frame.value).toMatchObject({
+      phase: 'interrupted',
+      content: `{"message":"${provisional}`,
+    });
     controller.abort();
     await iterator.return?.();
-    expect(JSON.stringify(await journal.read(agent.id))).not.toContain('unfinished');
+    expect(JSON.stringify(await journal.read(agent.id))).not.toContain(provisional);
   } finally {
     await archer.stop();
   }

@@ -24,7 +24,7 @@ export function Tool({
   onSelect,
 }: {
   title: string;
-  description?: string;
+  description?: ReactNode;
   status?: 'running' | 'warning' | 'error' | 'pending';
   children?: ReactNode;
   icon?: ReactNode;
@@ -46,8 +46,9 @@ export function Tool({
     </TraceLine>
   );
   if (onSelect) {
+    const label = typeof description === 'string' && description ? `${title} ${description}` : title;
     return (
-      <TraceAction onClick={onSelect} aria-label={description ? `${title} ${description}` : title}>
+      <TraceAction onClick={onSelect} aria-label={label}>
         {line}
         <TraceIcon className="ui-trace-chevron">
           <Icon name="chevron-right" size="sm" />

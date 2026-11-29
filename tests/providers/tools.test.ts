@@ -6,9 +6,11 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { validateInput, type FileAccess } from '@archer/contracts';
+import { validateInput, type FileAccess, type TaskActivity, type TaskPlan } from '@archer/contracts';
 import { TOOL } from '@archer/camp';
 import { toolsProvider, workspaceFiles } from '@archer/providers';
+import { activityResult } from '../../packages/providers/src/tools/activity';
+import { planResult } from '../../packages/providers/src/tools/plan';
 
 interface Workspace {
   parent: string;
@@ -294,4 +296,92 @@ it('超限旧文件不把原文省略伪装为空', async () => {
     content: 'small',
   });
   expect(result).not.toHaveProperty('metadata.fileChange.before');
+});
+
+/** 计划不跨 Turn：本轮没有这份计划时指向 create，版本过期时给出当前版本，模型才能一步纠正。 */
+describe('计划声明冲突', () => {
+  const plan: TaskPlan = {
+    planId: 'work',
+    title: 'Work',
+    revision: 2,
+    steps: [
+      { text: 'first', status: 'completed' },
+      { text: 'second', status: 'in_progress' },
+    ],
+  };
+  const update = (expectedRevision: number) => ({
+    action: 'update',
+    planId: 'work',
+    title: 'Work',
+    expectedRevision,
+    steps: plan.steps,
+  });
+
+  it('本轮没有这份计划时指向 create，不冒充版本冲突', () => {
+    expect(() => planResult(update(2), [])).toThrow(
+      'No plan "work" is active in this turn. Plans do not carry across turns; create it again',
+    );
+    expect(() => planResult(update(2), [{ ...plan, planId: 'other' }])).toThrow(
+      'Plans do not carry across turns',
+    );
+  });
+
+  it('版本过期时说明当前已提交版本，匹配后推进修订号', () => {
+    expect(() => planResult(update(1), [plan])).toThrow(
+      'Plan revision conflicts with the current committed plan (current revision 2)',
+    );
+    expect(planResult(update(2), [plan])).toMatchObject({
+      metadata: { plan: { revision: 3 } },
+    });
+  });
+});
+
+describe('活动声明', () => {
+  it('首次声明开启首个活动，同目标更新保持 activityId 稳定并递增版本，切换目标时开启新活动', () => {
+    const first = activityResult({ name: '实现订单系统', status: '检查项目环境' }, []);
+    const a1 = (first.metadata as { activity: TaskActivity }).activity;
+    expect(a1).toMatchObject({
+      activityId: 'act-1',
+      name: '实现订单系统',
+      status: '检查项目环境',
+      revision: 1,
+      isNew: true,
+    });
+
+    const second = activityResult(
+      { name: '实现订单系统', status: '编写领域模型', summary: '已完成项目骨架' },
+      [a1],
+    );
+    const a2 = (second.metadata as { activity: TaskActivity }).activity;
+    expect(a2).toMatchObject({
+      activityId: 'act-1',
+      name: '实现订单系统',
+      status: '编写领域模型',
+      summary: '已完成项目骨架',
+      revision: 2,
+      isNew: false,
+    });
+
+    const third = activityResult({ name: '验证订单系统', status: '运行编译与测试' }, [a1, a2]);
+    const a3 = (third.metadata as { activity: TaskActivity }).activity;
+    expect(a3).toMatchObject({
+      activityId: 'act-2',
+      name: '验证订单系统',
+      status: '运行编译与测试',
+      revision: 1,
+      isNew: true,
+    });
+
+    const forced = activityResult(
+      { activityId: 'act-2', name: '验证订单系统', status: '补充回归用例', newActivity: true },
+      [a1, a2, a3],
+    );
+    const a4 = (forced.metadata as { activity: TaskActivity }).activity;
+    expect(a4.isNew).toBe(true);
+    expect(a4.activityId).toBe('act-3');
+  });
+
+  it('缺少必填字段时明确拒绝', () => {
+    expect(() => activityResult({ name: '', status: 'x' }, [])).toThrow();
+  });
 });

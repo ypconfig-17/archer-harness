@@ -131,25 +131,32 @@
   font: var(--type-caption);
 }
 
-.activity-history .ui-trace-line:not([data-status]) {
-  color: var(--muted);
-}
-
 .activity-history > [data-slot="collapsible-trigger"] {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--space-2);
-  width: fit-content;
+  width: auto;
   min-height: var(--activity-row-height);
-  padding: 0 var(--space-2) 0 0;
+  margin-inline: calc(var(--space-2) * -1);
+  padding: 0 var(--space-2);
+  border: 0;
   border-radius: var(--radius-small);
+  background: transparent;
+  text-align: left;
   cursor: pointer;
   list-style: none;
-  transition: color var(--motion-feedback) ease;
+  transition:
+    background-color var(--motion-feedback) ease,
+    color var(--motion-feedback) ease;
 }
 
 .activity-history > [data-slot="collapsible-trigger"]:hover {
+  background: var(--surface-hover);
   color: var(--text);
+}
+
+.activity-history > [data-slot="collapsible-trigger"]:active {
+  background: var(--surface-active);
 }
 
 .activity-history > [data-slot="collapsible-trigger"]:focus:not(:focus-visible) {
@@ -162,6 +169,60 @@
 
 .activity-history[data-open] > [data-slot="collapsible-trigger"] > .ui-icon:first-child {
   transform: rotate(90deg);
+}
+
+/*
+ * 运行中的整轮只占一行，整行铺满并带浅灰底色；
+ * 耗时锚定在图标右侧（位置固定不随标题变化而跳动），标题与状态紧随其后单行省略，
+ * 展开箭头紧跟在文字末尾，避免孤零零甩到最右侧。
+ * 选择器显式包含 .ui-trace[data-density="compact"] 以高于 trace.css 默认紧凑胶囊规则的优先级。
+ */
+.ui-trace.activity-live[data-density="compact"] > [data-slot="collapsible-trigger"] {
+  width: 100%;
+  max-width: 100%;
+  margin-inline: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-small);
+  background: var(--surface-subtle);
+  font: var(--type-body);
+  cursor: pointer;
+}
+.ui-trace.activity-live[data-density="compact"] > [data-slot="collapsible-trigger"]:hover {
+  background: var(--hover);
+}
+
+.ui-trace.activity-live[data-density="compact"]
+  > [data-slot="collapsible-trigger"]
+  > .ui-trace-line {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  color: var(--secondary);
+}
+
+.ui-trace.activity-live[data-density="compact"] .ui-trace-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--type-body);
+}
+
+.ui-trace.activity-live[data-density="compact"] .ui-trace-description {
+  flex: 0 1 auto;
+  margin-left: 0;
+  max-width: none;
+  white-space: nowrap;
+}
+
+.ui-trace.activity-live[data-density="compact"] .ui-trace-description[data-tone],
+.ui-trace.activity-live[data-density="compact"] .activity-live-elapsed {
+  flex: none;
+}
+
+.ui-trace.activity-live[data-density="compact"] .activity-live-elapsed {
+  font-variant-numeric: tabular-nums;
 }
 
 .activity-notice {
@@ -475,11 +536,4 @@
   margin: var(--space-2) 0 0;
   color: var(--muted);
   font: var(--type-caption);
-}
-
-.activity-history > [data-slot="collapsible-trigger"] {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  text-align: left;
 }

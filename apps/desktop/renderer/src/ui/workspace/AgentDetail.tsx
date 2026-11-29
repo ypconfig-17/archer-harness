@@ -73,6 +73,7 @@ import { EventPanel } from '../panels/EventPanel';
 import { ContextPanel } from '../panels/ContextPanel';
 import { taskChanges } from '../../lib/task-insights';
 import { ChangesPanel } from '../panels/ChangesPanel';
+import { WorkspaceFilesPanel, type WorkspaceFileFocus } from '../panels/WorkspaceFilesPanel';
 import { WorkspaceGitPanel } from '../panels/WorkspaceGitPanel';
 import { EXECUTION_LABELS, TURN_STATUS_LABELS } from '../../lib/labels';
 type Mode = 'send' | 'steer' | 'followUp';
@@ -115,6 +116,20 @@ export function AgentDetail({
     return entries.filter((entry) => entry.turnId === selectedTurn);
   }, [events, changesTurn, agentId]);
   // 只在点击时更换定位对象；流式事件更新沿用同一引用，不会覆盖用户在阅读区的手动选择。
+  const [workspaceFile, setWorkspaceFile] = useState<
+    (WorkspaceFileFocus & { agentId: string }) | undefined
+  >();
+  const workspaceFileFocus = useMemo(
+    () =>
+      workspaceFile?.agentId === agentId
+        ? {
+            path: workspaceFile.path,
+            startLine: workspaceFile.startLine,
+            endLine: workspaceFile.endLine,
+          }
+        : undefined,
+    [workspaceFile, agentId],
+  );
   const changesFocus = useMemo(
     () =>
       changesTurn?.agentId === agentId && changesTurn.path
@@ -251,6 +266,13 @@ export function AgentDetail({
     return undefined;
   }, [events]);
   const workbenchEntries: readonly WorkbenchEntry[] = [
+    {
+      view: 'files',
+      icon: 'folder',
+      title: '打开工作区文件',
+      description: '浏览工作区目录树并阅读源文件代码',
+      meta: '目录树',
+    },
     {
       view: 'review',
       icon: 'file',
@@ -786,7 +808,7 @@ export function AgentDetail({
                       if (
                         event.target instanceof Element &&
                         event.target.closest(
-                          '.activity-history button[aria-expanded="false"], .turn-execution-receipt button[aria-expanded="false"]',
+                          '.activity-live button[aria-expanded="false"], .activity-history button[aria-expanded="false"], .turn-execution-receipt button[aria-expanded="false"]',
                         )
                       ) {
                         followScroll.current = false;
@@ -837,14 +859,14 @@ export function AgentDetail({
                         <EventTimeline
                           compact
                           onInspectActivity={() => setCenterView('activity')}
-                          onInspectInvocation={(key) => {
-                            setSelectedInvocation(key);
-                            setCenterView('activity');
-                          }}
                           // 每次点击都生成新的定位对象，读同一文件也能重新聚焦右侧阅读区。
                           onInspectChanges={(turnId, path) => {
                             setChangesTurn({ agentId, turnId, path });
                             openWorkbench('review');
+                          }}
+                          onOpenWorkspaceFile={(path, startLine, endLine) => {
+                            setWorkspaceFile({ agentId, path, startLine, endLine });
+                            openWorkbench('files');
                           }}
                           cancellingTurnId={cancelling ? active?.turnId : undefined}
                           executionPaused={state.execution !== 'ready'}
@@ -1147,6 +1169,9 @@ export function AgentDetail({
               >
                 {inspectorView === 'workbench' && (
                   <WorkbenchHome entries={workbenchEntries} onOpen={openWorkbench} />
+                )}
+                {inspectorView === 'files' && (
+                  <WorkspaceFilesPanel agentId={agentId} initialFile={workspaceFileFocus} />
                 )}
                 {inspectorView === 'review' && (
                   <ChangesPanel

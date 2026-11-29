@@ -1,7 +1,12 @@
 /** Turn 归属来自事实中的身份，不因排队消息或通知插入而改变。 */
 import type { TokenUsage } from '@archer/contracts';
 import { operationState } from './operation';
-import { declaredPlan, isPlanDeclaration, planRecords, type PlanRecord } from './task-insights';
+import {
+  declaredActivity,
+  declaredPlan,
+  isActivityDeclaration,
+  planRecords,
+} from './task-insights';
 import { assistantText } from './format';
 import type { EffectEntry, TimelineItem } from './conversation';
 
@@ -39,7 +44,7 @@ export function turnPresentations(items: readonly TimelineItem[]): Map<string, T
     if (item.kind === 'effect') {
       const entry = item.entry;
       if (entry.effectType !== 'INFER') {
-        turn.operations++;
+        if (!isActivityDeclaration(entry)) turn.operations++;
         continue;
       }
       lastInference.set(item.turnId, entry);
@@ -89,10 +94,15 @@ export function isHumanInteraction(entry: EffectEntry): boolean {
 }
 
 export type ActivityItem = Extract<TimelineItem, { kind: 'effect' | 'notice' }>;
-/** 阶段只记录阅读位置与标题：seq 取计划结果的提交序号，title 取当时的进行中步骤。 */
-export interface PlanStage {
-  seq: number;
-  title: string;
+/** 活动分段由模型显式声明的工作目标驱动；未声明前使用默认活动承载全部过程。 */
+export interface ActivityStage {
+  activityId: string;
+  name: string;
+  status: string;
+  summary?: string;
+  settled?: boolean;
+  startedAt?: number;
+  endedAt?: number;
 }
 export type TranscriptSection =
   | TimelineItem
@@ -101,10 +111,16 @@ export type TranscriptSection =
       seq: number;
       turnId: string;
       items: ActivityItem[];
-      stage?: PlanStage;
+      activity?: ActivityStage;
     };
 
-/** 阶段随有效计划结果的提交推进。独立事件仍可断开工具片段，后续活动继续引用同一阶段。 */
+/**
+ * 活动分段只由显式 Activity 声明切换，不再按 LLM 回复次数、工具数量或普通计划变化切分。
+ * - Turn 开始后若尚未调用 Activity，普通过程归入默认活动；
+ * - 首次 Activity 声明接管默认活动，不额外新建节点；
+ * - 同活动更新原地刷新状态与摘要，仅明确切换目标时固化旧活动并开启新活动；
+ * - Activity 工具自身属于展示控制操作，不进入过程列表。
+ */
 export function activitySections(
   items: readonly TimelineItem[],
   pending?: { turnId: string; effectId: string },
@@ -112,70 +128,121 @@ export function activitySections(
 ): TranscriptSection[] {
   const sections: TranscriptSection[] = [];
   const plans = planRecords(items.flatMap((item) => (item.kind === 'effect' ? [item.entry] : [])));
-  const updates = compact
-    ? items
-        .flatMap((item) => {
-          if (item.kind !== 'effect' || item.entry.endSeq === undefined) return [];
-          const record = plans.get(item.entry.effectId);
-          return record ? [{ seq: item.entry.endSeq, turnId: item.turnId, record }] : [];
-        })
-        .sort((a, b) => a.seq - b.seq)
-    : [];
-  const stages = new Map<string, { stage: PlanStage; plan: PlanRecord['plan'] }>();
+  const activeByTurn = new Map<string, Extract<TranscriptSection, { kind: 'activity' }>>();
 
-  function applyPlanUpdate({ seq, turnId, record }: (typeof updates)[number]) {
-    const index = record.plan.steps.findIndex((step) => step.status === 'in_progress');
-    const step = record.plan.steps[index];
-    if (!step) {
-      stages.delete(turnId);
-      return;
-    }
-    const current = stages.get(turnId);
-    const preceding = current?.plan.steps[index];
-    // 同一步骤内的纯进度更新、以及其他步骤或说明的变化，都沿用已有阶段，
-    // 只有进行中的步骤换成另一条时才用提交序号建立新的阅读位置。
-    if (
-      current &&
-      record.previous === current.plan &&
-      preceding?.status === 'in_progress' &&
-      preceding.text === step.text
-    ) {
-      current.plan = record.plan;
-      return;
-    }
-    const stage = { seq, title: step.text };
+  function ensureTurnActivity(seq: number, turnId: string) {
     const previous = sections.at(-1);
-    // 首个计划的声明行先于自己的结果提交；前面的片段若只有声明，就直接承接阶段，不另起空片段。
-    if (
-      previous?.kind === 'activity' &&
-      previous.turnId === turnId &&
-      !previous.stage &&
-      previous.items.every((item) => item.kind === 'effect' && isPlanDeclaration(item.entry))
-    ) {
-      previous.stage = stage;
-    } else {
-      sections.push({ kind: 'activity', seq, turnId, items: [], stage });
+    if (previous?.kind === 'activity' && previous.turnId === turnId) {
+      activeByTurn.set(turnId, previous);
+      return previous;
     }
-    stages.set(turnId, { stage, plan: record.plan });
+    const existing = activeByTurn.get(turnId);
+    const inherited = existing?.activity;
+    const created: Extract<TranscriptSection, { kind: 'activity' }> = {
+      kind: 'activity',
+      seq,
+      turnId,
+      items: [],
+      ...(inherited ? { activity: { ...inherited } } : {}),
+    };
+    sections.push(created);
+    activeByTurn.set(turnId, created);
+    return created;
   }
 
-  let updateIndex = 0;
   for (const item of items) {
-    // 即使用户先于计划结果提交了补充消息，也只在结果之后显示新的阶段。
-    while (updates[updateIndex] && updates[updateIndex]!.seq < item.seq) {
-      applyPlanUpdate(updates[updateIndex++]!);
-    }
-    // 纯进度更新只推进投影，创建与修订仍能从已有的计划历史查看。
+    // 纯进度更新只推进计划进度，不进入过程列表也不触发活动分段。
     if (item.kind === 'effect' && plans.get(item.entry.effectId)?.kind === 'progress') continue;
+
+    if (item.kind === 'effect' && isActivityDeclaration(item.entry)) {
+      if (!compact) {
+        sections.push(item);
+        continue;
+      }
+      const declared = declaredActivity(item.entry);
+      if (!declared || !item.turnId) continue;
+
+      const current = activeByTurn.get(item.turnId);
+      const startedAt = item.entry.startedAt ?? item.entry.createdAt;
+      const completedAt = startedAt;
+
+      if (!current) {
+        const created: Extract<TranscriptSection, { kind: 'activity' }> = {
+          kind: 'activity',
+          seq: item.seq,
+          turnId: item.turnId,
+          items: [],
+          activity: {
+            activityId: declared.activityId,
+            name: declared.name,
+            status: declared.status,
+            ...(declared.summary !== undefined ? { summary: declared.summary } : {}),
+            startedAt,
+          },
+        };
+        sections.push(created);
+        activeByTurn.set(item.turnId, created);
+        continue;
+      }
+
+      if (!current.activity) {
+        // 首次 Activity 声明接管默认活动，保留此前已发生的工具与进展归属。
+        const firstItem = current.items[0];
+        const firstStart =
+          firstItem?.kind === 'effect'
+            ? (firstItem.entry.startedAt ?? firstItem.entry.createdAt)
+            : undefined;
+        current.activity = {
+          activityId: declared.activityId,
+          name: declared.name,
+          status: declared.status,
+          ...(declared.summary !== undefined ? { summary: declared.summary } : {}),
+          startedAt: firstStart ?? startedAt,
+        };
+        continue;
+      }
+
+      if (!declared.isNew && current.activity.activityId === declared.activityId) {
+        // 同一活动的普通更新：原地更新状态与摘要。
+        current.activity = {
+          ...current.activity,
+          name: declared.name,
+          status: declared.status,
+          ...(declared.summary !== undefined ? { summary: declared.summary } : {}),
+        };
+        continue;
+      }
+
+      // 明确切换主要目标：固化旧活动并开启新活动。
+      current.activity = { ...current.activity, settled: true, endedAt: completedAt };
+      const nextSection: Extract<TranscriptSection, { kind: 'activity' }> = {
+        kind: 'activity',
+        seq: item.seq,
+        turnId: item.turnId,
+        items: [],
+        activity: {
+          activityId: declared.activityId,
+          name: declared.name,
+          status: declared.status,
+          ...(declared.summary !== undefined ? { summary: declared.summary } : {}),
+          startedAt,
+        },
+      };
+      sections.push(nextSection);
+      activeByTurn.set(item.turnId, nextSection);
+      continue;
+    }
+
     let ordinary = false;
     if (item.kind === 'notice') ordinary = item.tone === 'info';
     if (item.kind === 'effect') {
       const entry = item.entry;
       const isPending = item.turnId === pending?.turnId && entry.effectId === pending.effectId;
       ordinary = compact
-        ? !isPending &&
-          !isHumanInteraction(entry) &&
-          !entry.humanRequest &&
+        ? // 已回答的询问、已授权的命令回到运行行内按原序阅读；只有仍等待用户处理的记录留在行外。
+          !isPending &&
+          (!isHumanInteraction(entry) || entry.end !== undefined) &&
+          (!entry.humanRequest || entry.humanRequest.resumed || entry.end !== undefined) &&
           (entry.end?.type !== 'effect.unknown' || Boolean(entry.abandonedReason))
         : !isPending &&
           !declaredPlan(entry) &&
@@ -193,26 +260,9 @@ export function activitySections(
       sections.push(item);
       continue;
     }
-    const previous = sections.at(-1);
-    const stage = stages.get(item.turnId)?.stage;
-    if (
-      previous?.kind === 'activity' &&
-      previous.turnId === item.turnId &&
-      previous.stage === stage
-    ) {
-      previous.items.push(item);
-    } else {
-      sections.push({
-        kind: 'activity',
-        seq: item.seq,
-        turnId: item.turnId,
-        items: [item],
-        ...(stage && { stage }),
-      });
-    }
+    const target = ensureTurnActivity(item.seq, item.turnId);
+    target.items.push(item);
   }
-  // 刚提交阶段切换、尚无后续工具或正文时也应立刻展示阶段。
-  for (const update of updates.slice(updateIndex)) applyPlanUpdate(update);
   return sections;
 }
 

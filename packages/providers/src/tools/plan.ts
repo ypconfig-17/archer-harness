@@ -25,13 +25,16 @@ export function planResult(input: unknown, previous: readonly TaskPlan[] = []): 
         'CONFLICT',
       );
     }
-  } else if (
-    !existing ||
-    latest?.planId !== declaration.planId ||
-    existing.revision !== declaration.expectedRevision
-  ) {
+  } else if (!existing || latest?.planId !== declaration.planId) {
+    // 计划不跨 Turn：本轮没有这份计划时明确指向 create，模型才能一步续接，而不是反复猜测版本。
     throw new OperationRejected(
-      'Plan revision conflicts with the current committed plan.',
+      `No plan "${declaration.planId}" is active in this turn. Plans do not carry across turns; create it again with action="create" and expectedRevision=null.`,
+      'CONFLICT',
+    );
+  } else if (existing.revision !== declaration.expectedRevision) {
+    // 版本过期与身份缺失分开说明，并给出当前已提交版本，避免模型把冲突误读为计划不存在。
+    throw new OperationRejected(
+      `Plan revision conflicts with the current committed plan (current revision ${existing.revision}).`,
       'CONFLICT',
     );
   }

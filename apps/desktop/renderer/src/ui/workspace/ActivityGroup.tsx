@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from 'react';
 import type { EffectEntry } from '../../lib/conversation';
 import { operationCategory, operationState } from '../../lib/operation';
-import { Icon, ActivityGroup as UIActivityGroup, Trace, ScrollArea } from '@archer/ui';
+import { Icon, ActivityGroup as UIActivityGroup, ScrollArea } from '@archer/ui';
 import { InvocationRow } from './InvocationRow';
 
 /** 连续调用组保留事实顺序，异常与当前执行不被历史折叠吞掉；flat 模式用于已收进外层工作摘要的直展列表。 */
@@ -65,17 +65,16 @@ export const ActivityGroup = memo(function ActivityGroup({
       .join(' · ');
     // 连续已结束调用折叠为一行；失败、未知与运行中调用留在原位，不被这一行吞并。
     nodes.push(
-      <Trace density="compact" key={`fold-${group[0]!.effectId}`}>
-        <UIActivityGroup
-          title={`工具活动 · ${group.length} 次调用`}
-          meta={breakdown}
-          icon={<Icon name="terminal" size="sm" />}
-        >
-          <ScrollArea className="conversation-tool-scroll" aria-label="工具调用列表">
-            {group.map(row)}
-          </ScrollArea>
-        </UIActivityGroup>
-      </Trace>,
+      <UIActivityGroup
+        key={`fold-${group[0]!.effectId}`}
+        title={`工具活动 · ${group.length} 次调用`}
+        meta={breakdown}
+        icon={<Icon name="terminal" size="sm" />}
+      >
+        <ScrollArea className="conversation-tool-scroll" aria-label="工具调用列表">
+          {group.map(row)}
+        </ScrollArea>
+      </UIActivityGroup>,
     );
   };
   for (const entry of entries) {
@@ -87,7 +86,12 @@ export const ActivityGroup = memo(function ActivityGroup({
   }
   flush();
   return (
-    <div className="conversation-tool-group" aria-label="工具活动">
+    <div
+      className="conversation-tool-group ui-trace"
+      data-slot="trace"
+      data-density="compact"
+      aria-label="工具活动"
+    >
       {nodes}
     </div>
   );

@@ -19,6 +19,7 @@ import { registerEventsSseRoute } from './routes/events-sse.js';
 import { registerHealthRoute } from './routes/health.js';
 import { registerSkillRoutes } from './routes/skills.js';
 import { registerWorkspaceGitRoute } from './routes/workspace-git.js';
+import { registerWorkspaceFilesRoute } from './routes/workspace-files.js';
 
 export interface ServerOptions {
   archer: Archer;
@@ -81,6 +82,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.get('/api/providers', { preHandler: auth }, async () => options.archer.camp.providers());
   registerSkillRoutes(app, { archer: options.archer, auth, library: options.skillLibrary });
   registerWorkspaceGitRoute(app, { archer: options.archer, auth });
+  registerWorkspaceFilesRoute(app, { archer: options.archer, auth });
   registerAgentRoutes(app, { archer: options.archer, auth });
   registerEventsSseRoute(app, { archer: options.archer, auth });
 

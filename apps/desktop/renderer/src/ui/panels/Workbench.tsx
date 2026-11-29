@@ -5,6 +5,7 @@ import type { WorkbenchView } from '../../store/workbench';
 
 const TITLES: Record<WorkbenchView, string> = {
   workbench: '工作台',
+  files: '工作区文件',
   review: '审阅',
   workspace: '工作区',
   activity: '活动',
@@ -13,6 +14,7 @@ const TITLES: Record<WorkbenchView, string> = {
 
 const ICONS: Record<WorkbenchView, IconName> = {
   workbench: 'panel',
+  files: 'folder',
   review: 'file',
   workspace: 'git-branch',
   activity: 'list',
@@ -42,7 +44,7 @@ export function Workbench({
   // 面板不能复用外壳的 workbench 类：macOS 外壳背景透明，复用会让最大化面板把下层内容透出来。
   return (
     <aside
-      className={`inspector workbench-panel ${view === 'review' || view === 'workspace' ? 'file-inspector' : ''} ${maximized ? 'is-maximized' : ''} ${focused && maximized ? 'is-focused' : ''}`}
+      className={`inspector workbench-panel ${view === 'files' || view === 'review' || view === 'workspace' ? 'file-inspector' : ''} ${maximized ? 'is-maximized' : ''} ${focused && maximized ? 'is-focused' : ''}`}
       aria-label="工作台"
     >
       <header className="inspector-bar">

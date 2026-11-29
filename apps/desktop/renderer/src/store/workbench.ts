@@ -3,7 +3,13 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 /** 工作台是右栏的阅读对象；首页本身也属于同一组视图。 */
-export type WorkbenchView = 'workbench' | 'review' | 'workspace' | 'activity' | 'overview';
+export type WorkbenchView =
+  | 'workbench'
+  | 'files'
+  | 'review'
+  | 'workspace'
+  | 'activity'
+  | 'overview';
 
 interface WorkbenchState {
   sidebarCollapsed: boolean;

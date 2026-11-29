@@ -1,6 +1,6 @@
 /** 变更工作区只读取工具确认的历史内容，不读取或推测当前磁盘状态。
  *  布局固定为左目录树、右阅读区；目录树可收起，为窄栏留出完整阅读宽度。 */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { diffLines } from 'diff';
 import type { EffectEntry } from '../../lib/conversation';
 import { taskChanges } from '../../lib/task-insights';
@@ -28,11 +28,8 @@ export function ChangesPanel({
   initialFile?: { path: string };
 }) {
   const [query, setQuery] = useState('');
-  const host = useRef<HTMLElement>(null);
-  const [narrow, setNarrow] = useState(true);
-  const [treePreference, setTreePreference] = useState<boolean | null>(null);
-  // 窄栏默认把宽度交给正文；用户仍可显式展开文件树选文件。
-  const treeOpen = treePreference ?? !narrow;
+  // 文件树默认展开，用户可通过工具栏按钮随时折叠或重新打开。
+  const [treeOpen, setTreeOpen] = useState(true);
   const [selection, setSelection] = useState<{ turnId: string; path: string } | null>(null);
   const turnId = entries[0]?.turnId;
   // 从对话文件行进入时直接选中该文件；用户随后可在树中切换，定位只响应新的传入对象。
@@ -61,13 +58,6 @@ export function ChangesPanel({
       };
     });
   }, [entries]);
-  useEffect(() => {
-    const element = host.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 600));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [files.length > 0]);
   const visible = files.filter((file) =>
     file.path.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
   );
@@ -93,7 +83,6 @@ export function ChangesPanel({
     );
   return (
     <section
-      ref={host}
       className={`changes-workspace ${treeOpen ? '' : 'tree-hidden'}`}
       aria-label="本轮历史修改"
     >
@@ -117,7 +106,8 @@ export function ChangesPanel({
           aria-label={treeOpen ? '收起文件树' : '展开文件树'}
           title={treeOpen ? '收起文件树' : '展开文件树'}
           aria-expanded={treeOpen}
-          onClick={() => setTreePreference(!treeOpen)}
+          aria-pressed={treeOpen}
+          onClick={() => setTreeOpen(!treeOpen)}
         >
           <Icon name="folder" size="sm" />
         </Button>

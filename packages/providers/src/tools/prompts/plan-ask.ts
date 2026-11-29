@@ -18,13 +18,14 @@ export const ASK_INPUT_SCHEMA: SchemaDescriptor = {
   required: ['reason'],
 };
 
-/** 计划是模型声明的完整快照，不代表外部执行结果。 */
+/** 计划是模型声明的完整快照，不代表外部执行结果；Turn 内有效，续接轮次要先重新声明。 */
 export const TOOL_PLAN_DESCRIPTION = `Record or update a stage plan for complex work (skip for simple single-step requests).
 Use the user's language for title, stages, and explanation.
+Plans are turn-local: a new turn starts without a plan, including when continuing unfinished work.
 - Create: action="create", turn-local planId, expectedRevision=null.
-- Update: action="update", same planId, latest committed expectedRevision, sending full title and steps.
+- Update: action="update", same planId in this turn, latest committed expectedRevision, sending full title and steps.
 - Keep at most one stage in_progress; mark stages completed as goals are met.
-- Only create a new plan after all stages of the current plan are completed; plans do not carry across turns.`;
+- Only create a new plan after all stages of the current plan are completed.`;
 
 /** 计划声明沿用普通工具协议，身份和版本进入结果事实。 */
 export const TOOL_PLAN_SUMMARY = '为复杂任务记录计划、修订与阶段进度。';
@@ -55,5 +56,31 @@ export const TOOL_PLAN_SCHEMA: SchemaDescriptor = {
     },
   },
   required: ['action', 'planId', 'title', 'expectedRevision', 'steps'],
+  additionalProperties: false,
+};
+
+/** 活动声明用于向用户展示复杂任务的工作目标与进展，不承担任务调度或计划管理职责。 */
+export const TOOL_ACTIVITY_DESCRIPTION = `Report high-level work progress for complex, sustained tasks (skip for simple requests).
+Use the user's language for name, status, and summary.
+- Keep activityId or name stable while working toward the same main goal, updating status and summary as progress changes.
+- Only start a new activity (change name, change activityId, or set newActivity=true) when the main work goal changes substantially.
+- Routine tool calls, local adjustments, repeated checks, error recovery, and human interactions do not start a new activity.
+- Status should concisely describe what is currently being done; summary should reflect concrete progress already achieved.
+- Do not call this for every inference or tool call.`;
+
+export const TOOL_ACTIVITY_SUMMARY = '更新当前工作目标与阶段进展，供界面聚合展示。';
+export const TOOL_ACTIVITY_INVALID =
+  'Activity update requires non-empty name and status strings, with optional summary, activityId, and newActivity.';
+
+export const TOOL_ACTIVITY_SCHEMA: SchemaDescriptor = {
+  type: 'object',
+  properties: {
+    activityId: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,80}$' },
+    name: { type: 'string', minLength: 1, maxLength: 120 },
+    status: { type: 'string', minLength: 1, maxLength: 200 },
+    summary: { type: 'string', maxLength: 500 },
+    newActivity: { type: 'boolean' },
+  },
+  required: ['name', 'status'],
   additionalProperties: false,
 };

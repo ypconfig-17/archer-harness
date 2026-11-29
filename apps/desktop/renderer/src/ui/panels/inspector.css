@@ -206,7 +206,7 @@
 .changes-toolbar .changes-modes {
   flex: none;
 }
-/* 文件树与正文使用公共可拖动面板，窄栏默认收起文件树。 */
+/* 文件树默认展开，用户可通过工具栏按钮折叠或重新打开。 */
 .changes-body {
   position: relative;
   display: flex;

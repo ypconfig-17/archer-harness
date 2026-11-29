@@ -166,6 +166,7 @@ export function WorkspaceGitPanel({
           aria-label={treeOpen ? '收起文件树' : '展开文件树'}
           title={treeOpen ? '收起文件树' : '展开文件树'}
           aria-expanded={treeOpen}
+          aria-pressed={treeOpen}
           onClick={() => setTreeOpen(!treeOpen)}
         >
           <Icon name="folder" size="sm" />
@@ -182,29 +183,31 @@ export function WorkspaceGitPanel({
         onChange={setScope}
       />
       <div className="changes-body">
-        <aside className="changes-outline" aria-label="工作区文件导航">
-          <SearchInput
-            className="changes-search"
-            aria-label="筛选工作区文件"
-            placeholder="筛选文件…"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-          />
-          <div className="changes-scope">
-            <span>Git 未提交改动</span>
-            <span>{changes.files.length} 个文件</span>
-          </div>
-          <nav className="changes-files" aria-label="工作区已修改文件">
-            <ChangeFileTree
-              nodes={tree}
-              selected={selected?.file.path}
-              onSelect={(path) => {
-                setSelection(path);
-              }}
+        {treeOpen && (
+          <aside className="changes-outline" aria-label="工作区文件导航">
+            <SearchInput
+              className="changes-search"
+              aria-label="筛选工作区文件"
+              placeholder="筛选文件…"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
             />
-            {!visible.length && <p className="changes-empty">没有匹配的文件</p>}
-          </nav>
-        </aside>
+            <div className="changes-scope">
+              <span>Git 未提交改动</span>
+              <span>{changes.files.length} 个文件</span>
+            </div>
+            <nav className="changes-files" aria-label="工作区已修改文件">
+              <ChangeFileTree
+                nodes={tree}
+                selected={selected?.file.path}
+                onSelect={(path) => {
+                  setSelection(path);
+                }}
+              />
+              {!visible.length && <p className="changes-empty">没有匹配的文件</p>}
+            </nav>
+          </aside>
+        )}
         <div ref={reader} className="changes-reader" key={`${selected?.file.path}`}>
           {selected ? (
             detail.isPending || detail.isFetching ? (

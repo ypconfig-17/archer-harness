@@ -88,8 +88,7 @@
   flex: none;
 }
 
-.execution-stage-footer > span[title],
-.execution-stage-footer > .execution-current-action {
+.execution-stage-footer > span[title] {
   display: block;
   min-width: 0;
   flex: 0 1 auto;

@@ -69,7 +69,7 @@ import {
   turnPresentations,
   type TranscriptSection,
   type ActivityItem,
-  type PlanStage,
+  type ActivityStage,
   type TurnPresentation,
 } from '../../lib/transcript';
 import { traceStatus, traceTone } from './trace-status';
@@ -78,6 +78,10 @@ const TimelineClock = createContext({
   active: false,
   displayTime: undefined as number | undefined,
 });
+
+const OpenWorkspaceFile = createContext<
+  ((path: string, startLine?: number, endLine?: number) => void) | undefined
+>(undefined);
 
 /** 仅按连续事实的 Turn 身份建立阅读组，不移动队列输入或重排事件。 */
 function workspaceGroups(sections: readonly TranscriptSection[]) {
@@ -128,23 +132,23 @@ export function EventTimeline({
   agentId,
   progress,
   onInspectChanges,
+  onOpenWorkspaceFile,
   cancellingTurnId,
   executionPaused = false,
   pendingInteraction: pendingSnapshot,
   compact = false,
   onInspectActivity,
-  onInspectInvocation,
   displayTime,
 }: {
   /** 固定预览可显式注入展示时钟，正式页面省略后按本机时间更新。 */
   displayTime?: number;
-  onInspectInvocation?(key: string): void;
   compact?: boolean;
   onInspectActivity?(): void;
   pendingInteraction?: { turnId: string; effectId: string; content: ReactNode };
   cancellingTurnId?: string;
   executionPaused?: boolean;
   onInspectChanges?(turnId: string, path?: string): void;
+  onOpenWorkspaceFile?(path: string, startLine?: number, endLine?: number): void;
   events: readonly TimelineEvent[];
   active: boolean;
   agentId?: string;
@@ -195,16 +199,6 @@ export function EventTimeline({
     () => activitySections(visibleItems, pendingInteraction, compact),
     [visibleItems, pendingInteraction, compact],
   );
-  // 手动展开的片段在终态到达时仍留在阅读位置；收起后才并入答复下的回执。
-  const [openHistories, setOpenHistories] = useState<ReadonlySet<number>>(() => new Set());
-  function setHistoryOpen(seq: number, open: boolean) {
-    setOpenHistories((previous) => {
-      const next = new Set(previous);
-      if (open) next.add(seq);
-      else next.delete(seq);
-      return next;
-    });
-  }
   const entriesByTurn = useMemo(() => {
     const grouped = new Map<string, EffectEntry[]>();
     for (const item of items) {
@@ -243,7 +237,8 @@ export function EventTimeline({
     );
   return (
     <TimelineClock.Provider value={clock}>
-      <InspectChanges.Provider value={onInspectChanges}>
+      <OpenWorkspaceFile.Provider value={onOpenWorkspaceFile}>
+        <InspectChanges.Provider value={onInspectChanges}>
         <Dialog
           open={previewImage !== null}
           onOpenChange={(open) => {
@@ -278,7 +273,6 @@ export function EventTimeline({
                   cancelling={Boolean(cancellingTurnId)}
                   paused={executionPaused}
                   compact={compact}
-                  onInspectInvocation={onInspectInvocation}
                 />
               ) : undefined;
             // 停止回执是系统状态；仅包含边界和通知的分组不冒充助手答复。
@@ -293,8 +287,7 @@ export function EventTimeline({
             const hasAgentWork =
               !onlyStopped &&
               group.items.some((item) => item.kind !== 'user' && item.kind !== 'notice');
-            // 同一阶段被人工交互或异常断成多段时，标题只出现在第一段。
-            const titledStages = new Set<PlanStage>();
+            let mergedUntil = 0;
             return (
               <AgentTurn
                 className={`workspace-turn-group${onlyStopped ? ' workspace-stop-group' : ''}`}
@@ -306,7 +299,7 @@ export function EventTimeline({
                     <AgentHeader startedAt={startedAt} />
                   </div>
                 )}
-                {group.items.map((item) => {
+                {group.items.map((item, itemIndex) => {
                   if (item.kind === 'activity') {
                     if (!compact)
                       return (
@@ -319,43 +312,54 @@ export function EventTimeline({
                         />
                       );
                     const turn = turns.get(item.turnId);
+                    const hasTurnEnd = group.items.some(
+                      (section) => section.kind === 'turn-end' && section.turnId === item.turnId,
+                    );
                     if (turn?.endedAt !== undefined) {
+                      // 终态下的过程统一归档进 Turn 终态摘要栏，不在对话流中散落平铺。
+                      if (hasTurnEnd) return null;
                       const { rows } = readingWindow(item.items, false, turn.finalEffectId);
                       if (!rows.length) return null;
-                      const body = (
-                        <ProcessRows
-                          key={item.seq}
-                          items={rows}
-                          plans={plans}
-                          ended
-                          onInspectInvocation={onInspectInvocation}
-                        />
-                      );
-                      const heading =
-                        item.stage && !titledStages.has(item.stage) ? item.stage : undefined;
-                      if (item.stage) titledStages.add(item.stage);
-                      // 已结束的阶段只加一行步骤名，正文与工具仍按原序自然交替。
-                      if (!heading) return body;
+                      const body = <ProcessRows key={item.seq} items={rows} plans={plans} ended />;
+                      if (!item.activity) return body;
                       return (
                         <div key={item.seq} className="activity-stage">
-                          <p className="activity-stage-title">{heading.title}</p>
+                          <p className="activity-stage-title">{item.activity.name}</p>
                           {body}
                         </div>
                       );
                     }
+                    // 同一个活动内连续的活动片段合并，仅当显式切换工作目标（activityId 变化）时分成多个活动行。
+                    if (itemIndex < mergedUntil) return null;
+                    let end = itemIndex;
+                    for (let next = itemIndex + 1; next < group.items.length; next++) {
+                      const section = group.items[next]!;
+                      if (section.kind !== 'activity' || section.turnId !== item.turnId) break;
+                      if (section.activity?.activityId !== item.activity?.activityId) break;
+                      end = next;
+                    }
+                    mergedUntil = end + 1;
+                    const merged = group.items.slice(itemIndex, end + 1);
+                    const lastSection = merged.at(-1)!;
+                    const lastActivity = lastSection.kind === 'activity' ? lastSection.activity : item.activity;
+                    const settled = Boolean(lastActivity?.settled);
                     return (
-                      <ConversationActivity
+                      <LiveActivity
                         key={item.seq}
-                        items={item.items}
-                        plans={plans}
-                        stage={item.stage}
-                        current={group === currentGroup && item === last}
-                        status={item === last ? status : undefined}
-                        historyOpen={openHistories.has(item.seq)}
-                        onHistoryOpen={(open) => setHistoryOpen(item.seq, open)}
+                        items={merged.flatMap((section) =>
+                          section.kind === 'activity' ? section.items : [],
+                        )}
+                        activity={lastActivity}
+                        settled={settled}
+                        current={!settled && group === currentGroup && lastSection === last}
+                        active={active}
+                        waitingCard={Boolean(pendingInteraction)}
                         finalEffectId={turn?.finalEffectId}
                         agentId={agentId}
                         progress={progress}
+                        plans={plans}
+                        cancelling={Boolean(cancellingTurnId)}
+                        paused={executionPaused}
                       />
                     );
                   }
@@ -425,23 +429,44 @@ export function EventTimeline({
                       item.fact.type === 'turn.failed' ? item.fact.data.error.message : '';
                     const cancelReason =
                       item.fact.type === 'turn.cancelled' ? item.fact.data.reason : undefined;
+                    const outcome =
+                      item.fact.type === 'turn.completed'
+                        ? 'completed'
+                        : failed
+                          ? 'failed'
+                          : 'cancelled';
+                    const turnEntries = entriesByTurn.get(item.turnId) ?? [];
+                    const answer = turn?.answer ?? '任务已完成。';
+                    if (compact && turn) {
+                      const archivedSections = group.items.filter(
+                        (section): section is Extract<TranscriptSection, { kind: 'activity' }> =>
+                          section.kind === 'activity' && section.turnId === item.turnId,
+                      );
+                      return (
+                        <CompactTurnOutcome
+                          key={item.seq}
+                          outcome={outcome}
+                          turn={turn}
+                          entries={turnEntries}
+                          activitySections={archivedSections}
+                          plans={plans}
+                          answer={answer}
+                          errorMessage={errorMessage}
+                          cancelReason={cancelReason}
+                          onInspectActivity={onInspectActivity}
+                        />
+                      );
+                    }
                     const stats = turn && (
                       <TurnStats
                         compact={compact}
                         onInspectActivity={onInspectActivity}
-                        outcome={
-                          item.fact.type === 'turn.completed'
-                            ? 'completed'
-                            : failed
-                              ? 'failed'
-                              : 'cancelled'
-                        }
+                        outcome={outcome}
                         turn={turn}
-                        entries={entriesByTurn.get(item.turnId) ?? []}
+                        entries={turnEntries}
                       />
                     );
-                    const answer = turn?.answer ?? '任务已完成。';
-                    // 完成展示最终正文；失败与停止只保留执行回执及必要原因，避免重复状态块。
+                    // 非精简模式保留完整审计布局。
                     return (
                       <div key={item.seq} className="turn-outcome">
                         {item.fact.type === 'turn.completed' ? (
@@ -530,12 +555,13 @@ export function EventTimeline({
             </div>
           )}
         </div>
-      </InspectChanges.Provider>
+        </InspectChanges.Provider>
+      </OpenWorkspaceFile.Provider>
     </TimelineClock.Provider>
   );
 }
 
-/** 展开时复用历史工具组和声明组件；已结束过程直展调用明细，避免点击两次折叠。 */
+/** 过程行复用工具组、声明与人工记录组件；已结束过程直展调用明细，避免点击两次折叠。 */
 function ProcessRows({
   items,
   plans,
@@ -546,7 +572,6 @@ function ProcessRows({
   plans: Map<string, PlanRecord>;
   ended: boolean;
   flat?: boolean;
-  onInspectInvocation?(key: string): void;
 }) {
   const rows: ReactNode[] = [];
   let calls: EffectEntry[] = [];
@@ -575,6 +600,14 @@ function ProcessRows({
       continue;
     }
     const entry = item.entry;
+    // 已回答的询问与已授权的命令按原序留在过程里；待处理的记录由时间线在行外单独呈现。
+    if (isHumanInteraction(entry) || entry.humanRequest) {
+      flushCalls();
+      rows.push(
+        <HumanRecord key={entry.effectId} entry={entry} command={!isHumanInteraction(entry)} />,
+      );
+      continue;
+    }
     const plan = plans.get(entry.effectId);
     if (!plan && entry.effectType !== 'INFER') {
       calls.push(...expandBatchEntry(entry));
@@ -662,166 +695,248 @@ function processActivityTitle(items: readonly ActivityItem[]): string {
   return `已执行 ${calls.length} 项操作`;
 }
 
-/** 阶段标题只用已提交计划里的步骤名，操作数来自工具事实；计数不证明该步骤已完成。 */
-function stageHeading(
-  stage: PlanStage | undefined,
-  items: readonly ActivityItem[],
-): string | undefined {
-  if (!stage) return undefined;
-  const count = operationCalls(items).length;
-  return count > 0 ? `${stage.title} · ${count} 项操作` : stage.title;
+/** 为运行中单行标题生成简短动作摘要，避免把整段 Shell 脚本或长路径直接撑爆标题栏。 */
+function shortLiveAction(entry: EffectEntry): string {
+  const display = operationDisplay(entry);
+  if (entry.effect?.type === 'CALL') {
+    const cap = entry.effect.target.capabilityId;
+    if (cap === 'shell') return '正在执行命令';
+    if (['read', 'read-resource', 'write', 'edit'].includes(cap) && display.target) {
+      const name = display.target.split(/[\\/]/).filter(Boolean).at(-1) ?? display.target;
+      return `${display.title} ${name}`;
+    }
+    if (['glob', 'grep', 'search', 'list'].includes(cap)) {
+      return display.title;
+    }
+  }
+  return display.title;
+}
+
+/** 单步操作超过阈值（默认 2 秒）才在右侧提示当前子状态，避免毫秒级调用造成文字闪烁。 */
+function useLongOperation(startedAt: number | undefined, active: boolean, thresholdMs = 2000) {
+  const [long, setLong] = useState(() =>
+    Boolean(active && startedAt !== undefined && Date.now() - startedAt >= thresholdMs),
+  );
+  useEffect(() => {
+    if (!active || startedAt === undefined) {
+      setLong(false);
+      return;
+    }
+    const remaining = thresholdMs - (Date.now() - startedAt);
+    if (remaining <= 0) {
+      setLong(true);
+      return;
+    }
+    setLong(false);
+    const timer = setTimeout(() => setLong(true), remaining);
+    return () => clearTimeout(timer);
+  }, [startedAt, active, thresholdMs]);
+  return long;
 }
 
 /**
- * 进行中的阅读节奏：保留最近一条非复核里程碑与紧随其后的工具摘要，更早过程收进前置折叠行；
- * 已结束的 Turn 直接交由 ProcessRows 自然交替呈现。段落边界由已提交的计划步骤决定，
- * 同一步骤内多说几句话不另起一段；没有计划的任务仍按相邻操作折叠。
+ * 运行中的整轮只占一行：标题取最近的模型进展，没有进展时取稳定的任务动作；
+ * 右侧显示整段活动的累计耗时，仅在单步超过 2 秒或需关注时补充子状态，点击展开全部过程。
+ * 只有仍等待用户处理的记录才留在这一行之外，已回答的询问与已授权的命令回到行内原位。
  */
-function ConversationActivity({
+function LiveActivity({
   items,
+  activity,
+  settled = false,
   current,
+  active,
+  waitingCard,
   finalEffectId,
   agentId,
   progress,
   plans,
-  stage,
-  status,
-  historyOpen,
-  onHistoryOpen,
+  cancelling,
+  paused,
 }: {
-  historyOpen: boolean;
-  onHistoryOpen(open: boolean): void;
-  status?: ReactNode;
   items: readonly ActivityItem[];
+  activity?: ActivityStage;
+  settled?: boolean;
   current: boolean;
+  active: boolean;
+  /** 行外已有等待卡片时，行内不再重复暂停提示。 */
+  waitingCard: boolean;
   finalEffectId?: string;
   agentId?: string;
   progress?: Record<string, Snapshot<InferenceProgress>>;
   plans: Map<string, PlanRecord>;
-  stage?: PlanStage;
+  cancelling: boolean;
+  paused: boolean;
 }) {
-  const latest = items.at(-1);
-  const entry = latest?.kind === 'effect' ? latest.entry : undefined;
-  const open = current && entry?.effectType === 'INFER' && !entry.end ? entry : undefined;
-  const frame = useInferenceFrame(agentId, open?.effectId, progress);
+  const live = !settled && current && active;
+  const stage = useExecutionStage({
+    entries: items.flatMap((item) => (item.kind === 'effect' ? [item.entry] : [])),
+    agentId,
+    progress,
+    cancelling,
+    paused,
+    compact: true,
+  });
   const { rows } = useMemo(
-    () => readingWindow(items, current, finalEffectId),
-    [items, current, finalEffectId],
+    () => readingWindow(items, live, finalEffectId),
+    [items, live, finalEffectId],
   );
-
-  const splitIndex = useMemo(() => {
-    // 非当前活跃的早期分段（如人工交互或补充输入之前）整体收起，避免历史段落抢占当前进展。
-    if (!current) return rows.length;
-    if (frame?.content && open) return rows.length;
-    for (let index = rows.length - 1; index >= 0; index--) {
-      const item = rows[index]!;
-      if (
+  const [open, setOpen] = useState(false);
+  // 流式正文尚未提交：由标题原位承接，展开区末尾给出完整预览，不留下空段落。
+  const streaming =
+    live &&
+    stage.current?.effectType === 'INFER' &&
+    !stage.current.end &&
+    Boolean(stage.frame?.content.trim());
+  const latest = rows.at(-1);
+  const bodyRows =
+    streaming && latest?.kind === 'effect' && latest.entry === stage.current
+      ? rows.slice(0, -1)
+      : rows;
+  const committed = [...rows]
+    .reverse()
+    .find(
+      (item) =>
         item.kind === 'effect' &&
         item.entry.effectType === 'INFER' &&
         !item.entry.reviewCandidate &&
-        publicProgress(item.entry)
-      ) {
-        return index;
-      }
+        publicProgress(item.entry),
+    );
+  const prose =
+    streaming && stage.frame
+      ? stage.frame.content
+      : committed?.kind === 'effect'
+        ? publicProgress(committed.entry)
+        : undefined;
+  const latestTool = [...rows]
+    .reverse()
+    .find(
+      (item) =>
+        item.kind === 'effect' &&
+        item.entry.effectType !== 'INFER' &&
+        !isPlanDeclaration(item.entry),
+    );
+  const stableFallbackTitle = (() => {
+    if (!live) return processActivityTitle(rows);
+    // 工具执行中或工具刚结束回到推理时，使用简短动作摘要（不把整段命令塞进单行标题）。
+    if (stage.current && stage.current.effectType !== 'INFER') {
+      return stage.current.effect?.type === 'CALL_BATCH'
+        ? stage.text
+        : shortLiveAction(stage.current);
     }
-    return -1;
-  }, [rows, current, frame?.content, open]);
-
-  const milestone =
-    splitIndex >= 0 && splitIndex < rows.length
-      ? (rows[splitIndex] as Extract<ActivityItem, { kind: 'effect' }>)
+    if (stage.current?.effectType === 'INFER' && latestTool?.kind === 'effect') {
+      return shortLiveAction(latestTool.entry);
+    }
+    return stage.text;
+  })();
+  // 已固化活动优先显示工作目标名称；运行中优先显示模型声明的 Activity status，未声明时回退到公开进展或当前动作。
+  const title = settled && activity
+    ? activity.name
+    : activity?.status || prose?.replace(/\s+/g, ' ').trim() || stableFallbackTitle;
+  const attention = useMemo(() => processAttentionLabel(rows), [rows]);
+  // 转圈只表示仍在推进；等待确认、停止中对账与压缩失败的阶段用静态图标。
+  const advancing =
+    live &&
+    stage.tone === 'is-active' &&
+    !paused &&
+    !cancelling &&
+    stage.frame?.phase !== 'interrupted' &&
+    (!stage.compaction || stage.compaction.waiting);
+  const activityStartedAt = useMemo(() => {
+    if (activity?.startedAt !== undefined) return activity.startedAt;
+    for (const item of items) {
+      if (item.kind !== 'effect') continue;
+      const start = item.entry.startedAt ?? item.entry.createdAt;
+      if (start !== undefined) return start;
+    }
+    return undefined;
+  }, [activity?.startedAt, items]);
+  const settledDuration =
+    settled && activity?.startedAt !== undefined && activity?.endedAt !== undefined
+      ? durationText(Math.max(0, activity.endedAt - activity.startedAt))
       : undefined;
-  const earlierRows = useMemo(
-    () => (splitIndex > 0 ? rows.slice(0, splitIndex) : []),
-    [rows, splitIndex],
-  );
-  const trailingRows = useMemo(() => {
-    // 非当前活跃分段已整体归入 earlierRows，不再重复拆出第二行 trailingRows。
-    if (!current) return [];
-    const start = milestone ? splitIndex + 1 : 0;
-    return rows
-      .slice(start)
-      .filter(
-        (item) => !(status && item === latest && latest.kind === 'effect' && !latest.entry.end),
-      );
-  }, [rows, current, milestone, splitIndex, status, latest]);
-
-  const trailingAttention = useMemo(() => processAttentionLabel(trailingRows), [trailingRows]);
-  const earlierAttention = useMemo(() => processAttentionLabel(earlierRows), [earlierRows]);
-  // 已离开的阶段整段以步骤名折叠；当前阶段只给紧随其后的工具摘要加步骤名，更早过程仍是通用入口。
-  const earlierTitle = current
-    ? '查看此前过程'
-    : (stageHeading(stage, earlierRows) ?? '查看此前过程');
-  const trailingTitle = current
-    ? (stageHeading(stage, trailingRows) ?? processActivityTitle(trailingRows))
-    : processActivityTitle(trailingRows);
-  const [trailingOpen, setTrailingOpen] = useState(false);
+  const elapsed =
+    !settled &&
+    live &&
+    !paused &&
+    !cancelling &&
+    stage.current?.startedAt !== undefined &&
+    !stage.current.end &&
+    !stage.current.suspendedReason
+      ? (activityStartedAt ?? stage.current.startedAt)
+      : undefined;
+  const currentStepStartedAt =
+    stage.current && !stage.current.end ? stage.current.startedAt : undefined;
+  const isLongStep = useLongOperation(currentStepStartedAt, live && !paused && !cancelling);
+  const urgentStatus =
+    paused || cancelling || stage.tone === 'is-error' || Boolean(stage.compaction?.waiting);
+  // 右侧仅在流式未提交、异常/暂停等紧急态，或单步耗时超过 2 秒时补充当前子状态。
+  const statusNote: ReactNode =
+    live &&
+    !waitingCard &&
+    ((prose && streaming && stage.frame) || (prose && urgentStatus) || isLongStep) ? (
+      <span
+        className={
+          stage.compaction?.waiting && !cancelling && !paused ? 'ui-shimmer-text' : undefined
+        }
+      >
+        {prose && streaming && stage.frame ? previewState(stage.frame) : stage.text}
+      </span>
+    ) : null;
 
   return (
-    <>
-      {earlierRows.length > 0 && (
-        <Trace density="compact" className="activity-history">
-          <TraceCollapsible open={historyOpen} onOpenChange={onHistoryOpen}>
-            <TraceCollapsibleTrigger aria-label={earlierTitle}>
-              <TraceLine status={earlierAttention ? 'warning' : undefined}>
-                {earlierAttention && (
-                  <TraceIcon>
-                    <Icon name="alert" size="sm" />
-                  </TraceIcon>
+    <Trace density="compact" className="activity-live">
+      <TraceCollapsible open={open} onOpenChange={setOpen}>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={attention ? 'warning' : undefined}>
+            {settled ? (
+              <TraceIcon>
+                <Icon name="check" size="sm" />
+              </TraceIcon>
+            ) : advancing ? (
+              <TraceIcon>
+                <Spinner size="xs" aria-hidden="true" />
+              </TraceIcon>
+            ) : (
+              live &&
+              !waitingCard && (
+                <TraceIcon>
+                  <Icon name={stage.tone === 'is-error' ? 'alert' : 'spark'} size="sm" />
+                </TraceIcon>
+              )
+            )}
+            {(settledDuration !== undefined || elapsed !== undefined) && (
+              <TraceDescription className="activity-live-elapsed">
+                {settledDuration !== undefined ? (
+                  <span className="elapsed-time">{settledDuration}</span>
+                ) : (
+                  <TimelineDuration startedAt={elapsed!} />
                 )}
-                <TraceTitle>{earlierTitle}</TraceTitle>
-                {earlierAttention && (
-                  <TraceDescription data-tone="error">· {earlierAttention}</TraceDescription>
-                )}
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent>
-              <ProcessRows items={earlierRows} plans={plans} ended={false} flat />
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-        </Trace>
-      )}
-      {frame?.content && open ? (
-        <ProgressParagraph
-          key={open.effectId}
-          text={frame.content}
-          effectId={open.effectId}
-          preview={previewState(frame)}
-          streaming={frame.phase === 'generating'}
-        />
-      ) : (
-        milestone && (
-          <ProgressParagraph
-            key={milestone.entry.effectId}
-            text={publicProgress(milestone.entry)}
-            effectId={milestone.entry.effectId}
-          />
-        )
-      )}
-      {trailingRows.length > 0 && (
-        <Trace density="compact" className="activity-history">
-          <TraceCollapsible open={trailingOpen} onOpenChange={setTrailingOpen}>
-            <TraceCollapsibleTrigger aria-label={trailingTitle}>
-              <TraceLine status={trailingAttention ? 'warning' : undefined}>
-                {trailingAttention && (
-                  <TraceIcon>
-                    <Icon name="alert" size="sm" />
-                  </TraceIcon>
-                )}
-                <TraceTitle>{trailingTitle}</TraceTitle>
-                {trailingAttention && (
-                  <TraceDescription data-tone="error">· {trailingAttention}</TraceDescription>
-                )}
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent>
-              <ProcessRows items={trailingRows} plans={plans} ended={false} flat />
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-        </Trace>
-      )}
-      {status}
-    </>
+              </TraceDescription>
+            )}
+            <TraceTitle title={title}>{title}</TraceTitle>
+            {statusNote && <TraceDescription>{statusNote}</TraceDescription>}
+            {attention && (
+              <TraceDescription data-tone="error">
+                {statusNote ? `· ${attention}` : attention}
+              </TraceDescription>
+            )}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          {activity?.summary && <p className="activity-notice">{activity.summary}</p>}
+          <ProcessRows items={bodyRows} plans={plans} ended={settled} flat />
+          {streaming && stage.frame && stage.current && (
+            <ProgressParagraph
+              key={stage.current.effectId}
+              text={stage.frame.content}
+              effectId={stage.current.effectId}
+              preview={previewState(stage.frame)}
+              streaming={stage.frame.phase === 'generating'}
+            />
+          )}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
   );
 }
 
@@ -969,33 +1084,342 @@ function CopyMessageButton({ text, label }: { text: string; label: string }) {
   const tip =
     status === 'copied' ? '已复制' : status === 'error' ? '复制失败，点击重试' : `复制${label}`;
   return (
-    <MessageActions>
+    <MessageAction
+      size="icon-sm"
+      className="message-copy"
+      tooltip={tip}
+      aria-label={
+        status === 'copied'
+          ? `${label}已复制`
+          : status === 'error'
+            ? '复制失败，点击重试'
+            : `复制${label}`
+      }
+      onClick={() => {
+        void navigator.clipboard
+          .writeText(text)
+          .then(() => setStatus('copied'))
+          .catch(() => setStatus('error'));
+      }}
+    >
+      <Icon
+        name={status === 'copied' ? 'check' : status === 'error' ? 'alert' : 'copy'}
+        size="sm"
+      />
+      <span role="status">
+        {status === 'copied' ? '已复制' : status === 'error' ? '复制失败' : ''}
+      </span>
+    </MessageAction>
+  );
+}
+
+/** 终态操作栏：统一提供复制、赞/踩反馈与完成时间，成功与异常共享同一收尾节奏。 */
+function OutcomeActions({
+  text,
+  label,
+  endedAt,
+}: {
+  text: string;
+  label: string;
+  endedAt?: number;
+}) {
+  const [feedback, setFeedback] = useState<'up' | 'down' | null>(null);
+  const toggle = (value: 'up' | 'down') =>
+    setFeedback((current) => (current === value ? null : value));
+  return (
+    <MessageActions className="turn-outcome-action-row">
+      <CopyMessageButton text={text} label={label} />
       <MessageAction
-        className="message-copy"
-        tooltip={tip}
-        aria-label={
-          status === 'copied'
-            ? `${label}已复制`
-            : status === 'error'
-              ? '复制失败，点击重试'
-              : `复制${label}`
-        }
-        onClick={() => {
-          void navigator.clipboard
-            .writeText(text)
-            .then(() => setStatus('copied'))
-            .catch(() => setStatus('error'));
-        }}
+        size="icon-sm"
+        className="turn-outcome-feedback"
+        tooltip="有帮助"
+        aria-label="有帮助"
+        aria-pressed={feedback === 'up'}
+        onClick={() => toggle('up')}
       >
-        <Icon
-          name={status === 'copied' ? 'check' : status === 'error' ? 'alert' : 'copy'}
-          size="sm"
-        />
-        <span role="status">
-          {status === 'copied' ? '已复制' : status === 'error' ? '复制失败' : ''}
-        </span>
+        <Icon name="thumbs-up" size="sm" />
       </MessageAction>
+      <MessageAction
+        size="icon-sm"
+        className="turn-outcome-feedback"
+        tooltip="需改进"
+        aria-label="需改进"
+        aria-pressed={feedback === 'down'}
+        onClick={() => toggle('down')}
+      >
+        <Icon name="thumbs-down" size="sm" />
+      </MessageAction>
+      {endedAt !== undefined && (
+        <time
+          className="turn-outcome-time"
+          dateTime={new Date(endedAt).toISOString()}
+          title={new Date(endedAt).toLocaleString()}
+        >
+          {new Date(endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        </time>
+      )}
     </MessageActions>
+  );
+}
+
+/** 简版对话统一终态：无论成功、失败还是停止，均采用「横向分类摘要 + 可选展开抽屉 + 结果正文 + 文件变更」。 */
+function CompactTurnOutcome({
+  outcome,
+  turn,
+  entries,
+  activitySections,
+  plans,
+  answer,
+  errorMessage,
+  cancelReason,
+  onInspectActivity,
+}: {
+  outcome: 'completed' | 'failed' | 'cancelled';
+  turn: TurnPresentation;
+  entries: EffectEntry[];
+  activitySections: Extract<TranscriptSection, { kind: 'activity' }>[];
+  plans: Map<string, PlanRecord>;
+  answer: string;
+  errorMessage: string;
+  cancelReason?: string;
+  onInspectActivity?(): void;
+}) {
+  const [openSection, setOpenSection] = useState<'interactions' | 'plan' | 'records' | null>(null);
+  const toggleSection = (section: 'interactions' | 'plan' | 'records') =>
+    setOpenSection((current) => (current === section ? null : section));
+
+  const latestPlan = useMemo(() => {
+    for (let index = entries.length - 1; index >= 0; index--) {
+      const record = plans.get(entries[index]!.effectId);
+      if (record) return record.kind === 'created' || record.kind === 'snapshot' ? record.versions.at(-1)! : record.plan;
+    }
+    return undefined;
+  }, [entries, plans]);
+  const planCompleted = latestPlan
+    ? latestPlan.steps.filter((step) => step.status === 'completed').length
+    : 0;
+  const planTotal = latestPlan?.steps.length ?? 0;
+  const humanEntries = useMemo(
+    () => entries.filter((entry) => isHumanInteraction(entry) || Boolean(entry.humanRequest)),
+    [entries],
+  );
+  const unknownCount = useMemo(
+    () => entries.filter((entry) => entry.end?.type === 'effect.unknown').length,
+    [entries],
+  );
+  const failedToolCount = useMemo(
+    () =>
+      entries.filter(
+        (entry) => entry.effectType !== 'INFER' && operationState(entry).tone === 'error',
+      ).length,
+    [entries],
+  );
+  const hasFileChanges = useMemo(() => taskChanges(entries).length > 0, [entries]);
+  const hasRecords = useMemo(
+    () =>
+      turn.operations > 0 ||
+      activitySections.some(
+        (section) => readingWindow(section.items, false, turn.finalEffectId).rows.length > 0,
+      ),
+    [turn.operations, turn.finalEffectId, activitySections],
+  );
+  const isPartial =
+    outcome === 'completed' &&
+    ((latestPlan && planCompleted < planTotal) || failedToolCount > 0 || unknownCount > 0);
+
+  const displayStatus =
+    outcome === 'failed'
+      ? 'failed'
+      : outcome === 'cancelled'
+        ? 'cancelled'
+        : isPartial
+          ? 'partial'
+          : 'completed';
+  const statusLabels = {
+    completed: '已完成',
+    partial: '部分完成',
+    failed: '执行失败',
+    cancelled: '已停止',
+  } as const;
+  const statusIcons = {
+    completed: 'check',
+    partial: 'alert',
+    failed: 'alert',
+    cancelled: 'stop',
+  } as const;
+
+  const pureQuestion =
+    outcome === 'completed' &&
+    !isPartial &&
+    !hasRecords &&
+    !latestPlan &&
+    humanEntries.length === 0 &&
+    !hasFileChanges;
+
+  const lastProse = useMemo(() => {
+    for (let index = entries.length - 1; index >= 0; index--) {
+      const entry = entries[index]!;
+      if (
+        entry.effectType === 'INFER' &&
+        entry.effectId !== turn.finalEffectId &&
+        !entry.reviewCandidate
+      ) {
+        const text = publicProgress(entry)?.trim();
+        if (text) return text;
+      }
+    }
+    return undefined;
+  }, [entries, turn.finalEffectId]);
+
+  const reasonText =
+    outcome === 'failed'
+      ? taskErrorMessage(errorMessage)
+      : cancelReason && cancelReason !== 'aborted' && cancelReason !== 'user'
+        ? `任务已停止：${cancelReason}`
+        : '任务已停止。';
+
+  const duration =
+    turn.startedAt !== undefined && turn.endedAt !== undefined
+      ? durationText(turn.endedAt - turn.startedAt)
+      : undefined;
+
+  const copyText = outcome === 'completed' ? answer : [reasonText, lastProse].filter(Boolean).join('\n\n');
+
+  return (
+    <div className="turn-outcome turn-outcome-unified">
+      {!pureQuestion && (
+        <div className="turn-outcome-bar">
+          <span className="turn-outcome-status" data-status={displayStatus}>
+            <Icon name={statusIcons[displayStatus]} size="xs" />
+            <span>{statusLabels[displayStatus]}</span>
+          </span>
+          {humanEntries.length > 0 && (
+            <button
+              type="button"
+              className="turn-outcome-chip"
+              aria-expanded={openSection === 'interactions'}
+              onClick={() => toggleSection('interactions')}
+            >
+              <span>{humanEntries.length} 次交互</span>
+              <Icon name="chevron-right" size="xs" className="turn-outcome-chip-chevron" />
+            </button>
+          )}
+          {latestPlan && (
+            <button
+              type="button"
+              className="turn-outcome-chip"
+              aria-expanded={openSection === 'plan'}
+              onClick={() => toggleSection('plan')}
+            >
+              <Icon name="list" size="xs" />
+              <span>
+                计划 {planCompleted}/{planTotal}
+              </span>
+              <Icon name="chevron-right" size="xs" className="turn-outcome-chip-chevron" />
+            </button>
+          )}
+          {hasRecords && (
+            <button
+              type="button"
+              className="turn-outcome-chip"
+              aria-expanded={openSection === 'records'}
+              onClick={() => toggleSection('records')}
+            >
+              <Icon name="terminal" size="xs" />
+              <span>{turn.operations > 0 ? `${turn.operations} 项操作` : '执行记录'}</span>
+              <Icon name="chevron-right" size="xs" className="turn-outcome-chip-chevron" />
+            </button>
+          )}
+          {duration && <span className="turn-outcome-duration">· {duration}</span>}
+        </div>
+      )}
+
+      {openSection === 'interactions' && (
+        <div className="turn-outcome-drawer">
+          {humanEntries.map((entry) => (
+            <HumanRecord
+              key={entry.effectId}
+              entry={entry}
+              command={!isHumanInteraction(entry)}
+            />
+          ))}
+        </div>
+      )}
+
+      {openSection === 'plan' && latestPlan && (
+        <div className="turn-outcome-drawer">
+          <Plan
+            title={`计划 ${planCompleted}/${planTotal} · ${latestPlan.title}`}
+            icon={<Icon name={planCompleted === planTotal ? 'check' : 'list'} size="sm" />}
+            defaultOpen
+            executionStopped
+            showProgress={false}
+            showStepStatus={false}
+            steps={latestPlan.steps.map((step, index) => ({
+              id: `${index}`,
+              text: step.text,
+              status: step.status === 'in_progress' ? 'running' : step.status,
+            }))}
+          >
+            {latestPlan.explanation && <p className="plan-explanation">{latestPlan.explanation}</p>}
+          </Plan>
+        </div>
+      )}
+
+      {openSection === 'records' && (
+        <div className="turn-outcome-drawer">
+          {(() => {
+            const titledActivities = new Set<string>();
+            return activitySections.map((section) => {
+              const { rows } = readingWindow(section.items, false, turn.finalEffectId);
+              if (!rows.length) return null;
+              const body = <ProcessRows key={section.seq} items={rows} plans={plans} ended />;
+              const activity = section.activity;
+              if (!activity || titledActivities.has(activity.activityId)) return body;
+              titledActivities.add(activity.activityId);
+              return (
+                <div key={section.seq} className="activity-stage">
+                  <p className="activity-stage-title">{activity.name}</p>
+                  {activity.summary && <p className="activity-notice">{activity.summary}</p>}
+                  {body}
+                </div>
+              );
+            });
+          })()}
+          {turn.operations > 0 && onInspectActivity && (
+            <div className="turn-outcome-drawer-footer">
+              <Button variant="link" size="xs" onClick={onInspectActivity}>
+                查看全部活动
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="turn-outcome-body">
+        {outcome === 'completed' ? (
+          <FinalAnswer
+            text={answer}
+            actions={<OutcomeActions text={copyText} label="答复" endedAt={turn.endedAt} />}
+          />
+        ) : (
+          <div className="turn-outcome-notice">
+            <p className="turn-outcome-reason">{reasonText}</p>
+            {lastProse && <p className="turn-outcome-progress">{lastProse}</p>}
+            {unknownCount > 0 && !reasonText.includes('原操作是否生效') && (
+              <p className="turn-outcome-unknown">
+                执行过程中有 {unknownCount} 项操作的结果无法确认，原操作是否生效仍需核实。
+              </p>
+            )}
+            <div className="turn-outcome-actions">
+              <OutcomeActions text={copyText} label="结果" endedAt={turn.endedAt} />
+            </div>
+          </div>
+        )}
+      </div>
+
+      <TaskInsights entries={entries} complete={turn.startedAt !== undefined} />
+    </div>
   );
 }
 
@@ -1194,10 +1618,8 @@ function PlanEventRow({
   return (
     <Trace density="compact" aria-label="计划事件">
       <Plan
-        title={`${ended && !complete ? '计划未完成 · 执行已结束' : complete && kind !== 'revised' ? '计划已完成' : kind === 'created' ? '已创建计划' : kind === 'snapshot' ? '已加载计划声明' : '已调整计划'} · ${declaration.title}`}
-        description={
-          ended && !complete ? `结束时计划记录为 ${completed}/${plan.steps.length}` : undefined
-        }
+        title={`${ended && !complete ? `计划 ${completed}/${plan.steps.length}` : complete && kind !== 'revised' ? '计划已完成' : kind === 'created' ? '已创建计划' : kind === 'snapshot' ? '已加载计划声明' : '已调整计划'} · ${declaration.title}`}
+        description={undefined}
         icon={<Icon name={complete ? 'check' : 'list'} size="sm" />}
         defaultOpen={!ended && !complete}
         executionStopped={ended}
@@ -1301,18 +1723,16 @@ function HumanRecord({ entry, command = false }: { entry: EffectEntry; command?:
   );
 }
 
-/** 整条执行流只有一个当前状态，等待卡片已表达暂停时不重复显示。 */
-function ExecutionStatus({
+/** 整条执行流只有一个当前状态；底部状态行与运行中的进展行共用同一份文案来源。 */
+function useExecutionStage({
   entries,
   agentId,
   progress,
   cancelling,
   paused,
   compact,
-  onInspectInvocation,
 }: {
-  compact?: boolean;
-  onInspectInvocation?(key: string): void;
+  compact: boolean;
   entries: EffectEntry[];
   agentId?: string;
   progress?: Record<string, Snapshot<InferenceProgress>>;
@@ -1328,8 +1748,69 @@ function ExecutionStatus({
     current?.effectType === 'INFER' ? current.effectId : undefined,
     progress,
   );
-  const contextActivity = current?.effectType === 'INFER' ? contextStatus(current) : undefined;
-  if (contextActivity && current && frame?.phase !== 'interrupted') {
+  const compaction = current?.effectType === 'INFER' ? contextStatus(current) : undefined;
+  const action =
+    compact && current && current.effectType !== 'INFER' ? operationDisplay(current) : undefined;
+  const last = entries.at(-1);
+  const diagnostic =
+    !current && last && operationState(last).tone === 'error'
+      ? `${operationState(last).label} · ${operationSummary(last).target || operationSummary(last).title}`
+      : undefined;
+  const target =
+    current?.effect?.type === 'CALL_BATCH'
+      ? `1 批 · ${current.effect.calls.length} 项`
+      : action?.target;
+  // 停止与暂停优先于一切阶段；压缩只在未中断时接管文案，中断后交还推理状态。
+  const text = cancelling
+    ? '正在等待停止确认…'
+    : paused
+      ? '执行已暂停，等待处理'
+      : compaction && frame?.phase !== 'interrupted'
+        ? compaction.label
+        : state?.tone === 'warning' || state?.tone === 'error'
+          ? state.label
+          : frame?.phase === 'interrupted'
+            ? '推理已中断，等待确认'
+            : current?.effectType === 'INFER'
+              ? frame?.content
+                ? '正在生成回复'
+                : frame?.reasoning
+                  ? '正在思考…'
+                  : '等待模型响应…'
+              : current && action
+                ? `${state?.label} · ${action.title} ${target}`
+                : current
+                  ? `正在${operationSummary(current).title}`
+                  : (diagnostic ?? '正在处理任务');
+  // 当前阶段属于活动强调；警告与错误仍由独立语义色表达，避免把等待确认误画成普通进度。
+  const tone =
+    state?.tone === 'warning'
+      ? 'is-warning'
+      : state?.tone === 'error' || diagnostic
+        ? 'is-error'
+        : 'is-active';
+  return { current, state, frame, compaction, action, target, text, tone, diagnostic };
+}
+
+/** 完整视图底部只保留一条状态；等待卡片已表达暂停时不重复显示。 */
+function ExecutionStatus({
+  entries,
+  agentId,
+  progress,
+  cancelling,
+  paused,
+  compact = false,
+}: {
+  compact?: boolean;
+  entries: EffectEntry[];
+  agentId?: string;
+  progress?: Record<string, Snapshot<InferenceProgress>>;
+  cancelling: boolean;
+  paused: boolean;
+}) {
+  const stage = useExecutionStage({ entries, agentId, progress, cancelling, paused, compact });
+  const { current, state, frame, compaction, action } = stage;
+  if (compaction && current && frame?.phase !== 'interrupted') {
     return <ContextCompactionStatus entry={current} cancelling={cancelling} paused={paused} />;
   }
   // 已收到正文时由原位流式预览承担反馈，不重复放一条普通等待状态。
@@ -1343,63 +1824,14 @@ function ExecutionStatus({
     state?.tone !== 'error'
   )
     return null;
-  const action =
-    compact && current && current.effectType !== 'INFER' ? operationDisplay(current) : undefined;
-  const last = entries.at(-1);
-  const diagnostic =
-    !current && last && operationState(last).tone === 'error'
-      ? `${operationState(last).label} · ${operationSummary(last).target || operationSummary(last).title}`
-      : undefined;
-  const target =
-    current?.effect?.type === 'CALL_BATCH'
-      ? `1 批 · ${current.effect.calls.length} 项`
-      : action?.target;
-  const stage = cancelling
-    ? '正在等待停止确认…'
-    : paused
-      ? '执行已暂停，等待处理'
-      : state?.tone === 'warning' || state?.tone === 'error'
-        ? state.label
-        : frame?.phase === 'interrupted'
-          ? '推理已中断，等待确认'
-          : current?.effectType === 'INFER'
-            ? frame?.content
-              ? '正在生成回复'
-              : frame?.reasoning
-                ? '正在思考…'
-                : '等待模型响应…'
-            : current && action
-              ? `${state?.label} · ${action.title} ${target}`
-              : current
-                ? `正在${operationSummary(current).title}`
-                : (diagnostic ?? '正在处理任务');
-  // 当前阶段属于活动强调；警告与错误仍由独立语义色表达，避免把等待确认误画成普通进度。
-  const tone =
-    state?.tone === 'warning'
-      ? 'is-warning'
-      : state?.tone === 'error' || diagnostic
-        ? 'is-error'
-        : 'is-active';
   return (
-    <div className={`execution-stage-footer ${tone}`} role="status">
-      {tone === 'is-active' && !paused && !cancelling && frame?.phase !== 'interrupted' ? (
+    <div className={`execution-stage-footer ${stage.tone}`} role="status">
+      {stage.tone === 'is-active' && !paused && !cancelling && frame?.phase !== 'interrupted' ? (
         <Spinner size="xs" />
       ) : (
-        <Icon name={tone === 'is-active' ? 'spark' : 'alert'} size="sm" />
+        <Icon name={stage.tone === 'is-active' ? 'spark' : 'alert'} size="sm" />
       )}
-      {action && current && onInspectInvocation && !cancelling && !paused ? (
-        <Button
-          variant="link"
-          size="xs"
-          className="execution-current-action"
-          title={stage}
-          onClick={() => onInspectInvocation(`${current.turnId}/${current.effectId}`)}
-        >
-          {stage}
-        </Button>
-      ) : (
-        <span title={stage}>{stage}</span>
-      )}
+      <span title={stage.text}>{stage.text}</span>
       {(action || current?.effectType === 'INFER') &&
         current?.startedAt !== undefined &&
         !current.end &&
@@ -1479,13 +1911,64 @@ function ExecutionRecords({ entries, complete }: { entries: EffectEntry[]; compl
 
 /** 工具行与其他执行 Trace 同构；参数与结果就地展开，去除重复摘要与深层嵌套。 */
 function OperationCard({ entry }: { entry: EffectEntry }) {
+  const openWorkspaceFile = useContext(OpenWorkspaceFile);
   const display = operationDisplay(entry);
   const status = operationState(entry);
   const cmd = commandResult(entry);
   const hasCommandResult = Boolean(cmd);
   const isBatch = entry.effect?.type === 'CALL_BATCH';
-  const lineDescription = compactPathLabel(display.primary, display.directory);
+  const rawLineDescription = compactPathLabel(display.primary, display.directory);
+  const lineDescription = rawLineDescription
+    ? rawLineDescription.replace(/\s+/g, ' ').trim()
+    : undefined;
   const traceMeta = operationTraceMeta(entry);
+  const fileTarget = (() => {
+    if (entry.effect?.type !== 'CALL') return undefined;
+    const capabilityId = entry.effect.target.capabilityId;
+    if (capabilityId !== 'read' && capabilityId !== 'write' && capabilityId !== 'edit') {
+      return undefined;
+    }
+    const input = record(entry.effect.input);
+    const path = typeof input.path === 'string' ? input.path.trim() : '';
+    if (!path) return undefined;
+    const endMeta =
+      entry.end?.type === 'effect.completed' && entry.end.data.effectType === 'CALL'
+        ? record(record(record(entry.end.data.result.value).metadata).read)
+        : {};
+    const startLine =
+      typeof endMeta.startLine === 'number'
+        ? endMeta.startLine
+        : typeof input.offset === 'number'
+          ? input.offset
+          : undefined;
+    const endLine = typeof endMeta.endLine === 'number' ? endMeta.endLine : undefined;
+    return { path, startLine, endLine };
+  })();
+  const descriptionNode =
+    openWorkspaceFile && fileTarget && lineDescription ? (
+      <span
+        role="button"
+        tabIndex={0}
+        className="ui-trace-file-pill"
+        title={`在右侧打开 ${fileTarget.path}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          openWorkspaceFile(fileTarget.path, fileTarget.startLine, fileTarget.endLine);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            openWorkspaceFile(fileTarget.path, fileTarget.startLine, fileTarget.endLine);
+          }
+        }}
+      >
+        <Icon name="file-plain" size="xs" />
+        <span>{lineDescription}</span>
+      </span>
+    ) : (
+      lineDescription
+    );
   const headerTarget =
     !hasCommandResult && !isBatch && display.target && display.target !== display.primary
       ? display.target
@@ -1499,7 +1982,7 @@ function OperationCard({ entry }: { entry: EffectEntry }) {
   return (
     <Tool
       title={display.title}
-      description={lineDescription}
+      description={descriptionNode}
       status={traceStatus(status.tone)}
       icon={status.tone === 'running' ? undefined : <Icon name={display.icon} size="sm" />}
       meta={

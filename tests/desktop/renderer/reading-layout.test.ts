@@ -162,7 +162,7 @@ function completedWithCall(): TimelineEvent[] {
   );
 }
 
-it('简洁对话在答复前直接显示单次调用行，不生成摘要折叠', () => {
+it('简洁对话在答复前将单次调用归档进横向摘要栏，不平铺展开列表', () => {
   const html = renderToStaticMarkup(
     createElement(EventTimeline, {
       events: completedWithCall(),
@@ -172,8 +172,9 @@ it('简洁对话在答复前直接显示单次调用行，不生成摘要折叠'
     }),
   );
   expect(html).toContain('答复正文');
-  expect(html).toContain('读取文件');
-  expect(html.indexOf('读取文件')).toBeLessThan(html.indexOf('答复正文'));
+  expect(html).toContain('已完成');
+  expect(html).toContain('1 项操作');
+  expect(html.indexOf('1 项操作')).toBeLessThan(html.indexOf('答复正文'));
   expect(html).not.toContain('查看执行过程');
   expect(html).not.toContain('本轮执行摘要');
   expect(html).not.toContain('archer-activity-group');

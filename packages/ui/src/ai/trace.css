@@ -26,15 +26,21 @@
 
 .ui-trace-collapsible-trigger {
   width: 100%;
-  padding: 0;
+  padding: 0 var(--space-1);
   border: 0;
   background: transparent;
   border-radius: var(--radius-small);
   cursor: pointer;
+  transition:
+    background-color var(--motion-feedback) var(--ease-standard),
+    color var(--motion-feedback) var(--ease-standard);
 }
 
 .ui-trace-collapsible-trigger:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
+}
+.ui-trace-collapsible-trigger:active {
+  background: var(--surface-active);
 }
 .ui-trace-collapsible-trigger:focus-visible {
   outline: 1px solid var(--state-focus);
@@ -82,12 +88,26 @@
 
 .ui-trace-description {
   margin-left: auto;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
   font: var(--type-caption);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+}
+
+/* 当描述后方还有状态/指标等行尾节点时，描述紧随标题单行截断，行尾状态靠右对齐。 */
+.ui-trace-description:has(~ *) {
+  margin-left: 0;
+  max-width: none;
+}
+
+.ui-trace-description:has(~ *) ~ .ui-trace-description[data-tone] {
+  margin-left: auto;
+  flex: none;
 }
 
 .ui-trace-line[data-status="error"] {
@@ -194,21 +214,42 @@
 .ui-trace[data-density="compact"] {
   gap: var(--space-2);
 }
-.ui-trace[data-density="compact"] .ui-trace-line,
-.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger {
+.ui-trace[data-density="compact"] .ui-trace-line {
   min-height: 0;
   width: fit-content;
   max-width: 100%;
   font: var(--type-ui);
 }
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger {
+  min-height: 0;
+  width: auto;
+  max-width: none;
+  margin-inline: calc(var(--space-2) * -1);
+  padding-inline: var(--space-2);
+  font: var(--type-ui);
+}
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger > .ui-trace-line {
   flex: 0 1 auto;
+  width: auto;
   min-width: 0;
 }
 .ui-trace[data-density="compact"] .ui-trace-title {
   flex: none;
-  color: var(--muted);
+  color: var(--secondary);
   transition: color var(--motion-fast) var(--ease-standard);
+}
+.ui-trace[data-density="compact"] .ui-trace-line:not([data-status]) > .ui-trace-icon {
+  color: var(--muted);
+  opacity: 0.7;
+  transition:
+    opacity var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover .ui-trace-line:not([data-status]) > .ui-trace-icon,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[data-panel-open] .ui-trace-line:not([data-status]) > .ui-trace-icon,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[aria-expanded="true"] .ui-trace-line:not([data-status]) > .ui-trace-icon {
+  color: var(--secondary);
+  opacity: 1;
 }
 .ui-trace[data-density="compact"] .ui-trace-description {
   margin-left: 0;
@@ -224,26 +265,30 @@
   transition: color var(--motion-fast) var(--ease-standard);
 }
 .ui-trace[data-density="compact"] .ui-trace-description[data-tone] {
+  margin-left: 0;
   flex: none;
   font-weight: var(--weight-regular);
 }
 .ui-trace[data-density="compact"] .ui-trace-chevron {
-  opacity: 0.35;
+  opacity: 0.45;
   transition:
     opacity var(--motion-fast) var(--ease-standard),
     transform var(--motion-fast) var(--ease-standard);
 }
-.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover .ui-trace-title,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover .ui-trace-line:not([data-status="running"]) .ui-trace-title,
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover .ui-trace-description,
-.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[data-panel-open] .ui-trace-title,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[data-panel-open] .ui-trace-line:not([data-status="running"]) .ui-trace-title,
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[data-panel-open] .ui-trace-description,
-.ui-trace[data-density="compact"] .ui-trace-action:hover .ui-trace-title,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[aria-expanded="true"] .ui-trace-line:not([data-status="running"]) .ui-trace-title,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[aria-expanded="true"] .ui-trace-description,
+.ui-trace[data-density="compact"] .ui-trace-action:hover .ui-trace-line:not([data-status="running"]) .ui-trace-title,
 .ui-trace[data-density="compact"] .ui-trace-action:hover .ui-trace-description {
   color: var(--text);
 }
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover .ui-trace-chevron,
-.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[data-panel-open] .ui-trace-chevron {
-  opacity: 0.85;
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[data-panel-open] .ui-trace-chevron,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[aria-expanded="true"] .ui-trace-chevron {
+  opacity: 0.9;
 }
 .ui-trace[data-density="compact"] .ui-trace-collapsible-content-inner {
   margin: var(--space-1) 0 var(--space-2) calc(var(--icon-small) / 2);
@@ -251,8 +296,11 @@
   border-left: 1px solid var(--border-soft);
 }
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover {
-  background: transparent;
+  background: var(--surface-hover);
   color: var(--text);
+}
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:active {
+  background: var(--surface-active);
 }
 .ui-trace[data-density="compact"] .ui-code-block {
   background: var(--surface-subtle);
@@ -262,7 +310,7 @@
 /* 紧凑并非缩小文字：动作与目标采用 13px 导航刻度拉开色阶，行尾辅助指标降一级。 */
 .ui-trace[data-density="compact"] .ui-trace-line,
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger {
-  min-height: 26px;
+  min-height: 28px;
   font: var(--type-navigation);
 }
 .ui-trace[data-density="compact"] .ui-trace-line[data-status="pending"] {
@@ -327,4 +375,54 @@
 .ui-trace-action.cn-button {
   height: auto;
   white-space: normal;
+}
+
+/* 工具调用行内的源文件按钮：白底/抬升表面配明确 1px 实线边框，点击直接打开右侧源码阅读器。 */
+.ui-trace-file-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-raised);
+  box-shadow: 0 1px 1px rgb(var(--shadow-tint) / 4%);
+  color: var(--text);
+  font: var(--type-caption);
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-feedback) var(--ease-standard),
+    border-color var(--motion-feedback) var(--ease-standard),
+    color var(--motion-feedback) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+
+.ui-trace-file-pill > .ui-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.ui-trace-file-pill:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent-border);
+  color: var(--text);
+}
+
+.ui-trace-file-pill:hover > .ui-icon {
+  color: var(--secondary);
+}
+
+.ui-trace-file-pill:active {
+  background: var(--surface-active);
+  transform: translateY(0.5px);
+}
+
+.ui-trace-file-pill:focus-visible {
+  outline: 1px solid var(--state-focus);
+  outline-offset: 1px;
 }
