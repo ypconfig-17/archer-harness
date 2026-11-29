@@ -1,15 +1,88 @@
 /** 只读工具批次受控并发：聚合连续 read 调用、保持结果顺序、写操作截断与授权隔离。 */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Archer, CallBatchEffect, Effect, Inference } from '@archer/contracts';
 import { createArcher } from '@archer/runtime';
 import { withAuthorization, type HandlerContext } from '@archer/handler';
-import { provider, tool } from '@archer/camp';
+import { createCamp, INFERENCE, JOURNAL, offer, provider, tool } from '@archer/camp';
 import { MemoryAgentJournal } from '@archer/storage';
 import { testCamp } from '../helpers/application';
 
 const running: Archer[] = [];
 afterEach(async () => {
   for (const app of running.splice(0)) await app.stop();
+});
+
+it.each([
+  { before: 'shell', after: 'read', expected: 'PERMISSION_DENIED' },
+  { before: 'read', after: undefined, expected: 'ORIGINAL' },
+] as const)('刷新 $before → $after 后仍按旧引用准入和执行', async ({ before, after, expected }) => {
+  const captured = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let refreshed = false;
+  const invoke = vi.fn(() => 'ORIGINAL');
+  const camp = await createCamp({
+    providers: [
+      provider('journal', {
+        agents: offer(JOURNAL, { description: 'Journal.' }, new MemoryAgentJournal()),
+      }),
+      provider('inference', {
+        model: offer(
+          INFERENCE,
+          { description: 'Inference.' },
+          {
+            async infer(effect) {
+              if (effect.messages.some((message) => message.role === 'tool'))
+                return { content: 'Done.' };
+              captured.resolve();
+              await resume.promise;
+              return {
+                content: '',
+                stopReason: 'toolUse',
+                toolCalls: [{ id: 'call', name: effect.tools![0]!.name, input: {} }],
+              };
+            },
+          },
+        ),
+      }),
+      {
+        id: 'refreshable',
+        create() {
+          const execution = refreshed ? after : before;
+          return provider(
+            'refreshable',
+            execution
+              ? {
+                  action: tool({
+                    description: 'Test action.',
+                    execution,
+                    inputSchema: { type: 'object' },
+                    invoke: refreshed ? () => 'REPLACEMENT' : invoke,
+                  }),
+                }
+              : {},
+          );
+        },
+      },
+    ],
+  });
+  const archer = createArcher({ camp });
+  try {
+    await archer.start();
+    const agent = await archer.agents.create({ id: 'refresh', instructions: 'Act.' });
+    const turn = await agent.send('Run the action.');
+    await captured.promise;
+    refreshed = true;
+    await camp.refreshProvider('refreshable');
+    resume.resolve();
+    await agent.wait(turn.turnId);
+    const message = (await agent.getState()).messages.find((item) => item.role === 'tool');
+    expect(message?.content).toContain(expected);
+    expect(invoke).toHaveBeenCalledTimes(before === 'read' ? 1 : 0);
+  } finally {
+    resume.resolve();
+    await archer.stop();
+    await camp.close();
+  }
 });
 
 describe('只读工具批次并发', () => {

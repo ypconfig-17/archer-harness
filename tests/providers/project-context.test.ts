@@ -14,7 +14,10 @@ async function fixture() {
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const camp = await createCamp({ providers: [projectContextProvider()] });
   cleanups.push(() => camp.close());
-  const capability = camp.resolve(camp.list(INFERENCE_PREPARE)[0]!.ref, INFERENCE_PREPARE);
+  const { implementation: capability } = camp.resolve(
+    camp.list(INFERENCE_PREPARE)[0]!.ref,
+    INFERENCE_PREPARE,
+  );
   const workspace = { cwd: root, access: 'read' as const };
   const prepare = (signal = camp.signal) =>
     capability.prepare({}, { signal, workspace, files: workspaceFiles(workspace, signal) });

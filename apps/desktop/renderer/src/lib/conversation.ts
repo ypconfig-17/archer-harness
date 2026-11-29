@@ -73,6 +73,7 @@ export interface EffectEntry {
   humanRequest?: { reason: string; resumed: boolean };
   abandonedReason?: string;
   end?: EffectEnd;
+  endSeq?: number;
 }
 
 type NoticeTone = 'info' | 'warn' | 'success';
@@ -267,6 +268,7 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
           entry.startedAt = fact.data.startedAt;
           entry.attempt = fact.data.attempt;
           delete entry.end;
+          delete entry.endSeq;
         }
         break;
       }
@@ -324,6 +326,7 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
           if (fact.data.kind === 'human' && entry.humanRequest) entry.humanRequest.resumed = true;
           delete entry.suspendedReason;
           delete entry.end;
+          delete entry.endSeq;
           entry.started = false;
         }
         break;
@@ -333,7 +336,11 @@ export function buildItems(events: readonly TimelineEvent[]): TimelineItem[] {
       case 'effect.cancelled':
       case 'effect.unknown': {
         const entry = entries.get(fact.data.effectId);
-        if (entry) entry.end = fact;
+        if (entry) {
+          // 过程行的位置取创建序号，计划切换的边界取结果实际提交的序号。
+          entry.end = fact;
+          entry.endSeq = event.seq;
+        }
         break;
       }
       case 'turn.completed':

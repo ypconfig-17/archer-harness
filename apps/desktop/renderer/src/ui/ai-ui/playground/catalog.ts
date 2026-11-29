@@ -143,6 +143,18 @@ family(
 );
 family(
   'Primitives',
+  ['SearchInput'],
+  'SearchInput',
+  '紧凑搜索字段，统一图标、边界和清空后焦点。',
+  ['default', 'filled', 'disabled'],
+  [
+    p('value / onChange', 'string / callback', '查询条件由宿主控制。'),
+    p('onClear', '() => void', '可选，值非空时显示清空入口。'),
+    p('aria-label', 'string', '描述搜索目标。'),
+  ],
+);
+family(
+  'Primitives',
   ['Switch'],
   'Switch',
   '二元偏好开关，状态完全由宿主传入。',
@@ -184,6 +196,14 @@ family(
   '不确定进度指示；有确定进度时必须使用进度条而不是旋转。',
   ['default', 'done'],
   [p('size', "'xs' | 'sm'", '尺寸刻度。'), p('label', 'string?', '提供时生成读屏状态文本。')],
+);
+family(
+  'Primitives',
+  ['Progress'],
+  'Progress',
+  '展示已知进度，未知值交给底层进度语义表达。',
+  ['default', 'unknown', 'completed'],
+  [p('value / max', 'number | null / number', '传入已知值和上限；null 表示未知。')],
 );
 family(
   'Primitives',
@@ -524,7 +544,7 @@ family(
 );
 family(
   'AI',
-  ['Message'],
+  ['Message', 'MessageActions', 'MessageAction'],
   'Message',
   '用户与 Agent 公开内容，不读取内部推理。',
   ['assistant', 'user'],

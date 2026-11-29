@@ -122,19 +122,24 @@ function withIsolatedJournal(
     resolve(ref, contract) {
       if (
         contract.id === JOURNAL.id &&
+        ref.contractId === journalRef.contractId &&
         ref.providerId === journalRef.providerId &&
         ref.capabilityId === journalRef.capabilityId &&
         ref.revision === journalRef.revision
       ) {
-        return journal as never;
+        return {
+          ref: { ...journalRef },
+          metadata: contract.metadata.parse({ description: 'Isolated subagent journal.' }),
+          implementation: journal as never,
+        };
       }
       return base.resolve(ref, contract);
     },
     acquire() {
       return base.acquire();
     },
-    refreshProvider(providerId) {
-      return base.refreshProvider(providerId);
+    refreshProvider(providerId, options) {
+      return base.refreshProvider(providerId, options);
     },
     close() {
       return base.close();

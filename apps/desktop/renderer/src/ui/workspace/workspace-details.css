@@ -128,37 +128,41 @@
   color: var(--muted);
   font: var(--type-navigation);
 }
-.completed-summary-pill {
+.completed-summary-pill.cn-button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  height: auto;
   padding: 2px 6px;
   margin-left: -6px;
   border: 0;
   border-radius: var(--radius-small);
   background: transparent;
+  box-shadow: none;
   color: var(--muted);
   font: inherit;
   cursor: pointer;
   transition: color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
 }
-.completed-summary-pill + .completed-summary-pill {
+.completed-summary-pill.cn-button + .completed-summary-pill.cn-button {
   margin-left: 0;
 }
-.completed-summary-pill:hover,
-.completed-summary-pill[data-active] {
+.completed-summary-pill.cn-button:hover {
   color: var(--text);
-  background: var(--surface-hover);
+  background: var(--hover);
 }
-.completed-summary-pill[data-tone='warning'] {
+.completed-summary-pill.cn-button[data-active] {
+  color: var(--text);
+  background: transparent;
+}
+.completed-summary-pill.cn-button[data-tone='warning'] {
   color: var(--warning);
 }
-.completed-summary-pill:focus {
+.completed-summary-pill.cn-button:focus,
+.completed-summary-pill.cn-button:focus-visible {
+  border-color: transparent;
   outline: none;
-}
-.completed-summary-pill:focus-visible {
-  outline: 1px solid var(--border-strong);
-  outline-offset: 1px;
+  box-shadow: none;
 }
 .completed-summary-chevron {
   opacity: 0.45;
@@ -181,9 +185,15 @@
   font: var(--type-caption);
 }
 .completed-summary-panel {
-  margin: var(--space-2) 0 var(--space-2) calc(var(--icon-small) / 2);
-  padding: 2px 0 2px var(--space-4);
+  margin: var(--space-1) 0 var(--space-2) 6px;
+  padding: 0 0 0 var(--space-3);
   border-left: 1px solid var(--border-soft);
+}
+.completed-summary-panel .archer-progress-paragraph,
+.completed-summary-panel .archer-markdown-typeset {
+  color: var(--muted);
+  font: var(--type-caption);
+  margin-block: var(--space-1);
 }
 .completed-summary-panel[hidden] {
   display: none;

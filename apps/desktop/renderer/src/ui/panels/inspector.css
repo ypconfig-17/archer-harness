@@ -257,34 +257,9 @@
   background: var(--panel);
 }
 .changes-search {
-  display: flex;
-  align-items: center;
   flex: none;
-  gap: var(--space-2);
+  width: auto;
   margin: var(--space-3);
-  padding: var(--space-2);
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-control);
-  color: var(--muted);
-  background: var(--control-surface);
-}
-.changes-search input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text);
-  font: var(--type-ui);
-}
-/* 焦点只由外层描边表达；输入本体不画第二层边框或光圈。 */
-.changes-search input:focus-visible {
-  box-shadow: none;
-}
-.changes-search:focus-within {
-  border-color: var(--accent);
 }
 .changes-scope {
   display: flex;

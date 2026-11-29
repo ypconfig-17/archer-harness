@@ -23,6 +23,7 @@ it('六种完整场景使用正式时间线与正文阅读器，场景边界保�
     expect(html).toContain('与 Desktop 共用 EventTimeline');
     expect(html).not.toContain('演示不发送</button>');
     if (scene === 'no-plan') expect(html).not.toContain('aria-label="计划事件"');
+    if (scene === 'running') expect(html.match(/class="current-plan-dock /g)).toHaveLength(1);
     if (scene === 'confirmation') expect(html).toContain('需要你的确认');
     if (scene === 'failed') expect(html).toContain('报告写入失败');
     if (scene === 'completed') {

@@ -72,7 +72,11 @@ export function patternEvents(scene: PatternScene, answered: boolean): TimelineE
           planId,
           revision,
           title: '核对消息与执行活动',
-          steps: ['读取展示规范', '核对事件顺序', '整理检查结论'].map((text, index) => ({
+          steps: [
+            '读取展示规范',
+            '核对事件顺序，检查公开回复、工具调用、授权与人工交互的先后关系，并确认未加载记录和结果未知的调用都保留对应提示。',
+            '整理检查结论',
+          ].map((text, index) => ({
             text,
             status: complete || index === 0 ? 'completed' : index === 1 ? 'in_progress' : 'pending',
           })),

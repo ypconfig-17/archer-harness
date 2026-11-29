@@ -95,11 +95,11 @@ describe('本地技能包 Provider', () => {
     const file = await package_(directory, 'review', document('review', 'Review changes.'));
     const camp = await campOf(directory);
     const target = camp.list(SKILL)[0]!.ref;
-    const first = await camp.resolve(target, SKILL).load({ signal: camp.signal });
+    const first = await camp.resolve(target, SKILL).implementation.load({ signal: camp.signal });
     expect(first.content).toBe('Follow the checklist.');
     expect(first.revision).toMatch(/^[0-9a-f]{64}$/);
     await writeFile(file, document('review', 'Review changes.', 'Check correctness and tests.'));
-    const second = await camp.resolve(target, SKILL).load({ signal: camp.signal });
+    const second = await camp.resolve(target, SKILL).implementation.load({ signal: camp.signal });
     expect(second.content).toBe('Check correctness and tests.');
     expect(second.revision).not.toBe(first.revision);
   });
@@ -123,7 +123,7 @@ describe('本地技能包 Provider', () => {
     const invoke = (input: JsonObject) =>
       camp
         .resolve(reader(camp).ref, TOOL)
-        .invoke(input, { signal: camp.signal }) as Promise<JsonObject>;
+        .implementation.invoke(input, { signal: camp.signal }) as Promise<JsonObject>;
     const result = await invoke({ skill: 'review', path: 'references/checklist.md' });
     expect(result).toMatchObject({
       output: 'Check tests.',
@@ -173,7 +173,7 @@ describe('本地技能包 Provider', () => {
     const invoke = (path: string) =>
       camp
         .resolve(reader(camp).ref, TOOL)
-        .invoke({ skill: 'review', path }, { signal: camp.signal });
+        .implementation.invoke({ skill: 'review', path }, { signal: camp.signal });
     await expect(invoke('references/escape.md')).rejects.toMatchObject({
       code: 'PERMISSION_DENIED',
     });
@@ -206,7 +206,7 @@ describe('本地技能包 Provider', () => {
     const invoke = (input: JsonObject) =>
       camp
         .resolve(reader(camp).ref, TOOL)
-        .invoke(
+        .implementation.invoke(
           { skill: 'review', path: 'references/checklist.md', ...input },
           { signal: camp.signal },
         ) as Promise<JsonObject>;
@@ -236,14 +236,17 @@ describe('本地技能包 Provider', () => {
     await expect(
       camp
         .resolve(reader(camp).ref, TOOL)
-        .invoke({ skill: 'review', path: 'references/checklist.md' }, { signal: camp.signal }),
+        .implementation.invoke(
+          { skill: 'review', path: 'references/checklist.md' },
+          { signal: camp.signal },
+        ),
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     const outsideBody = join(external, 'SKILL.md');
     await writeFile(outsideBody, document('review', 'Outside package.'));
     await rm(file);
     await symlink(outsideBody, file);
     await expect(
-      camp.resolve(entry!.ref, SKILL).load({ signal: camp.signal }),
+      camp.resolve(entry!.ref, SKILL).implementation.load({ signal: camp.signal }),
     ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     expect(() => skillsProvider({ roots: [{ source: 'standard', directory }] })).toThrow(
       /regular SKILL.md/,
@@ -360,7 +363,7 @@ describe('本地技能包 Provider', () => {
     const camp = await campOf(directory);
     await writeFile(file, document('large', 'Small.', 'y'.repeat(65_537)));
     await expect(
-      camp.resolve(camp.list(SKILL)[0]!.ref, SKILL).load({ signal: camp.signal }),
+      camp.resolve(camp.list(SKILL)[0]!.ref, SKILL).implementation.load({ signal: camp.signal }),
     ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
   });
 
@@ -372,12 +375,14 @@ describe('本地技能包 Provider', () => {
     const controller = new AbortController();
     controller.abort(new Error('cancelled'));
     await expect(
-      camp.resolve(camp.list(SKILL)[0]!.ref, SKILL).load({ signal: controller.signal }),
+      camp
+        .resolve(camp.list(SKILL)[0]!.ref, SKILL)
+        .implementation.load({ signal: controller.signal }),
     ).rejects.toMatchObject({ code: 'ABORTED' });
     await expect(
       camp
         .resolve(reader(camp).ref, TOOL)
-        .invoke(
+        .implementation.invoke(
           { skill: 'review', path: 'references/checklist.md' },
           { signal: controller.signal },
         ),

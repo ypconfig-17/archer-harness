@@ -6,7 +6,7 @@ import type { AgentEvent, Snapshot } from '@archer/contracts';
 import { eventNavigation, type EventFilter } from '../../lib/event-navigation';
 import { turnNumber } from '../../lib/labels';
 import { Icon } from '@archer/ui';
-import { Button, Input, NativeSelect, SegmentedControl, Tabs } from '@archer/ui';
+import { Button, SearchInput, NativeSelect, SegmentedControl, Tabs } from '@archer/ui';
 import { buildItems } from '../../lib/conversation';
 import { operationState, operationSummary } from '../../lib/operation';
 
@@ -57,13 +57,13 @@ export function EventPanel({
             { value: 'events', label: '全部事件' },
           ]}
         />
-        <Input
-          type="search"
+        <SearchInput
           className="invocation-search"
           aria-label="搜索调用与事件"
           placeholder={mode === 'calls' ? '搜索名称、参数、模型…' : '搜索事件内容…'}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onClear={() => setQuery('')}
         />
       </div>
       <div role="region" aria-label="调用" hidden={mode !== 'calls'}>

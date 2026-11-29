@@ -562,6 +562,11 @@ describe('配置文件加载', () => {
       inference.infer(inferEffect([{ role: 'user', content: 'hi' }]), new AbortController().signal),
     ).resolves.toMatchObject({ content: 'ok' });
 
+    await writeFile(path, JSON.stringify(gateway(['m'], { defaultModel: 'm' }), null, 2));
+    expect((await loadPiInference(path)).revision).toBe(inference.revision);
+    await writeFile(path, JSON.stringify(gateway(['m', 'other'], { defaultModel: 'other' })));
+    expect((await loadPiInference(path)).revision).not.toBe(inference.revision);
+
     await expectInferError(loadPiInference(join(dir, 'missing.json')), 'CONFIG_INVALID');
     await writeFile(path, '{');
     await expectInferError(loadPiInference(path), 'CONFIG_INVALID');

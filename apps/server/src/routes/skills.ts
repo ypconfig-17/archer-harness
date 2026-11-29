@@ -67,14 +67,20 @@ export function registerSkillRoutes(app: FastifyInstance, options: SkillRoutesOp
     { preHandler: options.auth },
     async (request) => {
       const params = RefParams.parse(request.params);
-      const entry = registered(options.archer.camp, params);
-      const value = await options.archer.camp
-        .resolve(entry.ref, SKILL)
-        .load({ signal: options.archer.camp.signal });
-      return {
-        content: value.content,
-        ...(value.revision === undefined ? {} : { revision: value.revision }),
-      };
+      const camp = options.archer.camp;
+      const entry = registered(camp, params);
+      const { implementation } = camp.resolve(entry.ref, SKILL);
+      // HTTP 预览独立于 Agent 生命周期，读取结束前保留 Camp 借用。
+      const release = camp.acquire();
+      try {
+        const value = await implementation.load({ signal: camp.signal });
+        return {
+          content: value.content,
+          ...(value.revision === undefined ? {} : { revision: value.revision }),
+        };
+      } finally {
+        release();
+      }
     },
   );
 
@@ -94,7 +100,7 @@ export function registerSkillRoutes(app: FastifyInstance, options: SkillRoutesOp
             item.ref.capabilityId === SKILL_READ_CAPABILITY_ID,
         );
       if (!reader) throw new ArcherError('NOT_FOUND', '该技能来源不支持资源预览。');
-      const implementation = options.archer.camp.resolve(reader.ref, TOOL);
+      const { implementation } = options.archer.camp.resolve(reader.ref, TOOL);
       const release = options.archer.camp.acquire();
       try {
         // 模型按页取得有界输入，设置页预览合并同一 revision 的完整资源。

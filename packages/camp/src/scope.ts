@@ -6,14 +6,7 @@
  */
 
 import { ArcherError } from '@archer/contracts';
-import type {
-  Camp,
-  CapabilityDescriptor,
-  CapabilityRef,
-  Contract,
-  ProviderInfo,
-  ToolMetadata,
-} from '@archer/contracts';
+import type { Camp, CapabilityRef, Contract, ProviderInfo, ToolMetadata } from '@archer/contracts';
 
 export interface CampScopePolicy {
   /** 仅允许指定的 Provider ID；省略则不按 Provider 过滤 */
@@ -33,7 +26,7 @@ function capabilityKey(ref: Pick<CapabilityRef, 'providerId' | 'capabilityId'>):
 }
 
 function isDescriptorAllowed(
-  descriptor: Pick<CapabilityDescriptor, 'ref' | 'metadata'>,
+  descriptor: { ref: CapabilityRef; metadata: object },
   policy: CampScopePolicy,
   allowProviders: ReadonlySet<string> | null,
   allowCapabilities: ReadonlySet<string> | null,
@@ -68,24 +61,8 @@ export function scopeCamp(parent: Camp, policy: CampScopePolicy): Camp {
   const allowCapabilities = policy.allowCapabilities ? new Set(policy.allowCapabilities) : null;
   const denyCapabilities = new Set(policy.denyCapabilities ?? []);
 
-  const allowed = (descriptor: Pick<CapabilityDescriptor, 'ref' | 'metadata'>): boolean =>
+  const allowed = (descriptor: { ref: CapabilityRef; metadata: object }): boolean =>
     isDescriptorAllowed(descriptor, policy, allowProviders, allowCapabilities, denyCapabilities);
-
-  const findDescriptor = (ref: CapabilityRef): CapabilityDescriptor | undefined => {
-    for (const info of parent.providers()) {
-      if (info.id !== ref.providerId) continue;
-      for (const cap of info.capabilities) {
-        if (
-          cap.ref.capabilityId === ref.capabilityId &&
-          cap.ref.contractId === ref.contractId &&
-          cap.ref.revision === ref.revision
-        ) {
-          return cap;
-        }
-      }
-    }
-    return undefined;
-  };
 
   return {
     get signal() {
@@ -106,16 +83,12 @@ export function scopeCamp(parent: Camp, policy: CampScopePolicy): Camp {
       return result;
     },
     list<I, M extends object>(contract: Contract<I, M>) {
-      return parent.list(contract).filter((entry) =>
-        allowed({
-          ref: entry.ref,
-          metadata: entry.metadata as unknown as CapabilityDescriptor['metadata'],
-        }),
-      );
+      return parent.list(contract).filter(allowed);
     },
-    resolve<I, M extends object>(ref: CapabilityRef, contract: Contract<I, M>): I {
-      const descriptor = findDescriptor(ref);
-      if (!descriptor || !allowed(descriptor)) {
+    resolve<I, M extends object>(ref: CapabilityRef, contract: Contract<I, M>) {
+      // 父 Camp 可能保留已退役版本；裁剪必须依据该版本的声明。
+      const resolved = parent.resolve(ref, contract);
+      if (!allowed(resolved)) {
         throw new ArcherError(
           'CAPABILITY_UNAVAILABLE',
           'Capability is outside the scoped Camp view.',
@@ -125,7 +98,7 @@ export function scopeCamp(parent: Camp, policy: CampScopePolicy): Camp {
           },
         );
       }
-      return parent.resolve(ref, contract);
+      return resolved;
     },
     acquire() {
       return parent.acquire();

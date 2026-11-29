@@ -5,6 +5,7 @@ import ts from 'typescript';
 import { expect, it } from 'vitest';
 import { catalog } from '../../apps/desktop/renderer/src/ui/ai-ui/playground/catalog';
 import { coverage } from '../../apps/desktop/renderer/src/ui/ai-ui/playground/coverage';
+import { implementationFor } from '../../apps/desktop/renderer/src/ui/ai-ui/playground/implementation';
 import {
   PreviewFrame,
   previewLayout,
@@ -40,6 +41,9 @@ it('每个公开组件都有独立目录页，新增导出不能悄悄缺失文�
     expect(entry.source).not.toContain('createRoot');
     expect(entry.states.length).toBeGreaterThan(0);
     expect(typeof entry.Demo).toBe('function');
+    if (entry.exports.length) {
+      expect(implementationFor(entry)?.source, `${entry.id} 的实现源码`).toContain('export');
+    }
   }
 });
 
@@ -54,13 +58,18 @@ it('实际组件的所有文档状态均可渲染，示例和源码共用同一�
   }
 });
 
-it('官方覆盖清单区分部分与未实现，不暴露恢复和子 Agent 的假入口', () => {
+it('官方覆盖清单区分桌面已有子 Agent 委托和独立组件入口', () => {
   expect(coverage).toHaveLength(21);
-  for (const name of ['Checkpoint', 'Subagent']) {
-    const row = coverage.find((item) => item[0] === name)!;
-    expect(row[1]).toBe('未实现');
-    expect(row[3]).toBe('');
-  }
+  expect(coverage.find((item) => item[0] === 'Checkpoint')?.slice(1)).toEqual([
+    '未实现',
+    expect.any(String),
+    '',
+  ]);
+  expect(coverage.find((item) => item[0] === 'Subagent')?.slice(1)).toEqual([
+    '部分实现',
+    expect.stringContaining('Server 已支持子 Agent 委托'),
+    '',
+  ]);
   for (const row of coverage) {
     if (row[3]) expect(catalog.some((item) => item.id === row[3])).toBe(true);
   }

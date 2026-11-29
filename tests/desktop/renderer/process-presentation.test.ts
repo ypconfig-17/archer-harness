@@ -16,6 +16,7 @@ import {
   activityWindow,
   turnPresentations,
 } from '../../../apps/desktop/renderer/src/lib/transcript';
+import { isPlanDeclaration } from '../../../apps/desktop/renderer/src/lib/task-insights';
 function fact(seq: number, turnId: string, type: string, data: unknown): TimelineEvent {
   return {
     id: String(seq),
@@ -336,6 +337,184 @@ describe('紧凑活动与历史收敛', () => {
     const items = [inference(1), tool(2)];
     expect(activityWindow(items, true)).toEqual({ earlier: items, recent: [] });
     expect(activityWindow(items, false)).toEqual({ earlier: [], recent: items });
+  });
+});
+
+describe('计划步骤划分会话阶段', () => {
+  const toolTarget = {
+    providerId: 'files',
+    capabilityId: 'read',
+    contractId: 'archer.tool@1',
+    revision: 'test-source',
+  };
+  /** 计划调用从创建到结果提交各占一个序号，阶段边界取结果提交的序号。 */
+  function planCall(
+    seq: number,
+    effectId: string,
+    steps: { text: string; status: 'pending' | 'in_progress' | 'completed' }[],
+  ) {
+    const revision = seq > 1 ? 2 : 1;
+    return [
+      fact(seq, 't', 'effect.created', {
+        effectId,
+        createdAt: seq,
+        effect: {
+          type: 'CALL',
+          target: { ...toolTarget, capabilityId: 'plan' },
+          input: {
+            action: revision === 1 ? 'create' : 'update',
+            planId: 'work',
+            expectedRevision: revision === 1 ? null : 1,
+          },
+        },
+      }),
+      fact(seq + 1, 't', 'effect.completed', {
+        effectId,
+        effectType: 'CALL',
+        result: {
+          value: { metadata: { plan: { planId: 'work', title: '检查代码', revision, steps } } },
+        },
+        finishedAt: seq + 1,
+        durationMs: 1,
+      }),
+    ];
+  }
+  const read = (seq: number, effectId: string) => [
+    fact(seq, 't', 'effect.created', {
+      effectId,
+      createdAt: seq,
+      effect: { type: 'CALL', target: toolTarget, input: { path: `/src/${effectId}.ts` } },
+    }),
+    fact(seq + 1, 't', 'effect.completed', {
+      effectId,
+      effectType: 'CALL',
+      result: { value: { output: 'source' } },
+      finishedAt: seq + 1,
+      durationMs: 1,
+    }),
+  ];
+  const activities = (events: TimelineEvent[], compact = true) =>
+    activitySections(buildItems(events), undefined, compact).filter(
+      (section) => section.kind === 'activity',
+    );
+  it('模型沉默时也按计划结果的提交序号切换阶段，后续工具归入新阶段', () => {
+    const sections = activities([
+      ...planCall(1, 'plan', [{ text: '核对现状', status: 'in_progress' }]),
+      ...read(3, 'a'),
+      ...read(5, 'b'),
+      ...planCall(7, 'plan-update', [
+        { text: '核对现状', status: 'completed' },
+        { text: '调整展示', status: 'in_progress' },
+      ]),
+      ...read(9, 'c'),
+    ]);
+    expect(sections.map((section) => section.kind === 'activity' && section.stage?.title)).toEqual([
+      '核对现状',
+      '调整展示',
+    ]);
+    expect(sections[1]).toMatchObject({ seq: 8, stage: { seq: 8, title: '调整展示' } });
+    // 计划更新自己的调用行留在原阶段，只有结果提交之后的操作归入新阶段。
+    expect(sections[0]!.kind === 'activity' && sections[0]!.items.map((item) => item.seq)).toEqual([
+      1, 3, 5, 7,
+    ]);
+    expect(sections[1]!.kind === 'activity' && sections[1]!.items.map((item) => item.seq)).toEqual([
+      9,
+    ]);
+  });
+  it('刚提交切换但还没有后续操作时，新阶段立即成为阅读位置', () => {
+    const sections = activities([
+      ...planCall(1, 'plan', [{ text: '核对现状', status: 'in_progress' }]),
+      ...read(3, 'a'),
+      ...planCall(5, 'plan-update', [
+        { text: '核对现状', status: 'completed' },
+        { text: '调整展示', status: 'in_progress' },
+      ]),
+    ]);
+    expect(sections).toHaveLength(2);
+    expect(sections[0]).toMatchObject({ items: [{ seq: 1 }, { seq: 3 }, { seq: 5 }] });
+    expect(sections[1]).toMatchObject({ seq: 6, items: [], stage: { seq: 6, title: '调整展示' } });
+  });
+  it('计划调用自己的声明行不是操作，阶段内的操作数只数真实调用', () => {
+    const sections = activities([
+      ...planCall(1, 'plan', [{ text: '核对现状', status: 'in_progress' }]),
+      ...read(3, 'a'),
+      ...read(5, 'b'),
+    ]);
+    const rows = sections[0]!.kind === 'activity' ? sections[0]!.items : [];
+    expect(
+      rows.filter((item) => item.kind === 'effect' && !isPlanDeclaration(item.entry)),
+    ).toHaveLength(2);
+  });
+  it('同一阶段内的多条公开正文与纯进度更新不另起一段', () => {
+    const prose = (seq: number, effectId: string) => [
+      fact(seq, 't', 'effect.created', {
+        effectId,
+        createdAt: seq,
+        effect: {
+          type: 'INFER',
+          promptPrefixCount: 0,
+          target: { ...toolTarget, contractId: 'archer.inference@1' },
+          messages: [],
+        },
+      }),
+      fact(seq + 1, 't', 'effect.completed', {
+        effectId,
+        effectType: 'INFER',
+        result: { content: `${effectId} 的说明。` },
+        finishedAt: seq + 1,
+        durationMs: 1,
+      }),
+    ];
+    const sections = activities([
+      ...planCall(1, 'plan', [{ text: '核对现状', status: 'in_progress' }]),
+      ...prose(3, 'p1'),
+      ...read(5, 'a'),
+      ...prose(7, 'p2'),
+      ...planCall(9, 'plan-update', [{ text: '核对现状', status: 'in_progress' }]),
+      ...prose(11, 'p3'),
+      ...read(13, 'b'),
+    ]);
+    // 首个计划调用的声明行承接阶段，此后的正文、工具与纯进度更新都留在同一片段。
+    expect(sections).toHaveLength(1);
+    expect(sections[0]).toMatchObject({
+      seq: 1,
+      stage: { seq: 2, title: '核对现状' },
+      items: [{ seq: 1 }, { seq: 3 }, { seq: 5 }, { seq: 7 }, { seq: 11 }, { seq: 13 }],
+    });
+  });
+  it('人工交互断开工具片段后，后续活动继续引用同一阶段', () => {
+    const sections = activities([
+      ...planCall(1, 'plan', [{ text: '核对现状', status: 'in_progress' }]),
+      ...read(3, 'a'),
+      fact(5, 't', 'effect.created', {
+        effectId: 'ask',
+        createdAt: 5,
+        effect: {
+          type: 'CALL',
+          target: { ...toolTarget, capabilityId: 'ask' },
+          input: { reason: '如何处理？' },
+          interaction: 'human',
+        },
+      }),
+      fact(6, 't', 'effect.suspended', { effectId: 'ask', reason: '等待回答' }),
+      ...read(7, 'b'),
+    ]);
+    expect(sections.map((section) => section.kind === 'activity' && section.stage?.title)).toEqual([
+      '核对现状',
+      '核对现状',
+    ]);
+    const first = sections[0];
+    const second = sections[1];
+    expect(
+      first?.kind === 'activity' && second?.kind === 'activity' && first.stage === second.stage,
+    ).toBe(true);
+  });
+  it('完整活动视图不按计划切分，阶段只在简版对话中成立', () => {
+    const events = [
+      ...planCall(1, 'plan', [{ text: '核对现状', status: 'in_progress' }]),
+      ...read(3, 'a'),
+    ];
+    expect(activities(events, false).every((section) => section.stage === undefined)).toBe(true);
   });
 });
 

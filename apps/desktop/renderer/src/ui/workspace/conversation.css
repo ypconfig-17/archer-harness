@@ -378,42 +378,8 @@
 }
 
 .management-search {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   flex: 1;
   min-width: 160px;
-  min-height: var(--control-height);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-control);
-  background: var(--control-surface);
-  color: var(--muted);
-}
-
-.management-search:focus-within {
-  border-color: var(--accent);
-}
-
-.management-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--text);
-  font: var(--type-ui);
-}
-
-/* 焦点只由外层描边表达，输入本体不画第二圈光环。 */
-.management-search input:focus-visible {
-  box-shadow: none;
-}
-
-.management-search input::placeholder {
-  color: var(--muted);
 }
 
 .management-count {
@@ -608,70 +574,6 @@
   text-align: left;
 }
 
-/* 当前声明在输入区提供稳定入口，不占用对话中的执行活动位置。 */
-.current-plan-dock {
-  margin-bottom: var(--space-2);
-  font: var(--type-caption);
-  color: var(--secondary);
-}
-.current-plan-dock [data-slot="collapsible-trigger"] {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  cursor: pointer;
-}
-.current-plan-label {
-  flex: none;
-  color: var(--muted);
-  font: var(--type-caption);
-}
-.current-plan-dock [data-slot="collapsible-trigger"] strong {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-weight: var(--weight-medium);
-}
-.current-plan-dock ol {
-  max-height: 30dvh;
-  overflow: auto;
-  padding-left: var(--space-4);
-}
-.current-plan-dock li {
-  padding-block: var(--space-1);
-}
-.current-plan-dock li .ui-icon {
-  margin-right: var(--space-2);
-}
-
-/* Plan 属于输入工具层，与滚动对话之间有独立边界，展开列表保持紧凑对齐。 */
-.current-plan-dock {
-  border-top: 1px solid var(--border);
-  padding-block: var(--space-2);
-  background: var(--canvas);
-}
-.current-plan-dock ol {
-  display: grid;
-  gap: var(--space-1);
-  list-style: none;
-  margin: var(--space-2) 0 0;
-  padding-left: var(--space-2);
-}
-.current-plan-dock li {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-.current-plan-dock li .ui-icon {
-  flex: none;
-  margin-top: var(--space-1);
-}
-/* 当前阶段只用浅强调表面与图标提示，不转写为执行进度或段落标题。 */
-.current-plan-dock li.is-current {
-  color: var(--text);
-  background: var(--accent-subtle);
-  border-radius: var(--radius-small);
-}
-
 /* 临时预览提示与正文同段落，只用辅助字号表达未提交，不引入状态卡或额外边框。 */
 .progress-preview-state {
   display: inline-block;
@@ -726,9 +628,6 @@
   .composer-dock {
     padding-inline: var(--space-3);
   }
-  .current-plan-dock [data-slot="collapsible-trigger"] {
-    flex-wrap: wrap;
-  }
 }
 
 /* 标题文本接收双击，空白仍保留原生拖拽；按钮继续使用自己的交互。 */
@@ -747,7 +646,7 @@
   overscroll-behavior-y: contain;
 }
 
-/* 轻边界聚合历史变更；前三项直接预览，其余列表有界滚动。 */
+/* 轻边界聚合历史变更；默认折叠为单行摘要，展开后有界滚动。 */
 .file-changes {
   margin: var(--space-3) 0;
   border: 1px solid var(--border-soft);
@@ -756,21 +655,29 @@
   font: var(--type-caption);
   overflow: hidden;
 }
-.file-changes-trigger {
+.file-changes-toggle {
   display: flex;
   align-items: center;
+  flex: 1;
+  min-width: 0;
   gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
   color: var(--secondary);
   text-align: left;
+  cursor: pointer;
 }
-.file-changes-trigger:hover {
+.file-changes-toggle:hover {
   background: var(--hover);
 }
-.file-changes-trigger:focus-visible {
+.file-changes-toggle:focus-visible {
   outline: 2px solid var(--state-focus);
   outline-offset: -2px;
+}
+.file-changes-toggle > [data-slot="item-content"] {
+  min-width: 0;
 }
 .file-changes-title {
   font: var(--type-ui);
@@ -791,7 +698,7 @@
   color: var(--muted);
   transition: transform var(--motion-feedback) ease;
 }
-.file-changes-trigger[aria-expanded="true"] .file-changes-chevron {
+.file-changes-toggle[aria-expanded="true"] .file-changes-chevron {
   transform: rotate(90deg);
 }
 .file-changes-content {
@@ -799,13 +706,9 @@
 }
 .file-changes-header {
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-2);
   border-radius: 0;
-  border-bottom: 1px solid var(--border-soft);
   color: var(--secondary);
-}
-.file-changes-header > [data-slot="item-content"] {
-  min-width: 0;
 }
 .file-changes-heading {
   display: flex;
@@ -819,12 +722,6 @@
   background: var(--surface-subtle);
   color: var(--secondary);
   font-variant-numeric: tabular-nums;
-}
-.file-changes-trigger {
-  color: var(--text-muted);
-  justify-content: flex-start;
-  border-top: 1px solid var(--border-soft);
-  font: var(--type-caption);
 }
 .file-changes-scroll,
 .file-changes-scroll > [data-slot="scroll-area-viewport"] {
@@ -853,6 +750,9 @@
   align-self: flex-start;
   padding-top: var(--space-1);
   color: var(--muted);
+}
+.file-changes-row:is(button) {
+  cursor: pointer;
 }
 .file-changes-row:is(button):hover {
   background: var(--hover);
@@ -963,16 +863,6 @@
   background: var(--accent);
 }
 
-/* 展开入口保留完整命中区；执行详情继续保持次要层级。 */
-.file-changes-trigger {
-  min-height: var(--control-height);
-  flex-wrap: nowrap;
-  border-radius: 0;
-  cursor: pointer;
-}
-.file-changes-trigger > [data-slot="item-content"] {
-  min-width: 0;
-}
 .archer-turn-summary .archer-interaction-record > [data-slot="collapsible-trigger"] {
   padding-inline: var(--space-3);
   border-radius: var(--radius-small);

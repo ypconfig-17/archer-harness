@@ -24,6 +24,7 @@ import type {
   InferEffect,
   InferResult,
   Inference,
+  JsonValue,
   TokenUsage,
 } from '@archer/contracts';
 import {
@@ -42,6 +43,8 @@ import { buildPiProvider } from './provider.js';
 export interface PiInference extends Inference {
   /** 已解析的 provider 路由键，按配置顺序排列 */
   readonly providers: readonly string[];
+  /** 已解析模型配置的来源指纹，用于宿主声明不可变的 Camp 能力。 */
+  readonly revision: string;
 }
 
 /** 推理过程的环境与传输注入点 */
@@ -291,9 +294,13 @@ export function createPiInference(input: unknown, options: PiInferenceOptions = 
   }
 
   const env = options.env ?? process.env;
+  // 把默认模型、解析后的端点和窗口纳入来源；只发布摘要，凭据值仍在请求前解析。
+  const source = JSON.parse(JSON.stringify({ implementation: 'pi-ai@1', resolved })) as JsonValue;
+  const revision = createHash('sha256').update(canonicalJson(source)).digest('hex');
 
   return {
     providers: resolved.routes.map((route) => route.provider),
+    revision,
     measure(effect: InferEffect) {
       const route = selectRoute(effect.config, resolved, routes);
       const model = selectModel(route, effect.config);

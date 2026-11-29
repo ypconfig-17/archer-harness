@@ -60,6 +60,17 @@ describe('compileTurnPrompt', () => {
     expect(empty.prefix[1]?.content).toContain(NO_WORKSPACE_TEXT);
   });
 
+  it('未配置工作区的问答也会收到可信的通用回复规则', () => {
+    const { prefix } = compileTurnPrompt({ instructions: 'Answer the user.' });
+    const [system] = prefix;
+
+    expect(system?.role).toBe('system');
+    expect(system?.content).toContain('## Responses');
+    expect(system?.content).toContain('Lead with the answer, the requested deliverable');
+    expect(system?.content).toContain("Follow the user's requested format and level of detail.");
+    expect(system?.content).toContain('Include all requested deliverables');
+  });
+
   it('相同输入产生完全相同的 Frame', () => {
     const second = compileTurnPrompt({
       instructions: 'Review the visible notes.',

@@ -1,4 +1,4 @@
-/** 变更入口：顶部保留摘要，展开后按文件阅读并可直接打开差异。 */
+/** 变更入口：默认折叠为单行摘要，展开后按文件阅读并可直接打开差异。 */
 import { useState } from 'react';
 import {
   Button,
@@ -28,16 +28,17 @@ function fileIcon(name: string): IconName {
 export function FileChanges({
   files,
   note,
+  defaultExpanded = false,
   onSelect,
   onReview,
 }: {
   files: readonly TaskChangeFile[];
   note: string;
+  defaultExpanded?: boolean;
   onSelect?(path: string): void;
   onReview?(): void;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const remaining = files.slice(3);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const summary = summarizeChangeFiles(files);
   const breakdown = [
     summary.modified > 0 ? `修改 ${summary.modified}` : '',
@@ -91,23 +92,27 @@ export function FileChanges({
   };
   return (
     <Collapsible className="file-changes" open={expanded} onOpenChange={setExpanded}>
-      <Item size="xs" className="file-changes-header" title={note} aria-label={label}>
-        <Icon name="file" size="sm" />
-        <ItemContent>
-          <div className="file-changes-heading">
-            <ItemTitle className="file-changes-title">文件变更</ItemTitle>
-            <span className="file-changes-count">{summary.files}</span>
-            {breakdown && (
-              <span className="file-changes-breakdown">
-                {summary.modified > 0 && <span>修改 {summary.modified}</span>}
-                {summary.added > 0 && (
-                  <span className="file-changes-added">新增 {summary.added}</span>
-                )}
-                {summary.unknown > 0 && <span>未知 {summary.unknown}</span>}
-              </span>
-            )}
-          </div>
-        </ItemContent>
+      <Item size="xs" className="file-changes-header" title={note}>
+        {/* 折叠触发器只包裹左侧摘要区，避免与右侧「查看差异」按钮形成嵌套按钮。 */}
+        <CollapsibleTrigger className="file-changes-toggle" aria-label={label}>
+          <Icon name="chevron-right" size="xs" className="file-changes-chevron" />
+          <Icon name="file" size="sm" />
+          <ItemContent>
+            <div className="file-changes-heading">
+              <ItemTitle className="file-changes-title">文件变更</ItemTitle>
+              <span className="file-changes-count">{summary.files}</span>
+              {breakdown && (
+                <span className="file-changes-breakdown">
+                  {summary.modified > 0 && <span>修改 {summary.modified}</span>}
+                  {summary.added > 0 && (
+                    <span className="file-changes-added">新增 {summary.added}</span>
+                  )}
+                  {summary.unknown > 0 && <span>未知 {summary.unknown}</span>}
+                </span>
+              )}
+            </div>
+          </ItemContent>
+        </CollapsibleTrigger>
         {onReview && (
           <ItemActions>
             <Button variant="ghost" size="sm" onClick={onReview}>
@@ -117,21 +122,12 @@ export function FileChanges({
           </ItemActions>
         )}
       </Item>
-      {/* 预览与余下列表互不重复；只展示已确认事实，不把展开动作当作磁盘检查。 */}
-      <div className="file-changes-list">{files.slice(0, 3).map(row)}</div>
-      {remaining.length > 0 && (
-        <>
-          <CollapsibleContent keepMounted className="file-changes-content">
-            <ScrollArea className="file-changes-scroll" aria-label="其余变更文件">
-              <div className="file-changes-list">{remaining.map(row)}</div>
-            </ScrollArea>
-          </CollapsibleContent>
-          <Item size="xs" className="file-changes-trigger" render={<CollapsibleTrigger />}>
-            <Icon name="chevron-right" size="xs" className="file-changes-chevron" />
-            <span>{expanded ? '收起文件列表' : `展开其余 ${remaining.length} 个文件`}</span>
-          </Item>
-        </>
-      )}
+      {/* 折叠时按需挂载列表，展开后以有界滚动呈现全部已确认文件。 */}
+      <CollapsibleContent className="file-changes-content">
+        <ScrollArea className="file-changes-scroll" aria-label="变更文件列表">
+          <div className="file-changes-list">{files.map(row)}</div>
+        </ScrollArea>
+      </CollapsibleContent>
     </Collapsible>
   );
 }

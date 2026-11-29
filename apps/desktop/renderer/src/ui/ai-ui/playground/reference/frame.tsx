@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Specimen } from './Specimen';
-import { isReferenceConfig, tokenNames, type SampleState } from './protocol';
+import { isReferenceConfig, type SampleState } from './protocol';
 import './frame.css';
 
 function Frame() {
@@ -18,11 +18,6 @@ function Frame() {
       const root = document.documentElement;
       root.dataset.appearance = config.appearance;
       root.classList.toggle('dark', config.appearance === 'dark');
-      for (const key of tokenNames) {
-        const value = config.tokens[key];
-        if (value) root.style.setProperty(`--${key}`, value);
-        else root.style.removeProperty(`--${key}`);
-      }
       setState(config.state);
     };
     window.addEventListener('message', receive);

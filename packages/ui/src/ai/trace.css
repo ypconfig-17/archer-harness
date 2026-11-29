@@ -208,6 +208,7 @@
 .ui-trace[data-density="compact"] .ui-trace-title {
   flex: none;
   color: var(--muted);
+  transition: color var(--motion-fast) var(--ease-standard);
 }
 .ui-trace[data-density="compact"] .ui-trace-description {
   margin-left: 0;
@@ -218,26 +219,35 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow-wrap: normal;
-  color: var(--text);
-  font-weight: var(--weight-medium);
+  color: var(--muted);
+  font-weight: var(--weight-regular);
+  transition: color var(--motion-fast) var(--ease-standard);
 }
 .ui-trace[data-density="compact"] .ui-trace-description[data-tone] {
   flex: none;
   font-weight: var(--weight-regular);
 }
 .ui-trace[data-density="compact"] .ui-trace-chevron {
-  opacity: 0.3;
+  opacity: 0.35;
   transition:
     opacity var(--motion-fast) var(--ease-standard),
     transform var(--motion-fast) var(--ease-standard);
+}
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover .ui-trace-title,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover .ui-trace-description,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[data-panel-open] .ui-trace-title,
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[data-panel-open] .ui-trace-description,
+.ui-trace[data-density="compact"] .ui-trace-action:hover .ui-trace-title,
+.ui-trace[data-density="compact"] .ui-trace-action:hover .ui-trace-description {
+  color: var(--text);
 }
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover .ui-trace-chevron,
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger[data-panel-open] .ui-trace-chevron {
   opacity: 0.85;
 }
 .ui-trace[data-density="compact"] .ui-trace-collapsible-content-inner {
-  margin: var(--space-2) 0 var(--space-1) calc(var(--icon-small) / 2);
-  padding: 0 var(--space-1) 0 var(--space-4);
+  margin: var(--space-1) 0 var(--space-2) calc(var(--icon-small) / 2);
+  padding: 0 0 0 var(--space-3);
   border-left: 1px solid var(--border-soft);
 }
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover {
@@ -252,6 +262,7 @@
 /* 紧凑并非缩小文字：动作与目标采用 13px 导航刻度拉开色阶，行尾辅助指标降一级。 */
 .ui-trace[data-density="compact"] .ui-trace-line,
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger {
+  min-height: 26px;
   font: var(--type-navigation);
 }
 .ui-trace[data-density="compact"] .ui-trace-line[data-status="pending"] {

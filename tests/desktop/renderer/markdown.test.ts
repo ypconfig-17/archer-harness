@@ -1,6 +1,8 @@
+import { JSDOM } from 'jsdom';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { FinalAnswer } from '../../../apps/desktop/renderer/src/ui/ai-ui/conversation/Content';
 import { Markdown } from '../../../apps/desktop/renderer/src/ui/primitives/Markdown';
 
 function render(markdown: string): string {
@@ -39,6 +41,42 @@ describe('Agent Markdown 回复', () => {
     expect(html).toContain('>ts<');
     expect(html).toContain('const answer = 42;');
     expect(html).toContain('data-footnotes');
+  });
+
+  it('最终答复的纯文字、表格和代码块保留独立的阅读元素与代码操作', () => {
+    const text = [
+      '阅读说明。',
+      '',
+      '| 名称 | 结果 |',
+      '| --- | --- |',
+      '| 日志 | 已记录 |',
+      '',
+      '```',
+      '处理完成',
+      '```',
+      '',
+      '```text',
+      '开始处理',
+      '处理完成',
+      '```',
+    ].join('\n');
+    const html = renderToStaticMarkup(createElement(FinalAnswer, { text }));
+    const { document } = new JSDOM(html).window;
+    const answer = document.querySelector('[aria-label="最终答复"] .archer-markdown-typeset');
+    const blocks = answer?.querySelectorAll(':scope > [data-streamdown="code-block"]');
+
+    expect(answer?.querySelector(':scope > p')?.textContent).toBe('阅读说明。');
+    expect(answer?.querySelector(':scope > [data-streamdown="table-wrapper"] table')).toBeTruthy();
+    expect(blocks).toHaveLength(2);
+    expect(
+      blocks?.[0]?.querySelectorAll('[data-streamdown="code-block-body"] code > span'),
+    ).toHaveLength(1);
+    expect(
+      blocks?.[1]?.querySelectorAll('[data-streamdown="code-block-body"] code > span'),
+    ).toHaveLength(2);
+    expect(
+      blocks?.[0]?.querySelectorAll('[data-streamdown="code-block-actions"] button'),
+    ).toHaveLength(2);
   });
 
   it('数学公式交给 KaTeX，原始 HTML 只作为字面文本出现', () => {

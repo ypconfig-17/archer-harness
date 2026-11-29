@@ -30,7 +30,16 @@ export interface Provider {
 /** 宿主显式提供创建定义，容器可重建实例；工厂不进入日志或模型上下文。 */
 export interface ProviderDefinition {
   readonly id: string;
-  readonly create: (context: { signal: AbortSignal }) => Provider | Promise<Provider>;
+  readonly create: (context: {
+    signal: AbortSignal;
+    input?: JsonValue;
+  }) => Provider | Promise<Provider>;
+}
+export interface ProviderRefreshOptions {
+  /** 单次候选的宿主配置，与并发刷新隔离，不进入事实。 */
+  readonly input?: JsonValue;
+  /** 候选校验并打开后、发布前持久化配置；失败保留当前实例。 */
+  readonly commit?: () => Promise<void>;
 }
 export const CapabilityRefSchema = z
   .object({
@@ -45,6 +54,12 @@ export interface CapabilityDescriptor {
   readonly ref: CapabilityRef;
   readonly metadata: JsonObject;
 }
+/** 解析结果由同一个能力版本提供；实现只在进程内使用。 */
+export interface ResolvedCapability<I, M extends object> {
+  readonly ref: CapabilityRef;
+  readonly metadata: M;
+  readonly implementation: I;
+}
 export interface ProviderInfo {
   readonly id: string;
   readonly identity: JsonObject;
@@ -56,11 +71,14 @@ export interface Camp {
   list<I, M extends object>(
     contract: Contract<I, M>,
   ): readonly (Omit<CapabilityDescriptor, 'metadata'> & { metadata: M })[];
-  resolve<I, M extends object>(ref: CapabilityRef, contract: Contract<I, M>): I;
+  resolve<I, M extends object>(
+    ref: CapabilityRef,
+    contract: Contract<I, M>,
+  ): ResolvedCapability<I, M>;
   /** 使用者必须在资源释放前结束借用；不改变资源所有权。 */
   acquire(): () => void;
   /** 重新创建并原子发布指定 Provider，失败不改变当前声明。 */
-  refreshProvider(providerId: string): Promise<void>;
+  refreshProvider(providerId: string, options?: ProviderRefreshOptions): Promise<void>;
   close(): Promise<void>;
 }
 export interface OperationContext {

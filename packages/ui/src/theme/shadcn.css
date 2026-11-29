@@ -294,6 +294,50 @@
   @apply py-2;
 }
 
+/* 沿用桌面侧栏的紧凑搜索表面，焦点由外层单一描边承担。 */
+.cn-input-group[data-variant="search"] {
+  gap: var(--icon-text-gap);
+  min-height: var(--control-height);
+  height: var(--control-height);
+  padding-inline: var(--nav-row-inset);
+  border-color: var(--border-soft);
+  background: transparent;
+  color: var(--muted);
+  transition:
+    border-color var(--motion-feedback) ease,
+    color var(--motion-feedback) ease;
+}
+.cn-input-group[data-variant="search"]:hover {
+  border-color: var(--border-default);
+  color: var(--secondary);
+}
+.cn-input-group[data-variant="search"]:focus-within {
+  border-color: var(--accent);
+  color: var(--text);
+  box-shadow: none;
+}
+.cn-input-group[data-variant="search"] > [data-slot="input-group-addon"] {
+  padding: 0;
+  color: inherit;
+}
+.cn-input-group[data-variant="search"] > [data-slot="input-group-addon"] > .ui-icon {
+  width: var(--icon-small);
+  height: var(--icon-small);
+}
+.cn-input-group[data-variant="search"] > input,
+.cn-input-group[data-variant="search"] > input:focus-visible {
+  height: auto;
+  padding: 0;
+  box-shadow: none;
+  font: var(--type-ui);
+}
+.cn-input-group[data-variant="search"] > input::placeholder {
+  color: var(--muted);
+}
+.cn-input-group[data-variant="search"] > input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cn-button {
     transition: none;

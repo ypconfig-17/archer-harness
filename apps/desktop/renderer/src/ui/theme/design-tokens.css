@@ -63,6 +63,8 @@
   --line-ui: 20px;
   --size-body: 14px;
   --line-body: 24px;
+  --size-answer: 15px;
+  --line-answer: 25px;
   --size-caption: 12px;
   --line-caption: 18px;
   --size-code: 12px;
@@ -132,6 +134,7 @@
 
   --avatar-size: 28px;
   --conversation-width: 780px;
+  --answer-prose-width: 640px;
   --space-prose-block: 16px;
   --space-prose-heading: 8px;
   --space-prose-section-extra: 12px;
@@ -609,6 +612,8 @@ html {
   --line-ui: 19px;
   --size-body: 13px;
   --line-body: 22px;
+  --size-answer: 14px;
+  --line-answer: 23px;
   --size-caption: 11px;
   --line-caption: 17px;
   --size-code: 11px;
@@ -632,6 +637,8 @@ html {
   --line-ui: 23px;
   --size-body: 16px;
   --line-body: 27px;
+  --size-answer: 17px;
+  --line-answer: 28px;
   --size-caption: 14px;
   --line-caption: 20px;
   --size-code: 14px;

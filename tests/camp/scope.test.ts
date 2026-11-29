@@ -105,4 +105,50 @@ describe('scopeCamp 能力视图裁剪', () => {
     await closePromise;
     expect(closed).toBe(true);
   });
+
+  it('按被引用版本判断权限，刷新或删除能力后仍尊重旧只读引用', async () => {
+    let execution: 'read' | 'write' | undefined = 'write';
+    const camp = await createCamp({
+      providers: [
+        {
+          id: 'files',
+          create: () => {
+            const mode = execution;
+            return provider(
+              'files',
+              mode
+                ? {
+                    action: tool({
+                      description: 'File action.',
+                      inputSchema: { type: 'object' },
+                      execution: mode,
+                      invoke: () => mode,
+                    }),
+                  }
+                : {},
+            );
+          },
+        },
+      ],
+    });
+    const scoped = scopeCamp(camp, { readOnlyTools: true });
+    const release = scoped.acquire();
+    try {
+      const oldWrite = camp.list(TOOL)[0]!.ref;
+      execution = 'read';
+      await camp.refreshProvider('files');
+      const oldRead = scoped.list(TOOL)[0]!.ref;
+      expect(() => scoped.resolve(oldWrite, TOOL)).toThrow('outside the scoped Camp view');
+
+      execution = undefined;
+      await camp.refreshProvider('files');
+      expect(scoped.list(TOOL)).toEqual([]);
+      const resolved = scoped.resolve(oldRead, TOOL);
+      expect(resolved.metadata.execution).toBe('read');
+      expect(await resolved.implementation.invoke({}, { signal: camp.signal })).toBe('read');
+    } finally {
+      release();
+      await camp.close();
+    }
+  });
 });

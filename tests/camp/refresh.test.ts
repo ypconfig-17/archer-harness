@@ -34,7 +34,9 @@ it('工厂无需刷新方法，刷新发布新声明，旧引用在既有借用�
     await camp.refreshProvider('skills');
     expect(camp.list(SKILL)[0]!.metadata.description).toBe('After');
     expect(camp.providers()[0]!.capabilities[0]!.metadata.description).toBe('After');
-    expect(await camp.resolve(original, SKILL).load({ signal: camp.signal })).toEqual({
+    const resolved = camp.resolve(original, SKILL);
+    expect(resolved.metadata.description).toBe('Before');
+    expect(await resolved.implementation.load({ signal: camp.signal })).toEqual({
       content: 'Before',
     });
     expect(closed).not.toHaveBeenCalled();
@@ -46,6 +48,29 @@ it('工厂无需刷新方法，刷新发布新声明，旧引用在既有借用�
     await camp.close();
   }
   expect(closed).toHaveBeenCalledTimes(2);
+});
+
+it('宿主持久化失败保留当前声明并清理候选，随后仍能发布', async () => {
+  let description = 'Before';
+  const close = vi.fn(async () => undefined);
+  const camp = await createCamp({
+    providers: [{ id: 'skills', create: () => source(description, close) }],
+  });
+  try {
+    const original = camp.list(SKILL)[0]!.ref;
+    description = 'After';
+    const commit = vi.fn(async () => {
+      expect(camp.list(SKILL)[0]!.ref).toEqual(original);
+      throw new Error('Commit failed.');
+    });
+    await expect(camp.refreshProvider('skills', { commit })).rejects.toThrow('Commit failed.');
+    expect(camp.list(SKILL)[0]!.ref).toEqual(original);
+    expect(close).toHaveBeenCalledOnce();
+    await camp.refreshProvider('skills');
+    expect(camp.list(SKILL)[0]!.metadata.description).toBe('After');
+  } finally {
+    await camp.close();
+  }
 });
 
 it('候选初始化失败不替换当前实例，之后仍能刷新', async () => {

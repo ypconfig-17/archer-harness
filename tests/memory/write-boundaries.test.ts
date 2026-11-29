@@ -142,7 +142,7 @@ describe('记忆写入与 Runtime 恢复', () => {
             .ref,
           TOOL,
         )
-        .invoke({ id: 'language' }, { signal: first.camp.signal }),
+        .implementation.invoke({ id: 'language' }, { signal: first.camp.signal }),
     ).toMatchObject({ entry: { seq: 1 } });
     fault.loseSyncConfirmation = false;
     await first.stop();

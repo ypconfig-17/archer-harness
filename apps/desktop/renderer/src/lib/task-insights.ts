@@ -1,7 +1,7 @@
 /** 洞察只读取已提交事实；窗口不完整时不声称覆盖整个任务。 */
 import { TaskPlanSchema, type TaskPlan } from '@archer/contracts';
 import type { EffectEntry } from './conversation';
-import { fileChange, resultMetadata, type FileChangeView } from './operation';
+import { fileChange, record, resultMetadata, type FileChangeView } from './operation';
 
 export function taskChanges(entries: readonly EffectEntry[]): FileChangeView[] {
   const changes: FileChangeView[] = [];
@@ -99,6 +99,17 @@ export function declaredPlan(entry: EffectEntry): TaskPlan | undefined {
     return undefined;
   const parsed = TaskPlanSchema.safeParse(resultMetadata(entry).plan);
   return parsed.success ? parsed.data : undefined;
+}
+/**
+ * 计划声明只提交模型意图，不是读取、修改或命令操作。
+ * 按动作与计划身份识别，不要求通过完整校验：被拒绝的声明同样不是操作，结果未提交时也成立。
+ */
+export function isPlanDeclaration(entry: EffectEntry): boolean {
+  if (entry.effect?.type !== 'CALL') return false;
+  const input = record(entry.effect.input);
+  return (
+    typeof input.planId === 'string' && (input.action === 'create' || input.action === 'update')
+  );
 }
 export function taskPlan(entries: readonly EffectEntry[]): TaskPlan | undefined {
   return [...entries]

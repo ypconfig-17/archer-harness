@@ -1,4 +1,4 @@
-import { Input } from '@archer/ui';
+import { Input, SearchInput } from '@archer/ui';
 import {
   Button,
   Spinner,
@@ -194,16 +194,14 @@ export function Sidebar({
           <span>新对话</span>
           <kbd>{shortcutLabel('N')}</kbd>
         </Button>
-        <label className="search">
-          <Icon name="search" size="sm" />
-          <Input
-            aria-label="搜索会话"
-            placeholder="搜索对话"
-            title={`搜索对话 (${shortcutLabel('K')})`}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
+        <SearchInput
+          className="search"
+          aria-label="搜索会话"
+          placeholder="搜索对话"
+          title={`搜索对话 (${shortcutLabel('K')})`}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
         <SidebarGroup className="conversation-nav">
           <SidebarGroupLabel>项目</SidebarGroupLabel>
           <SidebarGroupAction

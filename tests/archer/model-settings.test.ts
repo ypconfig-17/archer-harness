@@ -9,8 +9,129 @@ import type { ContextProfile, InferConfig, InferEffect } from '@archer/contracts
 import { createArcher } from '@archer/runtime';
 import { MemoryAgentJournal } from '@archer/storage';
 import { replayAgent } from '@archer/agent';
+import { createCamp, INFERENCE, JOURNAL, offer, provider } from '@archer/camp';
 import { createModelSettings } from '../../apps/server/src/model-settings.js';
 import { buildServer } from '../../apps/server/src/app.js';
+
+it('保存模型设置时，已测量的推理仍使用旧端点，新任务使用新端点和窗口', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'archer-settings-'));
+  const measured = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const urls: string[] = [];
+  class PausingJournal extends MemoryAgentJournal {
+    override async append(input: Parameters<MemoryAgentJournal['append']>[0]) {
+      if (
+        input.drafts.some(
+          (draft) => draft.scope === 'turn' && draft.event.type === 'inference.requested',
+        )
+      ) {
+        measured.resolve();
+        await resume.promise;
+      }
+      return super.append(input);
+    }
+  }
+
+  try {
+    const config = (version: string, contextWindow: number) => ({
+      providers: {
+        local: {
+          api: 'openai-completions',
+          baseURL: `https://${version}.example.test/v1`,
+          models: [{ id: 'small', contextWindow, maxTokens: 1024 }],
+        },
+      },
+    });
+    const initial = join(dir, 'ai.json');
+    const file = join(dir, 'settings.json');
+    await writeFile(initial, JSON.stringify(config('old', 8192)));
+    const settings = await createModelSettings(
+      file,
+      initial,
+      {
+        resolveApiKey: async () => 'test-key',
+        fetch: async (input, init) => {
+          urls.push(new Request(input, init).url);
+          const chunk = {
+            id: 'test-chunk',
+            model: 'small',
+            object: 'chat.completion.chunk',
+            created: 1,
+            choices: [
+              { index: 0, delta: { role: 'assistant', content: 'Done.' }, finish_reason: 'stop' },
+            ],
+          };
+          return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
+            headers: { 'content-type': 'text/event-stream' },
+          });
+        },
+      },
+      (options): Promise<void> => camp.refreshProvider('inference', options),
+    );
+    const camp: Awaited<ReturnType<typeof createCamp>> = await createCamp({
+      providers: [
+        provider('journal', {
+          agents: offer(JOURNAL, { description: 'Journal.' }, new PausingJournal()),
+        }),
+        settings.definition,
+      ],
+    });
+    const archer = createArcher({ camp });
+    const server = await buildServer({ archer, modelSettings: settings });
+    try {
+      await archer.start();
+      const agent = await archer.agents.create({ id: 'versions', instructions: 'Reply.' });
+      const before = camp.list(INFERENCE)[0]!.ref;
+      const first = await agent.send('First.');
+      await measured.promise;
+      const response = await server.inject({
+        method: 'PUT',
+        url: '/api/settings/models',
+        payload: { expectedRevision: settings.get().revision, config: config('new', 16384) },
+      });
+      expect(response.statusCode).toBe(200);
+      const after = camp.list(INFERENCE)[0]!.ref;
+      expect(after.revision).not.toBe(before.revision);
+
+      resume.resolve();
+      await agent.wait(first.turnId);
+      const second = await agent.send('Second.');
+      await agent.wait(second.turnId);
+
+      for (const [turn, ref, inputLimit] of [
+        [first, before, 6912],
+        [second, after, 15032],
+      ] as const) {
+        const events = await agent.turns.events(turn.turnId);
+        expect(events.find((event) => event.type === 'inference.requested')).toMatchObject({
+          data: { request: { target: ref } },
+        });
+        expect(events.find((event) => event.type === 'inference.responded')).toMatchObject({
+          data: { result: { contextWindow: { inputLimit } } },
+        });
+      }
+      expect(urls).toEqual([
+        'https://old.example.test/v1/chat/completions',
+        'https://new.example.test/v1/chat/completions',
+      ]);
+      const reloaded = await createModelSettings(file);
+      const reopened = await createCamp({ providers: [reloaded.definition] });
+      try {
+        expect(reopened.list(INFERENCE)[0]!.ref).toEqual(after);
+        expect(() => reopened.resolve(before, INFERENCE)).toThrow('unavailable');
+      } finally {
+        await reopened.close();
+      }
+    } finally {
+      resume.resolve();
+      await server.close();
+      await archer.stop();
+      await camp.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 it('模型设置保留服务端请求头、校验修订并在重启后恢复，失败不切换配置', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'archer-settings-'));

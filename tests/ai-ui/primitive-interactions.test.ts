@@ -11,6 +11,7 @@ import {
   Sources,
   Source,
   ConversationViewport,
+  SearchInput,
 } from '../../packages/ui/src/index';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -28,6 +29,31 @@ function mount(element: React.ReactNode) {
   act(() => root.render(element));
   return container;
 }
+
+it('搜索清空交给宿主，输入框保留键盘焦点', () => {
+  function Example() {
+    const [value, setValue] = useState('README');
+    return createElement(SearchInput, {
+      'aria-label': '搜索文件',
+      value,
+      onChange: (event) => setValue(event.currentTarget.value),
+      onClear: () => setValue(''),
+    });
+  }
+  const container = mount(createElement(Example));
+  const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const clear = container.querySelector<HTMLButtonElement>('[aria-label="清空搜索"]')!;
+  expect(input.value).toBe('README');
+  act(() => container.querySelector<HTMLElement>('[data-variant="search"]')!.click());
+  expect(document.activeElement).toBe(input);
+  act(() => {
+    clear.focus();
+    clear.click();
+  });
+  expect(input.value).toBe('');
+  expect(document.activeElement).toBe(input);
+  expect(container.querySelector('button')).toBeNull();
+});
 
 it('开关只请求宿主更新，不自行覆盖受控值', () => {
   const change = vi.fn();

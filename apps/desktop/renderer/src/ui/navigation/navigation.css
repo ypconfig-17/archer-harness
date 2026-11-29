@@ -114,55 +114,8 @@ kbd {
   color: var(--secondary);
 }
 
-/* 搜索常驻浅表面，读起来是输入框而不是又一行导航。 */
 .search {
-  display: flex;
-  align-items: center;
-  gap: var(--icon-text-gap);
-  min-height: var(--control-height);
-  padding: 0 var(--nav-row-inset);
   margin-top: var(--space-1);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--muted);
-  transition:
-    border-color var(--motion-feedback) ease,
-    color var(--motion-feedback) ease;
-}
-
-.search:hover {
-  border-color: var(--border-default);
-  color: var(--secondary);
-}
-
-/* 聚焦只换描边颜色，不换底色也不叠光圈，避免点击瞬间整块跳变。 */
-.search:focus-within {
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.search input {
-  width: 100%;
-  height: auto;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  /* 外层 .search 已经是输入框本体：官方 Input 的底色、内距和圆角不再叠加。 */
-  background: transparent;
-  border-radius: 0;
-  box-shadow: none;
-  font-size: var(--size-ui);
-  line-height: var(--line-ui);
-}
-
-/* 焦点态只由外层描边表达，输入本体不画第二圈光环。 */
-.search input:focus-visible {
-  box-shadow: none;
-}
-
-.search input::placeholder {
-  color: var(--muted);
 }
 
 .conversation-nav {

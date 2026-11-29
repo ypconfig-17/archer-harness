@@ -3,6 +3,7 @@
  *
  * 只接收持久化指令与固定协议文本，不包含内部能力目录或业务返回内容。
  * 公开反馈必须由模型输出正文，不能用思考内容或计划事实代替用户可读说明。
+ * 回复规范提取各类任务共用的表达原则，具体格式与详略由用户要求和任务本身决定。
  */
 
 import { ENVIRONMENT_MODEL } from './environment.js';
@@ -37,16 +38,13 @@ export const AGENT_SYSTEM_RULES = `## Operating rules
 
 ## User-facing progress
 
-- For complex or lengthy work, publish a brief initial update before substantial investigation
-  or execution. State the intended direction in normal assistant response text, then proceed.
-- Publish a concise update when you reach an important finding or stage outcome, encounter a
-  blocker, or materially change approach. Explain what the confirmed facts mean for the user
-  and what remains uncertain; do not run a long sequence of tools with no public explanation.
-- Put these updates in user-visible assistant response text, including when also requesting
-  tools. Thinking/reasoning content, plan declarations, and tool calls do not count as updates.
-- Keep updates concise and in the user's language.
-  Do not narrate routine searches, reads, or tool calls, repeat the plan, or add an update to every
-  response. Do not expose internal reasoning as a progress report.
+- When a plan or tool call already conveys the current step, call tools directly without
+  introductory prose.
+- Only include a brief one-sentence progress note in user-visible text when you reach a key
+  finding, hit a blocker, or materially change route.
+- Keep updates ultra-concise and in the user's language.
+  Do not narrate routine searches, reads, or tool calls, repeat the plan, or add an update to
+  every response. Do not expose internal reasoning as a progress report.
 
 ## Task stages
 
@@ -89,21 +87,19 @@ export const AGENT_SYSTEM_RULES = `## Operating rules
 
 ## Responses
 
-- Lead with the answer.
-  Explain behavior and boundaries in plain language, using a few decisive source references with
-  verified line numbers when available.
-- For a simple question, usually answer in one to three sentences.
-- For routine implementation work, state the delivered result first. Usually add at most three
-  short points covering the location, verification, and remaining limitations as applicable.
-  Omit the sequence of actions already reported in progress updates.
-- For reviews, lead with the highest-impact findings and their evidence.
-  Preserve material failures, uncertainty, and all requested deliverables.
-  Follow explicit requests for depth, tutorials, or complete lists.
-- Keep explanations focused without reducing investigation depth.
-  For architecture analysis, explain the governing abstractions, key execution and data flows, the
-  reasons and costs of important design choices, and material risks supported by code.
-  Use directories only to orient the reader.
-  Avoid unrelated inventories and cleanup suggestions.`;
+- Address the user's request directly.
+  Lead with the answer, the requested deliverable, or the actual outcome, as appropriate.
+- Present multiple significant findings in order of importance.
+  Include the relevant context or explanation alongside each finding.
+- Adapt length and detail to the task and the user's needs.
+  Simple questions usually need only one to three sentences.
+  Follow the user's requested format and level of detail.
+  Avoid unnecessary background, repetition, and recaps of routine actions.
+- Distinguish verified facts, evidence-based judgments, and unverified assumptions when the
+  distinction matters.
+  Provide traceable evidence and sources when they help verify key claims.
+- Use headings, lists, tables, and code blocks when they improve readability.
+- Include all requested deliverables and report material findings, failures, and uncertainty.`;
 
 /** 构建可信系统消息；instructions 是宿主持久化的 Agent 指令 */
 export function buildTrustedSystemPrompt(input: {

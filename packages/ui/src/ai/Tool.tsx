@@ -40,8 +40,8 @@ export function Tool({
         {icon ??
           (status === 'running' ? <Spinner label="运行中" /> : <Icon name="terminal" size="sm" />)}
       </TraceIcon>
-      <TraceTitle title={title}>{title}</TraceTitle>
-      {description && <TraceDescription title={description}>{description}</TraceDescription>}
+      <TraceTitle>{title}</TraceTitle>
+      {description && <TraceDescription>{description}</TraceDescription>}
       {meta}
     </TraceLine>
   );

@@ -41,6 +41,11 @@ export const ActivityGroup = memo(function ActivityGroup({
     if (!folded.length) return;
     const group = folded;
     folded = [];
+    // 单次调用直接展示为一行操作事实，避免再套一层「工具活动 · 1 次调用」。
+    if (group.length === 1) {
+      nodes.push(row(group[0]!));
+      return;
+    }
     // 分类计数只由已提交调用投影，帮助扫读；它不证明整轮完成或计划阶段。
     const counts = { read: 0, write: 0, command: 0, other: 0 };
     for (const entry of group) counts[operationCategory(entry)]++;

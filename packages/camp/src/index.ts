@@ -387,13 +387,19 @@ async function createProviderCamp(
           { providerId: ref.providerId, capabilityId: ref.capabilityId },
         );
       }
-      type.metadata.parse(entry.descriptor.metadata);
+      const metadata = type.metadata.parse(structuredClone(entry.descriptor.metadata));
       for (const method of type.methods)
         if (typeof (entry.implementation as Record<string, unknown>)[method] !== 'function')
           throw new Error('Contract interface is incompatible.');
-      return entry.implementation as never;
+      return {
+        ref: structuredClone(entry.descriptor.ref),
+        metadata,
+        implementation: entry.implementation as never,
+      };
     },
-    refreshProvider(providerId) {
+    async refreshProvider(providerId, { input, commit } = {}) {
+      // 入队前独立捕获配置，后续宿主修改不会改变已提交给 Camp 的候选输入。
+      const snapshot = input === undefined ? undefined : JsonValueSchema.parse(input);
       const operation = refreshTail.then(async () => {
         check();
         const definition = definitions.get(providerId);
@@ -402,13 +408,18 @@ async function createProviderCamp(
         }
 
         // 候选必须先完成校验与初始化，失败时当前声明仍然可用。
-        const source = await definition.create({ signal });
+        const source = await definition.create({
+          signal,
+          ...(snapshot === undefined ? {} : { input: snapshot }),
+        });
         if (source.id !== providerId) {
           throw new Error('Provider factory returned a different ID.');
         }
         const candidate = await createProviderCamp({ providers: [source], signal });
         try {
           check();
+          // 候选已验证后提交宿主持久化。提交一旦开始，关闭流程等待本次发布及清理。
+          if (commit) await commit();
         } catch (error) {
           await candidate.close();
           throw error;

@@ -12,6 +12,7 @@ import type {
   EventReadInput,
   JsonObject,
   KernelError,
+  Inference,
   TurnEvent,
 } from '@archer/contracts';
 import { ArcherError, isJsonValue } from '@archer/contracts';
@@ -50,6 +51,7 @@ export interface DispatchPlan {
   effect: Effect;
   preflight: Preflight | null;
   preflightError: KernelError | null;
+  inference?: Inference;
   batchTargets?: readonly (EffectTarget | null)[];
   batchErrors?: readonly (KernelError | null)[];
   batchRelease?: () => void;
@@ -63,7 +65,7 @@ export interface SessionRuntimeOptions {
   state: SessionState;
   events: readonly AgentEvent[];
   journal: AgentJournal;
-  inference: CapabilityRef;
+  inference: () => CapabilityRef;
   camp: Camp;
   preparations: readonly CapabilityRef[];
   clock: () => number;

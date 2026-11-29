@@ -8,7 +8,7 @@ import {
   Button,
   HistoricalDiff,
   Icon,
-  Input,
+  SearchInput,
   ResizablePanelGroup,
   ResizablePanel,
   ResizableHandle,
@@ -132,15 +132,13 @@ export function ChangesPanel({
               className="changes-tree-panel"
             >
               <aside className="changes-outline" aria-label="修改文件导航">
-                <label className="changes-search">
-                  <Icon name="search" size="sm" />
-                  <Input
-                    aria-label="筛选变更文件"
-                    placeholder="筛选文件…"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                  />
-                </label>
+                <SearchInput
+                  className="changes-search"
+                  aria-label="筛选变更文件"
+                  placeholder="筛选文件…"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
                 <div className="changes-scope">
                   <span>本轮已确认修改</span>
                   <span>{files.length} 个文件</span>

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Button,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -8,28 +7,29 @@ import {
   SegmentedControl,
 } from '@archer/ui';
 import type { ReferenceConfig, SampleState } from './protocol';
+import { BASE_THEMES, COLOR_THEMES, DEFAULT_BASE_THEME } from '../../../theme/theme';
+import { ArcherSpecimen } from './ArcherSpecimen';
 import './comparison.css';
 
-import { archerReferenceTokens } from './tokens';
 import provenance from './provenance.json';
 
-/** 隔离文档防止 Desktop 的全局按钮、表单和排版规则覆盖官方样式。 */
+/** 官方样板独立渲染，Archer 侧直接消费正式组件和宿主样式。 */
 export function Comparison() {
   const official = useRef<HTMLIFrameElement>(null);
-  const archer = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<SampleState>('running');
   const [appearance, setAppearance] = useState<'light' | 'dark'>(() =>
     document.documentElement.dataset.appearance === 'dark' ? 'dark' : 'light',
   );
   const [accent, setAccent] = useState(document.documentElement.dataset.theme ?? 'graphite-iris');
   const [baseTheme, setBaseTheme] = useState(
-    document.documentElement.dataset.baseTheme ?? 'graphite',
+    document.documentElement.dataset.baseTheme ?? DEFAULT_BASE_THEME,
   );
+  const [hasCustomAccent] = useState(() => document.documentElement.dataset.theme === 'custom');
   useEffect(() => {
     const read = () => {
       setAppearance(document.documentElement.dataset.appearance === 'dark' ? 'dark' : 'light');
       setAccent(document.documentElement.dataset.theme ?? 'graphite-iris');
-      setBaseTheme(document.documentElement.dataset.baseTheme ?? 'graphite');
+      setBaseTheme(document.documentElement.dataset.baseTheme ?? DEFAULT_BASE_THEME);
     };
     const observer = new MutationObserver(read);
     observer.observe(document.documentElement, {
@@ -39,20 +39,13 @@ export function Comparison() {
     return () => observer.disconnect();
   }, []);
   const sync = useCallback(() => {
-    const style = getComputedStyle(document.documentElement);
-    const read = (name: string) => style.getPropertyValue(`--${name}`).trim();
-    const send = (node: HTMLIFrameElement | null, tokens: Record<string, string>) => {
-      const config: ReferenceConfig = {
-        type: 'archer-reference-config',
-        appearance,
-        state,
-        tokens,
-      };
-      node?.contentWindow?.postMessage(config, window.location.origin);
+    const config: ReferenceConfig = {
+      type: 'archer-reference-config',
+      appearance,
+      state,
     };
-    send(official.current, {});
-    send(archer.current, archerReferenceTokens(read));
-  }, [state, appearance, accent, baseTheme]);
+    official.current?.contentWindow?.postMessage(config, window.location.origin);
+  }, [state, appearance]);
   useEffect(() => {
     document.documentElement.dataset.appearance = appearance;
     document.documentElement.dataset.theme = accent;
@@ -61,8 +54,7 @@ export function Comparison() {
     const ready = (event: MessageEvent<unknown>) => {
       if (
         event.origin !== window.location.origin ||
-        (event.source !== official.current?.contentWindow &&
-          event.source !== archer.current?.contentWindow)
+        event.source !== official.current?.contentWindow
       )
         return;
       if (
@@ -79,12 +71,7 @@ export function Comparison() {
   return (
     <section className="reference-comparison">
       <div className="explorer-page-title">
-        <span>官方源码 · 同构样板</span>
-        <h1>官方基线 / Archer 适配</h1>
-        <p>
-          固定 Rhea + Neutral。两侧共用官方源码、配套 CSS、Phosphor 和样例；右侧仅映射 Archer
-          的颜色与字体。
-        </p>
+        <h1>官方基线 / Archer 正式组件</h1>
       </div>
       <div className="comparison-controls">
         <SegmentedControl<SampleState>
@@ -110,33 +97,31 @@ export function Comparison() {
         <label>
           界面主题
           <NativeSelect value={baseTheme} onChange={(event) => setBaseTheme(event.target.value)}>
-            <option value="graphite">Graphite</option>
-            <option value="midnight">Midnight</option>
-            <option value="slate">Slate</option>
-            <option value="warm">Warm</option>
+            {BASE_THEMES.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
           </NativeSelect>
         </label>
         <label>
           Archer 强调色
           <NativeSelect value={accent} onChange={(event) => setAccent(event.target.value)}>
-            <option value="graphite-iris">Graphite Iris</option>
-            <option value="slate-teal">Slate Teal</option>
-            <option value="carbon-amber">Carbon Amber</option>
-            <option value="dusty-rose">Dusty Rose</option>
+            {COLOR_THEMES.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+            {hasCustomAccent && <option value="custom">自定义</option>}
           </NativeSelect>
         </label>
-        <Button onClick={sync}>同步当前主题</Button>
       </div>
       <Collapsible className="comparison-provenance">
         <CollapsibleTrigger>源码来源与本地维护范围</CollapsibleTrigger>
         <CollapsibleContent keepMounted>
           <p>
-            固定样式：Rhea / Neutral。左侧保留官方色值；右侧保留造型，只映射 Archer
-            的语义颜色与字体。此处不覆盖圆角、字号、行高和间距。
-          </p>
-          <p>
-            两侧共用 Phosphor regular。Tool 和 Plan 由官方 Trace 组合；示例与主题映射由 Archer
-            编写，尚未替换正式组件。
+            左侧使用固定版本的 Rhea / Neutral 样板，右侧加载 @archer/ui 与桌面样式。
+            明暗和场景状态同步，界面主题与强调色控制右侧。
           </p>
           <ul>
             {provenance.files.map((file) => (
@@ -159,24 +144,14 @@ export function Comparison() {
             <strong>官方 Rhea · Neutral</strong>
             <span>官方色值与组件造型</span>
           </header>
-          <iframe
-            ref={official}
-            title="官方 Rhea 基线"
-            src="./ui-reference.html?profile=official"
-            onLoad={sync}
-          />
+          <iframe ref={official} title="官方 Rhea 基线" src="./ui-reference.html" onLoad={sync} />
         </section>
         <section>
           <header>
-            <strong>Archer · Rhea 适配</strong>
-            <span>保留造型 · 映射语义 Token</span>
+            <strong>Archer 正式组件</strong>
+            <span>桌面主题与实际控件</span>
           </header>
-          <iframe
-            ref={archer}
-            title="Archer Rhea 适配"
-            src="./ui-reference.html?profile=archer"
-            onLoad={sync}
-          />
+          <ArcherSpecimen state={state} />
         </section>
       </div>
       <p className="comparison-note">

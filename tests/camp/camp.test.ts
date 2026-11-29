@@ -27,7 +27,7 @@ describe('Camp', () => {
     try {
       expect(camp.list(TOOL).map((item) => item.ref.capabilityId)).toEqual(['status', 'diff']);
       const ref = camp.list(SKILL)[0]!.ref;
-      expect(await camp.resolve(ref, SKILL).load({ signal: camp.signal })).toEqual({
+      expect(await camp.resolve(ref, SKILL).implementation.load({ signal: camp.signal })).toEqual({
         content: 'Inspect changes.',
       });
       expect(() => camp.resolve(ref, TOOL)).toThrow('unavailable');
@@ -51,7 +51,9 @@ describe('Camp', () => {
       providers: [provider('search', { index: offer(SEARCH, { description: 'Search.' }, impl) })],
     });
     try {
-      expect(camp.resolve(camp.list(SEARCH)[0]!.ref, SEARCH).query('a')).toEqual(['result:a']);
+      expect(camp.resolve(camp.list(SEARCH)[0]!.ref, SEARCH).implementation.query('a')).toEqual([
+        'result:a',
+      ]);
     } finally {
       await camp.close();
     }
@@ -86,7 +88,9 @@ describe('Camp', () => {
     const ref = first.list(TOOL)[0]!.ref;
     await first.close();
     const same = await createCamp({ providers: [source(1)] });
-    expect(await same.resolve(ref, TOOL).invoke({}, { signal: same.signal })).toBe('ok');
+    expect(await same.resolve(ref, TOOL).implementation.invoke({}, { signal: same.signal })).toBe(
+      'ok',
+    );
     await same.close();
     const changed = await createCamp({ providers: [source(2)] });
     expect(() => changed.resolve(ref, TOOL)).toThrow('unavailable');
@@ -203,10 +207,10 @@ it('显式可选契约方法绑定原对象，缺失允许，非函数拒绝，�
     ],
   });
   try {
-    const full = camp.resolve(camp.list(CHECK)[0]!.ref, CHECK);
+    const { implementation: full } = camp.resolve(camp.list(CHECK)[0]!.ref, CHECK);
     expect(full.inspect!()).toBe('fixed');
     expect('secret' in full).toBe(false);
-    expect(camp.resolve(camp.list(CHECK)[1]!.ref, CHECK).inspect).toBeUndefined();
+    expect(camp.resolve(camp.list(CHECK)[1]!.ref, CHECK).implementation.inspect).toBeUndefined();
   } finally {
     await camp.close();
   }

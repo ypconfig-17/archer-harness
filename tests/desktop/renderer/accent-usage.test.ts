@@ -49,9 +49,12 @@ const HOME_RULES: Array<[string, string, string]> = [
     '--accent-muted',
   ],
   ['workspace/activity.css', '.composer-picker:focus-within', '--accent-border'],
-  ['workspace/conversation.css', '.current-plan-dock li.is-current', '--accent-subtle'],
+  [
+    'workspace/workspace-interactions.css',
+    '.current-plan-dock li[data-status="in_progress"]',
+    '--accent-border',
+  ],
   ['workspace/composer.css', '.composer:focus-within', '--accent'],
-  ['workspace/composer.css', '.composer:focus-within', '--focus-ring'],
   ['workspace/conversation.css', '.activity.is-running', '--accent-text'],
   ['workspace/conversation.css', '.management-state.running', '--accent-text'],
   ['workspace/workspace-content.css', '.execution-badge.running', '--accent-subtle'],
@@ -116,6 +119,12 @@ it('主页导航、当前活动、输入与主操作实际消费强调色', () =
   expect(readLibrary('ai/PromptInput.tsx')).toMatch(/\bvariant\s*=\s*(['"])default\1/);
 });
 
+it('输入区聚焦只改变外层描边', () => {
+  const focus = declarations(read('workspace/composer.css'), '.composer:focus-within');
+  expect(focus).toContain('border-color: var(--accent)');
+  expect(focus).not.toContain('box-shadow');
+});
+
 it('会话选中使用中性浅表面，普通悬停保持中性', () => {
   const css = read('navigation/navigation.css');
   // 会话选中保持中性表面，避免与项目行的强调图标冲突。
@@ -125,7 +134,6 @@ it('会话选中使用中性浅表面，普通悬停保持中性', () => {
   expect(declarations(css, ".app-sidebar [data-sidebar='menu-sub-button'][data-active]")).toContain(
     'var(--surface-selected)',
   );
-  expect(declarations(css, '.search')).toContain('transparent');
   expect(css).not.toContain('inset 2px');
   // 不再维护第二套行与分组样式。
   expect(css).not.toContain('.chat-link');

@@ -1,4 +1,4 @@
-import { Input } from '@archer/ui';
+import { SearchInput } from '@archer/ui';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@archer/ui';
 /** 设置中的只读来源浏览：小卡片、能力列表、契约详情共用一个内容区域。 */
 import { useEffect, useRef, useState } from 'react';
@@ -125,18 +125,16 @@ export function ProviderBrowser() {
         </p>
       )}
       {!selection && (
-        <label className="provider-browser-search">
-          <Icon name="search" size="sm" />
-          <Input
-            aria-label="搜索 Provider 或能力"
-            placeholder="搜索来源、能力或用途…"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setSelection(null);
-            }}
-          />
-        </label>
+        <SearchInput
+          className="provider-browser-search"
+          aria-label="搜索 Provider 或能力"
+          placeholder="搜索来源、能力或用途…"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setSelection(null);
+          }}
+        />
       )}
       {query.error && (
         <p role="alert">

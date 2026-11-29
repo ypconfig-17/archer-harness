@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Button, ConversationViewport, InteractionCard, Textarea } from '@archer/ui';
 import { EventTimeline } from '../../workspace/EventTimeline';
-import { CurrentPlan } from '../../workspace/CurrentPlan';
 import { patternEvents, type PatternScene } from './pattern-events';
 export type { PatternScene } from './pattern-events';
 
@@ -44,7 +43,6 @@ export function PatternPreview({ scene }: { scene: PatternScene }) {
         </div>
       </ConversationViewport>
       <div className="ai-composer">
-        <CurrentPlan events={events} turnId="preview:t1" />
         <Textarea aria-label="演示输入" placeholder="演示不发送任务" disabled />
       </div>
     </div>

@@ -27,15 +27,14 @@
   color: var(--muted);
   font: var(--type-caption);
 }
-/* 过程说明退居次级阅读色，与最终答复拉开主次层级；正文尺度保持一致。 */
-.archer-progress-paragraph {
-  color: var(--secondary);
-  font: var(--type-body);
-  margin-block: var(--space-2);
-}
+/* 过程说明与最终答复共用正文阅读色，与纯技术折叠工具组自然交替。 */
+.archer-progress-paragraph,
 .archer-assistant-answer {
   color: var(--text);
   font: var(--type-body);
+}
+.archer-progress-paragraph {
+  margin-block: var(--space-2);
 }
 /* 交互卡片采用单层边框与轻量阴影，保持与工作区一致的紧凑密度。 */
 .archer-interaction {

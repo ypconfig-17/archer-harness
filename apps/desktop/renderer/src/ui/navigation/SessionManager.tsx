@@ -1,4 +1,4 @@
-import { Input } from '@archer/ui';
+import { SearchInput } from '@archer/ui';
 /**
  * 会话管理：列出服务端全部会话，支持搜索、打开与删除。
  * 删除提交 agent.removed 事实并释放访问范围；事件日志保留，运行中的会话由 Runtime 拒绝删除。
@@ -84,15 +84,13 @@ export function SessionManager({ onLeave }: { onLeave(action: () => void): void 
       {showRecovery && <RecoveryRecordsPanel onClose={() => setShowRecovery(false)} />}
       <section className="settings-group">
         <div className="management-toolbar">
-          <label className="management-search">
-            <Icon name="search" size="sm" />
-            <Input
-              aria-label="搜索会话"
-              placeholder="搜索会话标题或工作区"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </label>
+          <SearchInput
+            className="management-search"
+            aria-label="搜索会话"
+            placeholder="搜索会话标题或工作区"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
           <span className="management-count">
             {agents.data
               ? keyword

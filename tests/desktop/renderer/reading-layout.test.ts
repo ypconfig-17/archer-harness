@@ -162,7 +162,7 @@ function completedWithCall(): TimelineEvent[] {
   );
 }
 
-it('简洁对话把历史并入最终答复下的折叠入口', () => {
+it('简洁对话在答复前直接显示单次调用行，不生成摘要折叠', () => {
   const html = renderToStaticMarkup(
     createElement(EventTimeline, {
       events: completedWithCall(),
@@ -172,7 +172,9 @@ it('简洁对话把历史并入最终答复下的折叠入口', () => {
     }),
   );
   expect(html).toContain('答复正文');
-  expect(html).toContain('查看执行过程');
+  expect(html).toContain('读取文件');
+  expect(html.indexOf('读取文件')).toBeLessThan(html.indexOf('答复正文'));
+  expect(html).not.toContain('查看执行过程');
   expect(html).not.toContain('本轮执行摘要');
   expect(html).not.toContain('archer-activity-group');
   expect(html).not.toContain('aria-expanded="true"');

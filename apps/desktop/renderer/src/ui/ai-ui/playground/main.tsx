@@ -450,9 +450,7 @@ function Coverage() {
         支持宿主提供问题和动作，尚未提供通用题型与校验组件。Trace 与 CodeSnippet
         属于共享基础，也各有独立页面。
       </p>
-      <p>
-        Checkpoint、Subagent 等没有当前能力支撑的模式只记录缺口，不渲染模拟恢复或子 Agent 执行按钮。
-      </p>
+      <p>覆盖状态描述公共组件；运行时已有的能力也可能由桌面业务页面展示。</p>
     </section>
   );
 }

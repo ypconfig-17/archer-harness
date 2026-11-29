@@ -3,12 +3,12 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Archer, Inference, Provider } from '@archer/contracts';
+import type { AgentEvent, Archer, Inference, Provider } from '@archer/contracts';
 import { createArcher } from '@archer/runtime';
 import { ArcherClient } from '@archer/client';
 import { buildServer } from '../../apps/server/src/app';
-import { provider, tool } from '@archer/camp';
-import { JsonlAgentJournal } from '@archer/storage';
+import { createCamp, INFERENCE, offer, provider, tool } from '@archer/camp';
+import { JsonlAgentJournal, journalProvider } from '@archer/storage';
 import { testCamp } from '../helpers/application';
 import { toolReply } from '../helpers/inference';
 const cleanup: (() => Promise<void>)[] = [];
@@ -67,6 +67,74 @@ it('started INFER 重启后记录未知并安全重试，恢复相同固定目�
       .filter((event) => event.type === 'effect.started')
       .map((event) => event.type === 'effect.started' && event.data.attempt),
   ).toEqual([1, 2]);
+});
+
+it.each([
+  { recorded: false, expected: 'blocked' },
+  { recorded: true, expected: '保留已确认响应' },
+] as const)('重启后旧推理能力不可用时 $expected', async ({ recorded }) => {
+  const dir = await directory();
+  const entered = Promise.withResolvers<void>();
+  async function launch(revision: string, infer: Inference['infer']) {
+    const camp = await createCamp({
+      providers: [
+        journalProvider(dir),
+        provider(
+          'inference',
+          {
+            model: offer(INFERENCE, { description: 'Inference.' }, { infer }),
+          },
+          { identity: { revision } },
+        ),
+      ],
+    });
+    const app = createArcher({ camp });
+    cleanup.push(async () => {
+      await app.stop();
+      await camp.close();
+    });
+    await app.start();
+    return app;
+  }
+
+  const first = await launch('old', async (_effect, signal) => {
+    entered.resolve();
+    if (recorded) return { content: 'Original.' };
+    return aborted(signal);
+  });
+  const agent = await first.agents.create({ id: 'pinned', instructions: 'Reply.' });
+  const turn = await agent.send('Hello.');
+  await entered.promise;
+  if (recorded) await agent.wait(turn.turnId);
+  await first.stop();
+  if (recorded) {
+    // 只保留进程在确认响应后、收束 Effect 前已经提交的完整批次。
+    const path = join(dir, 'agents', `${agent.id}.jsonl`);
+    const lines = (await readFile(path, 'utf8')).trimEnd().split('\n');
+    const boundary = lines.findIndex((line) =>
+      (JSON.parse(line) as AgentEvent[]).some(
+        ({ fact }) => fact.scope === 'turn' && fact.event.type === 'inference.responded',
+      ),
+    );
+    expect(boundary).toBeGreaterThanOrEqual(0);
+    await writeFile(path, `${lines.slice(0, boundary + 1).join('\n')}\n`);
+  }
+
+  const replacement = vi.fn(async () => ({ content: 'Replacement.' }));
+  const second = await launch('new', replacement);
+  const restored = (await second.agents.get(agent.id))!;
+  if (recorded) {
+    await restored.wait(turn.turnId);
+    expect((await restored.getState()).messages.at(-1)?.content).toBe('Original.');
+  } else {
+    await expect.poll(async () => (await restored.getState()).execution).toBe('blocked');
+  }
+  expect(
+    (await restored.turns.events(turn.turnId)).filter(
+      (event) => event.type === 'inference.requested',
+    ),
+  ).toHaveLength(1);
+  expect(replacement).not.toHaveBeenCalled();
 });
 it('started 写入重启进入人工对账，即使同名能力已更换来源也不会调用新实现', async () => {
   const dir = await directory();

@@ -10,7 +10,7 @@ import './stream-diagnostics.js';
 import * as path from 'node:path';
 import { buildServer } from './app.js';
 import { createArcher, createSubagentProvider } from '@archer/runtime';
-import { createCamp, provider, offer, INFERENCE, INFERENCE_PREPARE } from '@archer/camp';
+import { createCamp, INFERENCE_PREPARE } from '@archer/camp';
 import {
   toolsProvider,
   historyProvider,
@@ -18,7 +18,7 @@ import {
   projectContextProvider,
 } from '@archer/providers';
 import { skillsProvider, defaultSkillsRoots } from '@archer/skills';
-import { createModelSettings } from './model-settings.js';
+import { createModelSettings, type ModelSettingsService } from './model-settings.js';
 import { desktopModelKeyResolver } from './desktop-model-keys.js';
 import { RecoveryRecords } from './recovery-records.js';
 import { journalProvider } from '@archer/storage';
@@ -33,12 +33,12 @@ async function main(): Promise<void> {
   const aiConfigPath = process.env.HARNESS_AI_CONFIG?.trim() || undefined;
 
   const resolveApiKey = desktopModelKeyResolver();
-  const modelSettings = await createModelSettings(
+  const modelSettings: ModelSettingsService = await createModelSettings(
     path.join(dataDir, 'model-settings.json'),
     aiConfigPath ? path.resolve(aiConfigPath) : undefined,
     resolveApiKey ? { resolveApiKey } : undefined,
+    (options) => camp.refreshProvider('inference', options),
   );
-  const inference = modelSettings.inference;
 
   const recoveryRecords = new RecoveryRecords(dataDir);
   const camp: Awaited<ReturnType<typeof createCamp>> = await createCamp({
@@ -50,11 +50,7 @@ async function main(): Promise<void> {
       skillsProvider({ roots: defaultSkillsRoots(dataDir) }),
       journalProvider(dataDir),
       createSubagentProvider({ camp: () => camp, scope: { readOnlyTools: true } }),
-      provider(
-        'inference',
-        { model: offer(INFERENCE, { description: '使用宿主配置的模型服务进行推理。' }, inference) },
-        { identity: { source: 'server-model-settings' } },
-      ),
+      modelSettings.definition,
     ],
   });
   const archer = createArcher({

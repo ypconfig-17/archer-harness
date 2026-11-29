@@ -18,14 +18,15 @@
 @source "../../../../../node_modules/@streamdown/cjk/dist/*.js";
 
 /*
- * 官方预设：变量入口保持 typeset 命名，值取桌面正文刻度（14 / 24 / 16）。
+ * 官方预设通过桥接变量读取桌面正文刻度，最终答复可选用自己的阅读字号。
  * 颜色变量供 typeset 的运行时 var() 使用；Tailwind 工具类走 @theme inline。
  */
 .archer-markdown-typeset {
   --typeset-font-body: var(--font-family-ui);
   --typeset-font-heading: var(--font-family-ui);
   --typeset-font-mono: var(--font-family-code);
-  --typeset-size: var(--size-body);
+  --markdown-body-size: var(--size-body);
+  --typeset-size: var(--markdown-body-size);
   --typeset-leading: calc(var(--line-body) / var(--size-body));
   --typeset-flow: var(--space-3);
 
@@ -49,7 +50,7 @@
    在所有窗口宽度下保持一致，不改动官方样式或标题与代码的相对比例。 */
 @media (width < 48rem) {
   .archer-markdown-typeset {
-    --typeset-size: calc(var(--size-body) / 1.125);
+    --typeset-size: calc(var(--markdown-body-size) / 1.125);
   }
 }
 
@@ -65,7 +66,7 @@
   line-height: var(--line-section);
 }
 
-/* 行内代码与三至六级标题沿用 typeset / Streamdown 原生相对比例，调轻底色并保证跨行不断裂。 */
+/* 行内代码跨行时每行保留轻量底色，字号由各阅读场景决定。 */
 .archer-markdown-typeset [data-streamdown="inline-code"] {
   padding: 1px 5px;
   border-radius: var(--radius-small);
@@ -200,4 +201,105 @@
   padding: 0;
   border-radius: 0;
   background: transparent;
+}
+
+/* 最终答复单独采用阅读刻度。仅收窄纯文字块，宽表格和围栏继续使用整条会话列。 */
+.archer-assistant-answer .archer-markdown-typeset {
+  --markdown-body-size: var(--size-answer);
+  --typeset-leading: calc(var(--line-answer) / var(--size-answer));
+  --typeset-flow: var(--space-prose-block);
+
+  & > :is(p, ol, ul, dl, blockquote, h1, h2, h3, h4, h5, h6) {
+    max-inline-size: var(--answer-prose-width);
+  }
+
+  /* 用同一组块间距覆盖上游的元素边距与 space-y，避免小标题后叠出空行。 */
+  & > * {
+    margin-block: 0;
+  }
+
+  & > * + * {
+    margin-block-start: var(--space-prose-block);
+  }
+
+  & > * + :is(h1, h2) {
+    margin-block-start: var(--space-5);
+  }
+
+  & > :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol) {
+    margin-block-start: var(--space-prose-heading);
+  }
+
+  & [data-streamdown="heading-3"] {
+    font-size: var(--size-dialog-title);
+    line-height: var(--line-dialog-title);
+  }
+
+  &
+    :is(
+      [data-streamdown="heading-4"],
+      [data-streamdown="heading-5"],
+      [data-streamdown="heading-6"]
+    ) {
+    font-size: var(--size-answer);
+    line-height: var(--line-answer);
+  }
+
+  & :is(ul, ol):not(.contains-task-list) {
+    list-style-position: outside;
+    padding-inline-start: var(--space-prose-indent);
+  }
+
+  & :is(ul, ol) > li + li {
+    margin-block-start: var(--space-prose-list-item);
+  }
+
+  & [data-streamdown="inline-code"] {
+    font-size: var(--size-code);
+    line-height: inherit;
+    overflow-wrap: anywhere;
+  }
+
+  & [data-streamdown="code-block-body"] pre {
+    font: var(--type-code);
+  }
+
+  /* 单行纯文本的空头部与行号不提供定位价值。正文与原生操作分别占列，长行仍可滚动。 */
+  &
+    [data-streamdown="code-block"]:is(
+      [data-language=""],
+      [data-language="text"],
+      [data-language="plaintext"]
+    ):has(> [data-streamdown="code-block-body"] code > span:only-child) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    & > [data-streamdown="code-block-header"] {
+      display: none;
+    }
+
+    & > [data-streamdown="code-block-body"] {
+      grid-area: 1 / 1;
+      padding: var(--space-2) var(--space-3);
+    }
+
+    & > :has(> [data-streamdown="code-block-actions"]) {
+      position: static;
+      grid-area: 1 / 2;
+      align-self: center;
+      margin-inline-end: var(--space-2);
+    }
+
+    & [data-streamdown="code-block-actions"] {
+      gap: var(--space-1);
+      padding: 0;
+      border: 0;
+      background: transparent;
+      backdrop-filter: none;
+    }
+
+    & [data-streamdown="code-block-body"] code > span::before {
+      content: none;
+    }
+  }
 }

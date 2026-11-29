@@ -1,4 +1,4 @@
-import { Input, InputGroup, InputGroupAddon, InputGroupInput } from '@archer/ui';
+import { Input, SearchInput } from '@archer/ui';
 import { settingsMatches } from '../../lib/settings-search';
 import {
   BASE_THEMES,
@@ -212,18 +212,14 @@ export function Settings({
             <Icon name="arrow-left" size="sm" />
             <span>返回应用</span>
           </Button>
-          <InputGroup className="settings-search">
-            <InputGroupAddon>
-              <Icon name="search" size="sm" />
-            </InputGroupAddon>
-            <InputGroupInput
-              type="search"
-              aria-label="搜索设置"
-              placeholder="搜索设置…"
-              value={search}
-              onChange={(event) => searchSettings(event.target.value)}
-            />
-          </InputGroup>
+          <SearchInput
+            className="settings-search"
+            aria-label="搜索设置"
+            placeholder="搜索设置…"
+            value={search}
+            onChange={(event) => searchSettings(event.target.value)}
+            onClear={() => searchSettings('')}
+          />
           {/* 分类切换是页面级导航：复用包内 Sidebar 菜单原语，选中状态由 aria-current 与 isActive 同步表达。 */}
           <nav aria-label="设置分类">
             {GROUPS.filter((group) => matches.some((item) => item.group === group)).map((group) => (

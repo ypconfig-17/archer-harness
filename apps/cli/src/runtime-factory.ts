@@ -50,7 +50,7 @@ export async function createCliRuntime(selection: RuntimeSelection): Promise<Cli
       provider(
         'inference',
         { model: offer(INFERENCE, { description: '使用宿主配置的模型服务进行推理。' }, inference) },
-        { identity: { configuration: aiConfig } },
+        { identity: { implementation: 'pi-ai', revision: inference.revision } },
       ),
     ],
   });

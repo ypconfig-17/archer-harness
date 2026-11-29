@@ -8,9 +8,9 @@ import { channel } from 'node:diagnostics_channel';
 import { createHash, randomBytes } from 'node:crypto';
 import type {
   Camp,
-  CapabilityRef,
   InferEffect,
   InferResult,
+  Inference,
   InferenceChunk,
   KernelError,
 } from '@archer/contracts';
@@ -56,7 +56,6 @@ export interface DispatchHost {
   commit(decision: SessionDecision): Promise<unknown>;
   getState(): SessionState;
   getCamp(): Camp;
-  getInference(): CapabilityRef;
   getClock(): () => number;
   getDecisionContext(): SessionContext;
   getEffectPipeline(): EffectHandler;
@@ -176,6 +175,7 @@ function prepareDispatch(host: DispatchHost, effectId: string): DispatchPlan | n
   const camp = host.getCamp();
   let preflight: Preflight | null = null;
   let preflightError: KernelError | null = null;
+  let inference: Inference | undefined;
   let batchTargets: (EffectTarget | null)[] | undefined;
   let batchErrors: (KernelError | null)[] | undefined;
   let batchRelease: (() => void) | undefined;
@@ -216,13 +216,19 @@ function prepareDispatch(host: DispatchHost, effectId: string): DispatchPlan | n
         throw error;
       }
     } else if (effect.effect.type === 'INFER') {
-      camp.resolve(effect.effect.target, INFERENCE);
+      const recorded = effect.inferenceRequests.some(
+        (request) =>
+          request.purpose === 'agent' && request.status === 'completed' && request.result,
+      );
+      // 已确认响应可直接恢复；需要请求模型时，同一个端口贯穿窗口测量、摘要和发送。
+      if (!recorded) inference = camp.resolve(effect.effect.target, INFERENCE).implementation;
     }
   } catch (error) {
     if (error instanceof ArcherError && error.code === 'CAPABILITY_UNAVAILABLE') {
       host.getBlocked().add(effectId);
       return null;
     }
+    if (effect.effect.type === 'INFER') throw error;
     preflightError = {
       code: 'PROVIDER_ERROR',
       message: error instanceof Error ? error.message : String(error),
@@ -241,6 +247,7 @@ function prepareDispatch(host: DispatchHost, effectId: string): DispatchPlan | n
     effect: effect.effect,
     preflight,
     preflightError,
+    ...(inference ? { inference } : {}),
     ...(batchTargets ? { batchTargets } : {}),
     ...(batchErrors ? { batchErrors } : {}),
     ...(batchRelease ? { batchRelease } : {}),
@@ -452,10 +459,11 @@ async function performPlan(
       commitCompaction(host, plan, requestId, coveredMessageCount),
     signal: plan.controller.signal,
     now: host.getClock(),
-    inference:
-      plan.effect.type === 'INFER'
-        ? camp.resolve(plan.effect.target, INFERENCE)
-        : camp.resolve(host.getInference(), INFERENCE),
+    get inference() {
+      // 只有 INFER handler 消费推理端口，普通 CALL 不依赖当前模型声明。
+      if (!plan.inference) throw new Error('Inference requires a resolved target.');
+      return plan.inference;
+    },
     onInferenceProgress: (chunk) => {
       if (!plan.controller.signal.aborted && !host.isStopping() && !host.hasFault()) {
         host.publishProgress(plan, chunk);
@@ -466,7 +474,7 @@ async function performPlan(
     workspace: state.workspace,
     files: state.workspace ? workspaceFiles(state.workspace, plan.controller.signal) : undefined,
     prepare: async (request) => {
-      const implementation = camp.resolve(request.ref, INFERENCE_PREPARE);
+      const { implementation } = camp.resolve(request.ref, INFERENCE_PREPARE);
       const files = state.workspace
         ? workspaceFiles(state.workspace, plan.controller.signal)
         : undefined;

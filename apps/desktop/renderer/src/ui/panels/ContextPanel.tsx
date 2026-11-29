@@ -15,10 +15,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
   Icon,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
+  SearchInput,
   Item,
   ItemActions,
   ItemContent,
@@ -668,28 +665,14 @@ export const ContextPanel = memo(
                       <span className="context-section-note">{entryCount} 条记录</span>
                     </header>
                     <div className="context-entries-tools">
-                      <InputGroup className="context-search">
-                        <InputGroupAddon>
-                          <Icon name="search" size="sm" />
-                        </InputGroupAddon>
-                        <InputGroupInput
-                          aria-label="搜索上下文条目"
-                          placeholder="搜索消息、工具与参考…"
-                          value={search}
-                          onChange={(event) => setSearch(event.target.value)}
-                        />
-                        {search && (
-                          <InputGroupAddon align="inline-end">
-                            <InputGroupButton
-                              aria-label="清空搜索"
-                              size="icon-xs"
-                              onClick={() => setSearch('')}
-                            >
-                              <Icon name="x" size="xs" />
-                            </InputGroupButton>
-                          </InputGroupAddon>
-                        )}
-                      </InputGroup>
+                      <SearchInput
+                        className="context-search"
+                        aria-label="搜索上下文条目"
+                        placeholder="搜索消息、工具与参考…"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        onClear={() => setSearch('')}
+                      />
                       <SegmentedControl
                         label="条目类别"
                         value={filter}

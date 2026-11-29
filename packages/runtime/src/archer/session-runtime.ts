@@ -101,7 +101,7 @@ export class SessionRuntime {
   private state: SessionState;
   private readonly eventsLog: AgentEvent[];
   private readonly journal: AgentJournal;
-  private readonly inference: CapabilityRef;
+  private readonly inference: () => CapabilityRef;
   private readonly camp: Camp;
   private readonly preparations: readonly CapabilityRef[];
   private readonly lifecycle = new AbortController();
@@ -136,7 +136,7 @@ export class SessionRuntime {
     withLock: (task) => this.withLock(task),
     getState: () => this.state,
     getCamp: () => this.camp,
-    getInference: () => this.inference,
+    getInference: () => this.inference(),
     getPreparations: () => this.preparations,
     getLifecycleSignal: () => this.lifecycle.signal,
     getPromptPreparations: () => this.promptPreparations,
@@ -151,7 +151,6 @@ export class SessionRuntime {
     commit: (decision) => this.commit(decision),
     getState: () => this.state,
     getCamp: () => this.camp,
-    getInference: () => this.inference,
     getClock: () => this.clock,
     getDecisionContext: () => this.decisionContext,
     getEffectPipeline: () => this.effectPipeline,

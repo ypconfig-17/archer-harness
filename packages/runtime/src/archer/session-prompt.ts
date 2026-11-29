@@ -69,15 +69,11 @@ export async function withPreparedPrompt<T>(
         const preparations = host
           .getPreparations()
           .map((ref) => {
-            camp.resolve(ref, INFERENCE_PREPARE);
-            const item = camp
-              .list(INFERENCE_PREPARE)
-              .find((entry) => canonicalJson(entry.ref) === canonicalJson(ref));
-            if (!item) throw new Error('Preparation capability is unavailable.');
+            const { metadata } = camp.resolve(ref, INFERENCE_PREPARE);
             return {
               ref,
-              input: structuredClone(item.metadata.input),
-              ...(item.metadata.order === undefined ? {} : { order: item.metadata.order }),
+              input: metadata.input,
+              ...(metadata.order === undefined ? {} : { order: metadata.order }),
             };
           })
           .sort(
@@ -85,7 +81,8 @@ export async function withPreparedPrompt<T>(
               (a.order ?? 0) - (b.order ?? 0) ||
               canonicalJson(a.ref).localeCompare(canonicalJson(b.ref)),
           );
-        const preparedFrame = { ...frame, preparations };
+        // 锁内选择当前发布的模型版本，与即将提交的首个 INFER 一起固定。
+        const preparedFrame = { ...frame, inference: host.getInference(), preparations };
         return { result: await apply(preparedFrame) };
       });
       if ('result' in applied) return applied.result;
@@ -143,5 +140,5 @@ async function buildPromptFrame(
     workspace: snapshot.workspace,
   });
   check();
-  return { ...frame, tools, inference: host.getInference() };
+  return { ...frame, tools };
 }

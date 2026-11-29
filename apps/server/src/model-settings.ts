@@ -1,15 +1,18 @@
 /** 服务端模型设置与推理端口装配，不参与 Agent 调度。 */
-import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, rename, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import type {
   Inference,
   ModelSettings,
   ModelSettingsUpdate,
+  ProviderDefinition,
+  ProviderRefreshOptions,
   JsonObject,
   JsonValue,
 } from '@archer/contracts';
 import { ArcherError } from '@archer/contracts';
+import { INFERENCE, offer, provider } from '@archer/camp';
 import {
   createPiInference,
   parsePiConfig,
@@ -30,7 +33,8 @@ function unconfiguredInference(): Inference {
 }
 
 export interface ModelSettingsService {
-  inference: Inference;
+  readonly inference: Inference;
+  readonly definition: ProviderDefinition;
   get(): ModelSettings;
   update(input: ModelSettingsUpdate): Promise<ModelSettings>;
 }
@@ -38,6 +42,7 @@ export async function createModelSettings(
   path: string,
   initialConfigPath?: string,
   inferenceOptions?: PiInferenceOptions,
+  refresh?: (options: ProviderRefreshOptions) => Promise<void>,
 ): Promise<ModelSettingsService> {
   let stored: { config: JsonObject };
   try {
@@ -50,14 +55,14 @@ export async function createModelSettings(
         : { providers: {} },
     };
   }
-  function prepare(value: typeof stored) {
+  function prepare(value: { config: JsonValue }) {
     const config = parsePiConfig(value.config);
     let resolved: ReturnType<typeof resolvePiConfig> | null;
-    let port: Inference;
+    let inference: ReturnType<typeof createPiInference> | undefined;
     try {
       // 空配置是合法的首次状态：设置页仍可读取并保存服务，推理请求明确失败。
       resolved = Object.keys(config.providers).length ? resolvePiConfig(config) : null;
-      port = resolved ? createPiInference(config, inferenceOptions) : unconfiguredInference();
+      if (resolved) inference = createPiInference(config, inferenceOptions);
     } catch (error) {
       // 目录与端点推断失败是配置问题；不能让普通异常降级成 500 掩盖原因。
       // inference-pi 的错误消息已使用产品词汇，直接透出即可。
@@ -77,7 +82,8 @@ export async function createModelSettings(
       (defaultRoute?.models.length === 1 ? defaultRoute.models[0]!.id : undefined);
     // baseUrl 是解析后的实际请求端点；桌面本机密钥按它绑定，不依赖是否手填地址。
     return {
-      port,
+      port: inference ?? unconfiguredInference(),
+      inferenceRevision: inference?.revision ?? 'unconfigured',
       publicConfig,
       defaultModel:
         defaultRoute && defaultModel
@@ -106,12 +112,24 @@ export async function createModelSettings(
     ...(current.defaultModel ? { defaultModel: current.defaultModel } : {}),
     protocols: PI_PROTOCOL_IDS,
   });
-  return {
-    // 调用开始时固定端口；设置变更不替换已经发出的请求。
-    inference: {
-      measure: (effect) => current.port.measure?.(effect),
-      infer: (effect, signal, onProgress) => current.port.infer(effect, signal, onProgress),
+  const definition: ProviderDefinition = {
+    id: 'inference',
+    create({ input }) {
+      // 每次只装配指定配置的不可变端口，刷新候选与当前设置互不影响。
+      const { port, inferenceRevision } =
+        input === undefined ? current : prepare({ config: input });
+      return provider(
+        'inference',
+        { model: offer(INFERENCE, { description: '使用宿主配置的模型服务进行推理。' }, port) },
+        { identity: { implementation: 'pi-ai', revision: inferenceRevision } },
+      );
     },
+  };
+  return {
+    get inference() {
+      return current.port;
+    },
+    definition,
     get,
     update(input) {
       const operation = queue.then(async () => {
@@ -128,10 +146,24 @@ export async function createModelSettings(
         const next = { config: JSON.parse(JSON.stringify(config)) as JsonObject };
         const prepared = prepare(next);
         await mkdir(dirname(path), { recursive: true });
-        await writeFile(`${path}.tmp`, JSON.stringify(next, null, 2), { mode: 0o600 });
-        await rename(`${path}.tmp`, path);
-        stored = next;
-        current = prepared;
+        const temporary = `${path}.tmp`;
+        try {
+          await writeFile(temporary, JSON.stringify(next, null, 2), { mode: 0o600 });
+          const commit = async () => {
+            await rename(temporary, path);
+            stored = next;
+            current = prepared;
+          };
+          if (refresh && prepared.inferenceRevision !== current.inferenceRevision) {
+            // 先验证 Camp 候选，磁盘替换成功后才发布。任一步失败都保留此前的端口。
+            await refresh({ input: next.config, commit });
+          } else {
+            await commit();
+          }
+        } catch (error) {
+          await rm(temporary, { force: true }).catch(() => undefined);
+          throw error;
+        }
         return get();
       });
       queue = operation.then(

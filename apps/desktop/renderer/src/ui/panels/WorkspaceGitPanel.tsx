@@ -1,7 +1,7 @@
 /** 工作区视图只读本地 Git 的 HEAD 与当前文件差异，和任务审阅的历史事实分开。 */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { diffLines } from 'diff';
-import { Button, HistoricalDiff, Icon, Input, SegmentedControl } from '@archer/ui';
+import { Button, HistoricalDiff, Icon, SearchInput, SegmentedControl } from '@archer/ui';
 import type { WorkspaceGitFile } from '@archer/contracts';
 import { useReviewScroll } from '../../hooks/use-review-scroll';
 import { changeTree } from '../../lib/change-tree';
@@ -183,15 +183,13 @@ export function WorkspaceGitPanel({
       />
       <div className="changes-body">
         <aside className="changes-outline" aria-label="工作区文件导航">
-          <label className="changes-search">
-            <Icon name="search" size="sm" />
-            <Input
-              aria-label="筛选工作区文件"
-              placeholder="筛选文件…"
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-            />
-          </label>
+          <SearchInput
+            className="changes-search"
+            aria-label="筛选工作区文件"
+            placeholder="筛选文件…"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          />
           <div className="changes-scope">
             <span>Git 未提交改动</span>
             <span>{changes.files.length} 个文件</span>

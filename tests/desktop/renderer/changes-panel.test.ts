@@ -11,6 +11,8 @@ import {
 import { OutputBlock } from '../../../apps/desktop/renderer/src/ui/workspace/ToolOutput';
 import { changeTree } from '../../../apps/desktop/renderer/src/lib/change-tree';
 import type { EffectEntry } from '../../../apps/desktop/renderer/src/lib/conversation';
+import { taskChangeFiles } from '../../../apps/desktop/renderer/src/lib/task-insights';
+import { FileChanges } from '../../../apps/desktop/renderer/src/ui/workspace/FileChanges';
 
 function change(path: string, before: string | null | undefined, after: string): EffectEntry {
   return {
@@ -78,7 +80,7 @@ it('差异组件提供统一和并排布局，无变化时明确提示', () => {
   expect(unchanged).toContain('内容没有变化');
 });
 
-it('对话提供可展开的文件列表，同一文件只列一次，不嵌入 Diff', () => {
+it('对话默认折叠文件变更列表，保留计数、分类和查看差异入口', () => {
   const entries = [
     change('/src/A.ts', 'old', 'new'),
     change('/src/A.ts', 'new', 'next'),
@@ -92,14 +94,10 @@ it('对话提供可展开的文件列表，同一文件只列一次，不嵌入 
   );
   expect(html).toContain('class="file-changes"');
   expect(html).toContain('aria-label="2 个文件变更，修改 1、新增 1"');
-  // 不超过三项时直接预览全部文件，无需额外展开入口。
-  expect(html).not.toContain('展开其余');
-  // 连续修改合并后，同一路径的多个片段仍只占一个文件行。
-  expect(html.match(/file-changes-row/g)).toHaveLength(2);
-  expect(html).toContain('A.ts');
-  expect(html).toContain('B.ts');
-  expect(html).toContain('file-change-status is-modified">修改');
-  expect(html).toContain('file-change-status is-added">新增');
+  expect(html).toContain('aria-expanded="false"');
+  expect(html).toContain('查看差异');
+  // 默认折叠时不挂载文件行，避免在对话流中堆叠长列表。
+  expect(html).not.toContain('file-changes-row');
   expect(html).not.toContain('<pre');
   expect(html).not.toContain('<details');
 });
@@ -137,17 +135,32 @@ it('空输出不渲染代码框，非空原文仍可阅读与复制', () => {
   expect(html).toContain('复制输出');
 });
 
-it('超过三项时预览前三项，其余文件只在展开区域出现一次', () => {
+it('展开后同一文件只列一次，有界滚动承载全部文件，不嵌入 Diff', () => {
+  const entries = [
+    change('/src/A.ts', 'old', 'new'),
+    change('/src/A.ts', 'new', 'next'),
+    change('/src/B.ts', null, 'new'),
+    change('/src/C.ts', 'a', 'b'),
+    change('/src/D.ts', 'c', 'd'),
+  ];
   const html = renderToStaticMarkup(
-    createElement(TaskInsights, {
-      entries: ['A', 'B', 'C', 'D', 'E'].map((name) => change('/src/' + name + '.ts', null, 'new')),
-      complete: true,
+    createElement(FileChanges, {
+      files: taskChangeFiles(entries),
+      note: '查看工具确认的任务修改，无需 Git',
+      defaultExpanded: true,
+      onSelect: () => {},
+      onReview: () => {},
     }),
   );
-  expect(html).toContain('展开其余 2 个文件');
-  expect(html).toContain('aria-expanded="false"');
+  expect(html).toContain('aria-expanded="true"');
   expect(html).toContain('file-changes-scroll');
-  expect(html.match(/file-changes-row/g)).toHaveLength(5);
+  // 连续修改合并后，同一路径的多个片段仍只占一个文件行。
+  expect(html.match(/file-changes-row/g)).toHaveLength(4);
+  expect(html).toContain('A.ts');
+  expect(html).toContain('B.ts');
+  expect(html).toContain('file-change-status is-modified">修改');
+  expect(html).toContain('file-change-status is-added">新增');
+  expect(html).not.toContain('<pre');
 });
 
 it('历史审阅只保留代码展示，不提供差异和源码切换', () => {

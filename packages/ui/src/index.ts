@@ -58,6 +58,7 @@ export {
 } from './primitives/DropdownMenu.js';
 export { SegmentedControl } from './primitives/SegmentedControl.js';
 export { Input } from './primitives/Input.js';
+export { SearchInput } from './primitives/SearchInput.js';
 export {
   InputGroup,
   InputGroupAddon,

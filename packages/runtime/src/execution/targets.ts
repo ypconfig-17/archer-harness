@@ -17,25 +17,14 @@ import type { EffectTarget } from '@archer/handler';
 export function resolveCall(camp: Camp, effect: CallEffect): EffectTarget {
   const ref = effect.target;
   if (ref.contractId === TOOL.id) {
-    const implementation = camp.resolve(ref, TOOL);
-    const descriptor = camp
-      .list(TOOL)
-      .find(
-        (item) =>
-          item.ref.providerId === ref.providerId && item.ref.capabilityId === ref.capabilityId,
-      )!;
-    return { ref, metadata: descriptor.metadata, invoke: implementation.invoke };
+    // 参数与授权必须按原实现的声明检查，刷新后的同名声明可能已变更执行类型。
+    const { metadata, implementation } = camp.resolve(ref, TOOL);
+    return { ref, metadata, invoke: implementation.invoke };
   }
   if (ref.contractId === SKILL.id) {
-    const implementation = camp.resolve(ref, SKILL);
-    const descriptor = camp
-      .list(SKILL)
-      .find(
-        (item) =>
-          item.ref.providerId === ref.providerId && item.ref.capabilityId === ref.capabilityId,
-      )!;
+    const resolved = camp.resolve(ref, SKILL);
     const metadata: ToolMetadata = {
-      description: descriptor.metadata.description,
+      description: resolved.metadata.description,
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       execution: 'read',
     };
@@ -43,7 +32,7 @@ export function resolveCall(camp: Camp, effect: CallEffect): EffectTarget {
       ref,
       metadata,
       invoke: async (_input: JsonValue, context: OperationContext) => {
-        const value = SkillContentSchema.parse(await implementation.load(context));
+        const value = SkillContentSchema.parse(await resolved.implementation.load(context));
         // 正文上限按 UTF-8 内容计量；JSON 转义会放大换行和引号，不能因此拒绝已通过文件校验的技能。
         const encoder = new TextEncoder();
         if (encoder.encode(value.content).length > SKILL_CONTENT_MAX_BYTES) {

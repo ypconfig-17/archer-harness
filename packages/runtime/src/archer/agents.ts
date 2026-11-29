@@ -54,7 +54,7 @@ import type { Camp, CapabilityRef } from '@archer/contracts';
 
 export interface AgentManagerOptions {
   journal: AgentJournal;
-  inference: CapabilityRef;
+  inference: () => CapabilityRef;
   camp: Camp;
   preparations: readonly CapabilityRef[];
   clock: () => number;

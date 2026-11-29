@@ -1,4 +1,4 @@
-import { Input } from '@archer/ui';
+import { SearchInput } from '@archer/ui';
 /**
  * 项目管理：工作区来自本机导航记录与已有会话的工作目录。
  * 这里的移除只调整导航偏好，不删除磁盘目录或会话事实。
@@ -88,15 +88,13 @@ export function ProjectManager({
     <>
       <section className="settings-group">
         <div className="management-toolbar">
-          <label className="management-search">
-            <Icon name="search" size="sm" />
-            <Input
-              aria-label="搜索项目"
-              placeholder="搜索项目名称或路径"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </label>
+          <SearchInput
+            className="management-search"
+            aria-label="搜索项目"
+            placeholder="搜索项目名称或路径"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
           <span className="management-count">
             {projects.length > 0 ? `共 ${projects.length} 个项目` : ''}
           </span>

@@ -50,7 +50,7 @@ import {
 } from './upstream/code-block';
 import type { SampleState } from './protocol';
 
-/** 两侧共用同一份 JSX、官方组件和状态，只允许主题映射不同。 */
+/** 左侧官方样板使用固定源码、CSS 和样例，跟随明暗与运行状态。 */
 export function Specimen({ state }: { state: SampleState }) {
   const [name, setName] = useState('优化 Skills 加载');
   const [workspace, setWorkspace] = useState('current');
@@ -145,7 +145,7 @@ export function Specimen({ state }: { state: SampleState }) {
               <PopoverContent side="bottom" align="start">
                 <PopoverTitle>样式来源</PopoverTitle>
                 <PopoverDescription>
-                  两侧使用同一份官方 Rhea 源码，Archer 侧只映射主题语义。
+                  此预览使用固定版本的 Rhea 组件和 Neutral 配色。
                 </PopoverDescription>
               </PopoverContent>
             </Popover>

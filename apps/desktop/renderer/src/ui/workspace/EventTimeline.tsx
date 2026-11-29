@@ -54,7 +54,12 @@ import {
   operationSummary,
   operationTraceMeta,
 } from '../../lib/operation';
-import { planRecords, taskChanges, type PlanRecord } from '../../lib/task-insights';
+import {
+  isPlanDeclaration,
+  planRecords,
+  taskChanges,
+  type PlanRecord,
+} from '../../lib/task-insights';
 import {
   activitySections,
   activityWindow,
@@ -64,6 +69,7 @@ import {
   turnPresentations,
   type TranscriptSection,
   type ActivityItem,
+  type PlanStage,
   type TurnPresentation,
 } from '../../lib/transcript';
 import { traceStatus, traceTone } from './trace-status';
@@ -287,54 +293,8 @@ export function EventTimeline({
             const hasAgentWork =
               !onlyStopped &&
               group.items.some((item) => item.kind !== 'user' && item.kind !== 'notice');
-            type CompletedBundle = {
-              turnId: string;
-              firstSeq: number;
-              interactions: EffectEntry[];
-              planItems: PlanRecord[];
-              activityItems: ActivityItem[];
-            };
-            const completedBundles = new Map<string, CompletedBundle>();
-            if (compact) {
-              for (const item of group.items) {
-                if (!('turnId' in item) || !item.turnId) continue;
-                const turn = turns.get(item.turnId);
-                if (turn?.endedAt === undefined) continue;
-                let bundle = completedBundles.get(item.turnId);
-                const ensureBundle = () => {
-                  if (!bundle) {
-                    bundle = {
-                      turnId: item.turnId!,
-                      firstSeq: item.seq,
-                      interactions: [],
-                      planItems: [],
-                      activityItems: [],
-                    };
-                    completedBundles.set(item.turnId!, bundle);
-                  }
-                  return bundle;
-                };
-                if (item.kind === 'activity') {
-                  ensureBundle().activityItems.push(...item.items);
-                  continue;
-                }
-                if (item.kind === 'effect') {
-                  const entry = item.entry;
-                  const pending =
-                    pendingInteraction?.turnId === item.turnId &&
-                    pendingInteraction.effectId === entry.effectId;
-                  if (pending || entry.end?.type === 'effect.unknown') continue;
-                  const plan = plans.get(entry.effectId);
-                  if (plan) {
-                    ensureBundle().planItems.push(plan);
-                    continue;
-                  }
-                  if (isHumanInteraction(entry) || entry.humanRequest) {
-                    ensureBundle().interactions.push(entry);
-                  }
-                }
-              }
-            }
+            // 同一阶段被人工交互或异常断成多段时，标题只出现在第一段。
+            const titledStages = new Set<PlanStage>();
             return (
               <AgentTurn
                 className={`workspace-turn-group${onlyStopped ? ' workspace-stop-group' : ''}`}
@@ -347,41 +307,6 @@ export function EventTimeline({
                   </div>
                 )}
                 {group.items.map((item) => {
-                  if (compact && 'turnId' in item && item.turnId) {
-                    const bundle = completedBundles.get(item.turnId);
-                    const isBundledItem =
-                      bundle &&
-                      (item.kind === 'activity' ||
-                        (item.kind === 'effect' &&
-                          !(
-                            pendingInteraction?.turnId === item.turnId &&
-                            pendingInteraction.effectId === item.entry.effectId
-                          ) &&
-                          item.entry.end?.type !== 'effect.unknown' &&
-                          (Boolean(plans.get(item.entry.effectId)) ||
-                            isHumanInteraction(item.entry) ||
-                            Boolean(item.entry.humanRequest))));
-                    if (isBundledItem && bundle) {
-                      if (item.seq !== bundle.firstSeq) return null;
-                      const turn = turns.get(bundle.turnId);
-                      const turnDuration =
-                        turn?.startedAt !== undefined && turn?.endedAt !== undefined
-                          ? durationText(turn.endedAt - turn.startedAt)
-                          : undefined;
-                      return (
-                        <CompletedTurnSummary
-                          key={`summary-${bundle.firstSeq}`}
-                          interactions={bundle.interactions}
-                          planItems={bundle.planItems}
-                          activityItems={bundle.activityItems}
-                          plans={plans}
-                          duration={turnDuration}
-                          finalEffectId={turn?.finalEffectId}
-                          onInspectInvocation={onInspectInvocation}
-                        />
-                      );
-                    }
-                  }
                   if (item.kind === 'activity') {
                     if (!compact)
                       return (
@@ -394,11 +319,36 @@ export function EventTimeline({
                         />
                       );
                     const turn = turns.get(item.turnId);
+                    if (turn?.endedAt !== undefined) {
+                      const { rows } = readingWindow(item.items, false, turn.finalEffectId);
+                      if (!rows.length) return null;
+                      const body = (
+                        <ProcessRows
+                          key={item.seq}
+                          items={rows}
+                          plans={plans}
+                          ended
+                          onInspectInvocation={onInspectInvocation}
+                        />
+                      );
+                      const heading =
+                        item.stage && !titledStages.has(item.stage) ? item.stage : undefined;
+                      if (item.stage) titledStages.add(item.stage);
+                      // 已结束的阶段只加一行步骤名，正文与工具仍按原序自然交替。
+                      if (!heading) return body;
+                      return (
+                        <div key={item.seq} className="activity-stage">
+                          <p className="activity-stage-title">{heading.title}</p>
+                          {body}
+                        </div>
+                      );
+                    }
                     return (
                       <ConversationActivity
                         key={item.seq}
                         items={item.items}
                         plans={plans}
+                        stage={item.stage}
                         current={group === currentGroup && item === last}
                         status={item === last ? status : undefined}
                         historyOpen={openHistories.has(item.seq)}
@@ -564,7 +514,7 @@ export function EventTimeline({
                     </div>
                   );
                 })}
-                {/* 运行中的计划与当前操作同处工作区末尾，随进度原地更新，完成后由 CompletedTurnSummary 收口。 */}
+                {/* 运行中的计划与当前操作同处工作区末尾，随进度原地更新；结束后未完成的声明从过程里的计划行查看。 */}
                 {compact && group === currentGroup && active && (
                   <CurrentPlan events={events} turnId={group.id} />
                 )}
@@ -634,6 +584,22 @@ function ProcessRows({
     rows.push(
       plan ? (
         <PlanEventRow key={entry.effectId} record={plan} ended={ended} />
+      ) : entry.reviewCandidate ? (
+        <Trace density="compact" key={entry.effectId}>
+          <TraceCollapsible>
+            <TraceCollapsibleTrigger>
+              <TraceLine>
+                <TraceIcon>
+                  <Icon name="info" size="sm" />
+                </TraceIcon>
+                <TraceTitle>复核前候选答复</TraceTitle>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent>
+              <ProgressParagraph text={publicProgress(entry)} effectId={entry.effectId} />
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
+        </Trace>
       ) : (
         <ProgressParagraph
           key={entry.effectId}
@@ -672,11 +638,18 @@ function processAttentionLabel(items: readonly ActivityItem[]): string | undefin
   return `${entries.length} 项调用需关注`;
 }
 
+/** 工具操作数按展开后的调用计，批次按子项数；推理与计划声明不是操作，不参与计数。 */
+function operationCalls(items: readonly ActivityItem[]): EffectEntry[] {
+  return items.flatMap((item) =>
+    item.kind === 'effect' && item.entry.effectType !== 'INFER' && !isPlanDeclaration(item.entry)
+      ? expandBatchEntry(item.entry)
+      : [],
+  );
+}
+
 /** 为已结束的执行过程生成语义化标题，避免只有机械的计数。 */
 function processActivityTitle(items: readonly ActivityItem[]): string {
-  const calls = items.flatMap((item) =>
-    item.kind === 'effect' && item.entry.effectType !== 'INFER' ? expandBatchEntry(item.entry) : [],
-  );
+  const calls = operationCalls(items);
   if (!calls.length) return '查看执行过程';
   const inspectCount = calls.filter(
     (entry) =>
@@ -689,126 +662,21 @@ function processActivityTitle(items: readonly ActivityItem[]): string {
   return `已执行 ${calls.length} 项操作`;
 }
 
-/** 完成态横向按事件类型聚合为单行摘要，点击任一分类在当前对话流就地展开，不跳转活动页。 */
-function CompletedTurnSummary({
-  interactions,
-  planItems,
-  activityItems,
-  plans,
-  duration,
-  finalEffectId,
-  onInspectInvocation,
-}: {
-  interactions: readonly EffectEntry[];
-  planItems: readonly PlanRecord[];
-  activityItems: readonly ActivityItem[];
-  plans: Map<string, PlanRecord>;
-  duration?: string;
-  finalEffectId?: string;
-  onInspectInvocation?(key: string): void;
-}) {
-  const [activeTab, setActiveTab] = useState<'interactions' | 'plans' | 'operations' | null>(null);
-  const { rows } = useMemo(
-    () => readingWindow(activityItems, false, finalEffectId),
-    [activityItems, finalEffectId],
-  );
-  const operationsCount = useMemo(
-    () =>
-      rows.flatMap((item) =>
-        item.kind === 'effect' && item.entry.effectType !== 'INFER'
-          ? expandBatchEntry(item.entry)
-          : [],
-      ).length,
-    [rows],
-  );
-  const attention = useMemo(() => processAttentionLabel(rows), [rows]);
-  const hasInteractions = interactions.length > 0;
-  const hasPlans = planItems.length > 0;
-  const hasOperations = rows.length > 0;
-  if (!hasInteractions && !hasPlans && !hasOperations) return null;
-
-  const toggle = (tab: 'interactions' | 'plans' | 'operations') =>
-    setActiveTab((prev) => (prev === tab ? null : tab));
-
-  return (
-    <div className="completed-summary">
-      <div className="completed-summary-bar" role="group" aria-label="本轮执行摘要">
-        {hasInteractions && (
-          <Button
-            variant="ghost"
-            size="xs"
-            className="completed-summary-pill"
-            aria-expanded={activeTab === 'interactions'}
-            data-active={activeTab === 'interactions' || undefined}
-            onClick={() => toggle('interactions')}
-          >
-            <Icon name="info" size="xs" />
-            <span>{`${interactions.length} 次交互`}</span>
-            <Icon name="chevron-right" size="xs" className="completed-summary-chevron" />
-          </Button>
-        )}
-        {hasPlans && (
-          <Button
-            variant="ghost"
-            size="xs"
-            className="completed-summary-pill"
-            aria-expanded={activeTab === 'plans'}
-            data-active={activeTab === 'plans' || undefined}
-            onClick={() => toggle('plans')}
-          >
-            <Icon name="list" size="xs" />
-            <span>{`${planItems.length} 次计划`}</span>
-            <Icon name="chevron-right" size="xs" className="completed-summary-chevron" />
-          </Button>
-        )}
-        {hasOperations && (
-          <Button
-            variant="ghost"
-            size="xs"
-            className="completed-summary-pill"
-            aria-expanded={activeTab === 'operations'}
-            data-active={activeTab === 'operations' || undefined}
-            data-tone={attention ? 'warning' : undefined}
-            onClick={() => toggle('operations')}
-          >
-            <Icon name={attention ? 'alert' : 'check'} size="xs" />
-            <span>{operationsCount > 0 ? `${operationsCount} 项操作` : '查看过程'}</span>
-            <Icon name="chevron-right" size="xs" className="completed-summary-chevron" />
-          </Button>
-        )}
-        {duration && <span className="completed-summary-duration">{`· ${duration}`}</span>}
-        {attention && <span className="completed-summary-attention">{`· ${attention}`}</span>}
-      </div>
-      {hasInteractions && activeTab === 'interactions' && (
-        <div className="completed-summary-panel">
-          {interactions.map((entry) => (
-            <HumanRecord
-              key={entry.effectId}
-              entry={entry}
-              command={Boolean(entry.humanRequest && !isHumanInteraction(entry))}
-            />
-          ))}
-        </div>
-      )}
-      {hasPlans && activeTab === 'plans' && (
-        <div className="completed-summary-panel">
-          {planItems.map((plan) => (
-            <PlanEventRow key={plan.plan.planId + ':' + plan.plan.revision} record={plan} ended />
-          ))}
-        </div>
-      )}
-      {hasOperations && activeTab === 'operations' && (
-        <div className="completed-summary-panel">
-          <Trace density="compact">
-            <ProcessRows items={rows} plans={plans} ended flat onInspectInvocation={onInspectInvocation} />
-          </Trace>
-        </div>
-      )}
-    </div>
-  );
+/** 阶段标题只用已提交计划里的步骤名，操作数来自工具事实；计数不证明该步骤已完成。 */
+function stageHeading(
+  stage: PlanStage | undefined,
+  items: readonly ActivityItem[],
+): string | undefined {
+  if (!stage) return undefined;
+  const count = operationCalls(items).length;
+  return count > 0 ? `${stage.title} · ${count} 项操作` : stage.title;
 }
 
-/** 进行中的阅读节奏：保留最近一条非复核里程碑与紧随其后的工具摘要，更早过程收进前置折叠行；已结束的 Turn 由 CompletedTurnSummary 承接。 */
+/**
+ * 进行中的阅读节奏：保留最近一条非复核里程碑与紧随其后的工具摘要，更早过程收进前置折叠行；
+ * 已结束的 Turn 直接交由 ProcessRows 自然交替呈现。段落边界由已提交的计划步骤决定，
+ * 同一步骤内多说几句话不另起一段；没有计划的任务仍按相邻操作折叠。
+ */
 function ConversationActivity({
   items,
   current,
@@ -816,6 +684,7 @@ function ConversationActivity({
   agentId,
   progress,
   plans,
+  stage,
   status,
   historyOpen,
   onHistoryOpen,
@@ -829,6 +698,7 @@ function ConversationActivity({
   agentId?: string;
   progress?: Record<string, Snapshot<InferenceProgress>>;
   plans: Map<string, PlanRecord>;
+  stage?: PlanStage;
 }) {
   const latest = items.at(-1);
   const entry = latest?.kind === 'effect' ? latest.entry : undefined;
@@ -866,17 +736,25 @@ function ConversationActivity({
     [rows, splitIndex],
   );
   const trailingRows = useMemo(() => {
+    // 非当前活跃分段已整体归入 earlierRows，不再重复拆出第二行 trailingRows。
+    if (!current) return [];
     const start = milestone ? splitIndex + 1 : 0;
     return rows
       .slice(start)
       .filter(
         (item) => !(status && item === latest && latest.kind === 'effect' && !latest.entry.end),
       );
-  }, [rows, milestone, splitIndex, status, latest]);
+  }, [rows, current, milestone, splitIndex, status, latest]);
 
   const trailingAttention = useMemo(() => processAttentionLabel(trailingRows), [trailingRows]);
-  const trailingTitle = useMemo(() => processActivityTitle(trailingRows), [trailingRows]);
   const earlierAttention = useMemo(() => processAttentionLabel(earlierRows), [earlierRows]);
+  // 已离开的阶段整段以步骤名折叠；当前阶段只给紧随其后的工具摘要加步骤名，更早过程仍是通用入口。
+  const earlierTitle = current
+    ? '查看此前过程'
+    : (stageHeading(stage, earlierRows) ?? '查看此前过程');
+  const trailingTitle = current
+    ? (stageHeading(stage, trailingRows) ?? processActivityTitle(trailingRows))
+    : processActivityTitle(trailingRows);
   const [trailingOpen, setTrailingOpen] = useState(false);
 
   return (
@@ -884,14 +762,14 @@ function ConversationActivity({
       {earlierRows.length > 0 && (
         <Trace density="compact" className="activity-history">
           <TraceCollapsible open={historyOpen} onOpenChange={onHistoryOpen}>
-            <TraceCollapsibleTrigger aria-label="查看此前过程">
+            <TraceCollapsibleTrigger aria-label={earlierTitle}>
               <TraceLine status={earlierAttention ? 'warning' : undefined}>
                 {earlierAttention && (
                   <TraceIcon>
                     <Icon name="alert" size="sm" />
                   </TraceIcon>
                 )}
-                <TraceTitle>查看此前过程</TraceTitle>
+                <TraceTitle>{earlierTitle}</TraceTitle>
                 {earlierAttention && (
                   <TraceDescription data-tone="error">· {earlierAttention}</TraceDescription>
                 )}
@@ -923,7 +801,7 @@ function ConversationActivity({
       {trailingRows.length > 0 && (
         <Trace density="compact" className="activity-history">
           <TraceCollapsible open={trailingOpen} onOpenChange={setTrailingOpen}>
-            <TraceCollapsibleTrigger aria-label="查看执行过程">
+            <TraceCollapsibleTrigger aria-label={trailingTitle}>
               <TraceLine status={trailingAttention ? 'warning' : undefined}>
                 {trailingAttention && (
                   <TraceIcon>
@@ -1522,11 +1400,16 @@ function ExecutionStatus({
       ) : (
         <span title={stage}>{stage}</span>
       )}
-      {action && current?.startedAt !== undefined && !current.end && !current.suspendedReason && (
-        <small>
-          <TimelineDuration startedAt={current.startedAt} />
-        </small>
-      )}
+      {(action || current?.effectType === 'INFER') &&
+        current?.startedAt !== undefined &&
+        !current.end &&
+        !current.suspendedReason &&
+        !cancelling &&
+        !paused && (
+          <small>
+            <TimelineDuration startedAt={current.startedAt} />
+          </small>
+        )}
     </div>
   );
 }
