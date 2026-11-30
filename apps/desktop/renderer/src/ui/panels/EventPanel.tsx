@@ -394,7 +394,6 @@ const EventFactsPanel = memo(
   function EventFactsPanel({
     eventCount,
     filter,
-    rows,
     groups,
     visible,
   }: {
@@ -415,7 +414,7 @@ const EventFactsPanel = memo(
       if (selectedId) heading.current?.focus({ preventScroll: true });
       else sourceButton.current?.focus({ preventScroll: true });
     }, [selectedId]);
-    const renderRow = ({ event, view }: (typeof rows)[number]) => (
+    const renderRow = ({ event, view }: EventNavigationResult['rows'][number]) => (
       <Button
         variant="ghost"
         className="activity-record"
