@@ -13,11 +13,12 @@ it('自有组件不另设字体刻度，第三方原版排版通过桥接接入'
   const roots = ['apps/desktop/renderer/src', 'packages/ui/src'];
   const violations: string[] = [];
   for (const file of roots.flatMap((root) => cssFiles(resolve(root)))) {
+    const normalized = file.replaceAll('\\', '/');
     // 唯一刻度入口、第三方原版排版与隔离的官方对照页有意排除；产品桥接层仍接受检查。
     if (
-      file.endsWith('/design-tokens.css') ||
-      file.endsWith('/markdown/typeset.css') ||
-      file.includes('/playground/reference/')
+      normalized.endsWith('/design-tokens.css') ||
+      normalized.endsWith('/markdown/typeset.css') ||
+      normalized.includes('/playground/reference/')
     )
       continue;
     const content = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

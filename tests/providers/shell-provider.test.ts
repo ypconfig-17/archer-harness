@@ -40,7 +40,9 @@ describe('Shell 工具', () => {
   });
   it('非零退出保留真实 stdout/stderr 和退出码', async () => {
     expect(
-      await (await fixture()).invoke({ command: 'printf out; printf err >&2; exit 7' }),
+      await (await fixture()).invoke({
+        command: `node -e "process.stdout.write('out'); process.stderr.write('err'); process.exit(7)"`,
+      }),
     ).toMatchObject({ metadata: { command: { stdout: 'out', stderr: 'err', exitCode: 7 } } });
   });
   it('初始 cwd 不能越出工作目录边界', async () => {
@@ -59,7 +61,7 @@ describe('Shell 工具', () => {
         await (
           await fixture()
         ).invoke({
-          command: 'printf "%s\\n" "$HOME" "$ARCHER_SHELL_ENV_TEST"; cat "$HOME/config"',
+          command: `node -e "const fs=require('fs'),p=require('path');process.stdout.write([process.env.HOME,process.env.ARCHER_SHELL_ENV_TEST,fs.readFileSync(p.join(process.env.HOME,'config'),'utf8')].join('\\n'))"`,
         }),
       ).toMatchObject({
         metadata: { command: { stdout: `${home}\nhost-value\nhost-config`, exitCode: 0 } },
@@ -75,7 +77,9 @@ describe('Shell 工具', () => {
     });
     expect(
       await provider.execute(
-        { command: 'printf "%s\\n" "$HOME" "$ARCHER_SHELL_ENV_TEST"' },
+        {
+          command: `node -e "process.stdout.write(process.env.HOME + '\\n' + process.env.ARCHER_SHELL_ENV_TEST + '\\n')"`,
+        },
         new AbortController().signal,
       ),
     ).toMatchObject({

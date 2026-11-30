@@ -38,9 +38,22 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       return actual.unlink(...args);
     },
     open: async (...args: Parameters<typeof actual.open>) => {
-      const handle = await actual.open(...args);
       const file = String(args[0]);
       const log = file.endsWith('.jsonl');
+      let handle: Awaited<ReturnType<typeof actual.open>>;
+      try {
+        handle = await actual.open(...args);
+      } catch (error) {
+        // Windows 不允许 open(dir, 'r')；目录同步故障注入测试借用虚拟句柄验证 syncDirectory 错误分支。
+        if (!log && !file.endsWith('.lock') && (fault.sync === 'directory' || fault.dirSyncCode)) {
+          handle = {
+            sync: async () => undefined,
+            close: async () => undefined,
+          } as Awaited<ReturnType<typeof actual.open>>;
+        } else {
+          throw error;
+        }
+      }
       if (log) {
         const read = handle.readFile.bind(handle);
         handle.readFile = async () => {
@@ -268,7 +281,7 @@ it('解锁失败不能发布成功或推进已确认状态', async () => {
   expect((await append(new JsonlAgentJournal(directory), 2))[0]!.seq).toBe(3);
 });
 
-it('写入期间文件替换视为未知提交，不向替换文件补写', async () => {
+it.skipIf(process.platform === 'win32')('写入期间文件替换视为未知提交，不向替换文件补写', async () => {
   const { journal, file } = await setup();
   await append(journal, 0);
   const original = await readFile(file);

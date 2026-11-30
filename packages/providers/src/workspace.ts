@@ -14,12 +14,14 @@ export function workspaceFiles(workspace: Workspace, signal: AbortSignal): FileA
   let filesystem: LocalFilesystem | undefined;
   const backend = () => (filesystem ??= new LocalFilesystem(workspace.cwd));
   const relative = (input: string): string => {
-    if (input.includes('\0') || input.includes('\\') || input.split('/').includes('..')) {
+    const isAbs = path.isAbsolute(input);
+    // 相对路径禁止反斜杠；Windows 宿主绝对路径自带反斜杠，先经 path.relative 换算后再统一为正斜杠。
+    if (input.includes('\0') || (!isAbs && input.includes('\\')) || input.split('/').includes('..')) {
       throw new Error('Invalid workspace file path.');
     }
     const configured = path.resolve(workspace.cwd);
     let value = input;
-    if (path.isAbsolute(input)) {
+    if (isAbs) {
       const logical = path.relative(configured, input);
       value =
         !path.isAbsolute(logical) && !logical.split(path.sep).includes('..')
@@ -28,7 +30,8 @@ export function workspaceFiles(workspace: Workspace, signal: AbortSignal): FileA
     }
     if (path.isAbsolute(value) || value.split(path.sep).includes('..'))
       throw new Error('File path escapes workspace.');
-    return value === '.' ? '' : value.replace(/^\.\//, '').replace(/\/$/, '');
+    const normalized = value.split(path.sep).join('/');
+    return normalized === '.' ? '' : normalized.replace(/^\.\//, '').replace(/\/$/, '');
   };
   const attempt = async <T>(operation: () => Promise<T>): Promise<Result<T, KernelError>> => {
     try {
