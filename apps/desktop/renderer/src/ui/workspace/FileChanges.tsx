@@ -1,7 +1,6 @@
-/** 变更入口：默认折叠为单行摘要，展开后按文件阅读并可直接打开差异。 */
+/** 变更入口：单文件默认展开，展开后按文件阅读并可直接打开差异。 */
 import { useState } from 'react';
 import {
-  Button,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -16,7 +15,7 @@ import {
   Tooltip,
   type IconName,
 } from '@archer/ui';
-import { summarizeChangeFiles, type TaskChangeFile } from '../../lib/task-insights';
+import type { TaskChangeFile } from '../../lib/task-insights';
 
 const KIND_LABELS = { added: '新增', modified: '修改', unknown: '未知' } as const;
 
@@ -28,28 +27,15 @@ function fileIcon(name: string): IconName {
 export function FileChanges({
   files,
   note,
-  defaultExpanded = false,
+  defaultExpanded = files.length === 1,
   onSelect,
-  onReview,
 }: {
   files: readonly TaskChangeFile[];
   note: string;
   defaultExpanded?: boolean;
   onSelect?(path: string): void;
-  onReview?(): void;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
-  const summary = summarizeChangeFiles(files);
-  const breakdown = [
-    summary.modified > 0 ? `修改 ${summary.modified}` : '',
-    summary.added > 0 ? `新增 ${summary.added}` : '',
-    summary.unknown > 0 ? `未知 ${summary.unknown}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const label = [`${summary.files} 个文件变更`, breakdown.replaceAll(' · ', '、')]
-    .filter(Boolean)
-    .join('，');
   // 有跳转目标时行本体是按钮；没有时保持只读，避免出现无动作的按钮。
   const row = (file: TaskChangeFile) => {
     const content = (
@@ -65,7 +51,6 @@ export function FileChanges({
         </ItemContent>
         <ItemActions>
           <span className={`file-change-status is-${file.kind}`}>{KIND_LABELS[file.kind]}</span>
-          {onSelect && <Icon name="chevron-right" size="xs" />}
         </ItemActions>
       </>
     );
@@ -92,36 +77,12 @@ export function FileChanges({
   };
   return (
     <Collapsible className="file-changes" open={expanded} onOpenChange={setExpanded}>
-      <Item size="xs" className="file-changes-header" title={note}>
-        {/* 折叠触发器只包裹左侧摘要区，避免与右侧「查看差异」按钮形成嵌套按钮。 */}
-        <CollapsibleTrigger className="file-changes-toggle" aria-label={label}>
-          <Icon name="chevron-right" size="xs" className="file-changes-chevron" />
-          <Icon name="file" size="sm" />
-          <ItemContent>
-            <div className="file-changes-heading">
-              <ItemTitle className="file-changes-title">文件变更</ItemTitle>
-              <span className="file-changes-count">{summary.files}</span>
-              {breakdown && (
-                <span className="file-changes-breakdown">
-                  {summary.modified > 0 && <span>修改 {summary.modified}</span>}
-                  {summary.added > 0 && (
-                    <span className="file-changes-added">新增 {summary.added}</span>
-                  )}
-                  {summary.unknown > 0 && <span>未知 {summary.unknown}</span>}
-                </span>
-              )}
-            </div>
-          </ItemContent>
-        </CollapsibleTrigger>
-        {onReview && (
-          <ItemActions>
-            <Button variant="ghost" size="sm" onClick={onReview}>
-              查看差异
-              <Icon name="chevron-right" size="xs" />
-            </Button>
-          </ItemActions>
-        )}
-      </Item>
+      {/* 标题整行用于折叠；文件行以完整路径定位右栏的历史修改。 */}
+      <CollapsibleTrigger className="file-changes-toggle" title={note}>
+        <Icon name="chevron-right" size="xs" className="file-changes-chevron" />
+        <span className="file-changes-title">文件变更</span>
+        <span className="file-changes-count">{files.length} 个文件</span>
+      </CollapsibleTrigger>
       {/* 折叠时按需挂载列表，展开后以有界滚动呈现全部已确认文件。 */}
       <CollapsibleContent className="file-changes-content">
         <ScrollArea className="file-changes-scroll" aria-label="变更文件列表">

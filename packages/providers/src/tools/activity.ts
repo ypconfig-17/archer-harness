@@ -16,15 +16,11 @@ import { TOOL_ACTIVITY_INVALID } from './prompt.js';
  * 2. 显式传入 newActivity=true、切换了 activityId，或未指定 activityId 且主要目标 name 变化时，开启新活动；
  * 3. 其余情况视为对当前活动的原地状态更新，保持 activityId 稳定并递增 revision。
  */
-export function activityResult(
-  input: unknown,
-  previous: readonly TaskActivity[] = [],
-): JsonObject {
+export function activityResult(input: unknown, previous: readonly TaskActivity[] = []): JsonObject {
   const parsed = ActivityDeclarationSchema.safeParse(input);
   if (!parsed.success) throw new OperationRejected(TOOL_ACTIVITY_INVALID);
   const declaration = parsed.data;
   const latest = previous.at(-1);
-  const distinctIds = new Set(previous.map((item) => item.activityId));
 
   let activityId: string;
   let revision: number;
@@ -35,20 +31,22 @@ export function activityResult(
     revision = 1;
     isNew = true;
   } else {
-    const switchedByFlag = declaration.newActivity === true;
-    const switchedById =
-      declaration.activityId !== undefined && declaration.activityId !== latest.activityId;
-    const switchedByName =
-      declaration.activityId === undefined && declaration.name !== latest.name;
+    const requestedId = declaration.activityId;
+    const switchedByName = requestedId === undefined && declaration.name !== latest.name;
 
-    if (switchedByFlag || switchedById || switchedByName) {
-      activityId =
-        declaration.activityId && declaration.activityId !== latest.activityId
-          ? declaration.activityId
-          : `act-${distinctIds.size + 1}`;
+    if (requestedId !== undefined && requestedId !== latest.activityId) {
+      activityId = requestedId;
       const existing = [...previous].reverse().find((item) => item.activityId === activityId);
       revision = existing ? existing.revision + 1 : 1;
       isNew = !existing;
+    } else if (declaration.newActivity === true || switchedByName) {
+      // 显式身份可占用自动编号，分配时跳过已用编号，避免新目标合并到旧活动。
+      const distinctIds = new Set(previous.map((item) => item.activityId));
+      let next = distinctIds.size + 1;
+      while (distinctIds.has(`act-${next}`)) next += 1;
+      activityId = `act-${next}`;
+      revision = 1;
+      isNew = true;
     } else {
       activityId = latest.activityId;
       revision = latest.revision + 1;
@@ -104,7 +102,9 @@ export function committedActivities(context: OperationContext): TaskActivity[] {
       } while (readOffset !== undefined);
       const value: unknown = JSON.parse(content);
       const metadata = isRecord(value) ? value.metadata : undefined;
-      const parsed = TaskActivitySchema.safeParse(isRecord(metadata) ? metadata.activity : undefined);
+      const parsed = TaskActivitySchema.safeParse(
+        isRecord(metadata) ? metadata.activity : undefined,
+      );
       if (!parsed.success) {
         throw new OperationRejected('Committed activity format is invalid.', 'CONFLICT');
       }

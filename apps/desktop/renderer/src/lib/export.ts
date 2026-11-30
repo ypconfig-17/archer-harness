@@ -2,6 +2,7 @@ import { taskErrorMessage } from './task-error';
 /** 会话导出：Markdown 保留执行过程与统计，JSON 保留完整已提交事实。 */
 import type { AgentEvent, AgentSnapshot, Snapshot } from '@archer/contracts';
 import { client } from './api';
+import { downloadBlob } from './download';
 import { buildItems, type EffectEntry } from './conversation';
 import { assistantText } from './format';
 import { commandResult, durationText, operationState, operationSummary } from './operation';
@@ -182,12 +183,7 @@ export function sessionJson(
 }
 
 export function downloadText(filename: string, content: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  downloadBlob(filename, new Blob([content], { type }));
 }
 
 function safeFilename(title: string): string {

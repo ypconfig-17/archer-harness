@@ -71,15 +71,18 @@ describe('compileTurnPrompt', () => {
     expect(system?.content).toContain('Include all requested deliverables');
   });
 
-  it('计划按 Turn 隔离：续接未完成的多步工作要先重新声明，而不是沿用旧版本', () => {
+  it('计划按用户目标组织，常规验证归入对应目标；跨 Turn 仍需规划时新建计划', () => {
     const [system] = frame.prefix;
 
     expect(system?.content).toContain('## Planning');
     expect(system?.content).toContain('## Activity');
+    expect(system?.content).toContain('tracking multiple substantial goals or milestones');
+    expect(system?.content).toContain('Skip planning for straightforward tasks.');
+    expect(system?.content).toContain('Group related work, routine checks, and verification');
+    expect(system?.content).not.toContain('or validation requirements');
     expect(system?.content).toContain('Plans are turn-local');
-    expect(system?.content).toContain('declare the plan again');
-    expect(system?.content).toContain('including after a stop or cancellation');
-    expect(system?.content).toContain('(action="create", expectedRevision=null)');
+    expect(system?.content).toContain('If unfinished work still warrants a plan in a new turn');
+    expect(system?.content).toContain('create a new plan for the remaining goals');
   });
 
   it('相同输入产生完全相同的 Frame', () => {
@@ -99,6 +102,7 @@ describe('compileTurnPrompt', () => {
 describe('原生工具协议', () => {
   it('自然语言作为回复，执行意图由原生工具请求表达', () => {
     expect(FUNCTION_CALL_PROTOCOL).toContain('Do not emit JSON action plans');
+    expect(FUNCTION_CALL_PROTOCOL).toContain('Publish tracked plans through the provided plan');
     expect(FUNCTION_CALL_PROTOCOL).toContain('unknown');
     expect(FUNCTION_CALL_PROTOCOL).not.toContain('providerId');
     expect(FUNCTION_CALL_PROTOCOL).not.toContain('describe');

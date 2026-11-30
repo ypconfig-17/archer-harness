@@ -6,6 +6,7 @@ import { withAuthorization, type HandlerContext } from '@archer/handler';
 import { createCamp, INFERENCE, JOURNAL, offer, provider, tool } from '@archer/camp';
 import { MemoryAgentJournal } from '@archer/storage';
 import { testCamp } from '../helpers/application';
+import { toolReply } from '../helpers/inference';
 
 const running: Archer[] = [];
 afterEach(async () => {
@@ -86,6 +87,83 @@ it.each([
 });
 
 describe('只读工具批次并发', () => {
+  it('同一模型回复中的阶段声明和计划修订各自提交，再批量执行独立读取', async () => {
+    const journal = new MemoryAgentJournal();
+    const steps = [{ text: '核对项目', status: 'in_progress' }];
+    const app = createArcher({
+      camp: testCamp({
+        journal,
+        providers: [
+          provider('lookup', {
+            read: tool({
+              description: 'Read an item.',
+              inputSchema: { type: 'object' },
+              execution: 'read',
+              invoke: () => 'source',
+            }),
+          }),
+        ],
+        inference: {
+          infer: async (effect) => {
+            if (effect.messages.some((message) => message.role === 'tool')) {
+              return { content: 'Done.' };
+            }
+            const calls = [
+              toolReply(effect, 'files.activity_update', { name: '核对', status: '开始核对' }),
+              toolReply(effect, 'files.activity_update', { name: '核对', status: '读取资料' }),
+              toolReply(effect, 'files.plan', {
+                action: 'create',
+                planId: 'work',
+                title: '核对项目',
+                expectedRevision: null,
+                steps,
+              }),
+              toolReply(effect, 'files.plan', {
+                action: 'update',
+                planId: 'work',
+                title: '核对项目',
+                expectedRevision: 1,
+                steps,
+              }),
+              toolReply(effect, 'lookup.read'),
+              toolReply(effect, 'lookup.read'),
+            ];
+            return {
+              content: '',
+              stopReason: 'toolUse',
+              toolCalls: calls.map((reply, index) => ({
+                ...reply.toolCalls![0]!,
+                id: `call-${index}`,
+              })),
+            };
+          },
+        },
+      }),
+    });
+    running.push(app);
+    await app.start();
+    const agent = await app.agents.create({ id: 'activity-batch', instructions: 'Work.' });
+    await agent.prompt('核对项目');
+
+    const events = (await journal.read(agent.id)).flatMap(({ fact }) =>
+      fact.scope === 'turn' ? [fact.event] : [],
+    );
+    expect(
+      events.filter((event) => event.type === 'effect.created').map(({ data }) => data.effect.type),
+    ).toEqual(['INFER', 'CALL', 'CALL', 'CALL', 'CALL', 'CALL_BATCH', 'INFER']);
+    const declarations = events.flatMap((event) =>
+      event.type === 'effect.completed' && event.data.effectType === 'CALL'
+        ? [event.data.result.value]
+        : [],
+    );
+    expect(declarations).toMatchObject([
+      { metadata: { activity: { activityId: 'act-1', revision: 1 } } },
+      { metadata: { activity: { activityId: 'act-1', revision: 2 } } },
+      { metadata: { plan: { planId: 'work', revision: 1 } } },
+      { metadata: { plan: { planId: 'work', revision: 2 } } },
+    ]);
+  });
+
   it('连续只读调用并发执行为单个 CALL_BATCH，并按原 toolCallId 顺序折叠结果', async () => {
     const journal = new MemoryAgentJournal();
     let inFlight = 0;
@@ -291,7 +369,10 @@ describe('只读工具批次并发', () => {
     expect(toolMessages[1]!.content).toContain('Read boom');
   });
 
-  it('authorization 中间件拒绝包含非只读能力的 CALL_BATCH', async () => {
+  it.each([
+    { execution: 'write' },
+    { execution: 'read', serial: true },
+  ] as const)('authorization 中间件拒绝不具备并发资格的调用 (%j)', async (metadata) => {
     const ref = {
       providerId: 'test',
       capabilityId: 'write',
@@ -327,7 +408,7 @@ describe('只读工具批次并发', () => {
       batchTargets: [
         {
           ref,
-          metadata: { description: 'w', inputSchema: { type: 'object' }, execution: 'write' },
+          metadata: { description: 'w', inputSchema: { type: 'object' }, ...metadata },
           invoke: async () => null,
         },
         {

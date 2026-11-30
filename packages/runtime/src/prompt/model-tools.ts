@@ -24,7 +24,8 @@ export function compileModelTools(camp: Camp): InferenceTool[] {
         : schema,
       ...(wrapped ? { wrappedInput: true } : {}),
       ...(item.metadata.interaction ? { interaction: item.metadata.interaction } : {}),
-      ...(item.metadata.execution === 'read' ? { readOnly: true } : {}),
+      // Agent 用 readOnly 决定能否合批；依赖已提交历史的工具必须等待前一调用提交。
+      ...(item.metadata.execution === 'read' && !item.metadata.serial ? { readOnly: true } : {}),
     });
   }
   for (const item of camp.list(SKILL)) {

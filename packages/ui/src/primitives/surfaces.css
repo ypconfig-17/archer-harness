@@ -435,9 +435,40 @@
   border-width: 1.75px;
 }
 
+.ui-spinner.is-dot {
+  width: 7px;
+  height: 7px;
+  border: 0;
+  background: currentColor;
+  animation: ui-pulse-dot 1.6s var(--ease-standard) infinite;
+}
+
+.ui-spinner.is-dot.is-xs {
+  width: 6px;
+  height: 6px;
+}
+
+.ui-spinner.is-dot.is-md {
+  width: 8px;
+  height: 8px;
+}
+
 @keyframes ui-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes ui-pulse-dot {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.86);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 

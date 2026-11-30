@@ -111,6 +111,8 @@ export interface ToolMetadata {
   /** 宿主界面用的简短说明，不进入模型声明；缺失时界面退回契约用途。 */
   summary?: string;
   interaction?: 'human';
+  /** 依赖前序调用提交结果的只读工具须单独执行，仍使用只读权限与失败语义。 */
+  serial?: true;
   resultView?: 'output';
 }
 export interface SkillMetadata {

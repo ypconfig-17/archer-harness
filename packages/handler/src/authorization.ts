@@ -18,6 +18,10 @@ export const withAuthorization: EffectMiddleware = (next) => async (effect, cont
           'CALL_BATCH only allows read-only non-interactive capabilities.',
         );
       }
+      // 批次子项共享提交前的历史，不能执行要求读取前一调用结果的能力。
+      if (target.metadata.serial) {
+        return reject('PERMISSION_DENIED', 'Capability requires a separate CALL.');
+      }
     }
     return next(effect, context);
   }

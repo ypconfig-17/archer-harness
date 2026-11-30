@@ -284,4 +284,17 @@ export class ArcherClient implements AgentManager {
       options.signal ? { signal: options.signal } : {},
     );
   }
+
+  /** 下载当前会话工作区内的文件，保持原始字节。 */
+  async downloadWorkspaceFile(
+    agentId: string,
+    path: string,
+    options: ReadOptions = {},
+  ): Promise<Blob> {
+    const response = await this.http.requestResponse(
+      `/api/agents/${encodeURIComponent(agentId)}/workspace/download?${new URLSearchParams({ path })}`,
+      options.signal ? { signal: options.signal } : {},
+    );
+    return response.blob();
+  }
 }

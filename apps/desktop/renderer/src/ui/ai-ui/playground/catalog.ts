@@ -629,12 +629,11 @@ family(
   [
     p('title', 'string', '必需，计划名称。'),
     p('steps', 'PlanStepView[]', '必需：id、text、status、icon?。'),
+    p('preview', 'string?', '折叠时用当前步骤替换标题预览。'),
     p('defaultOpen', 'boolean?', '仅初始化，不覆盖用户展开选择。'),
-    p(
-      'showProgress / showStepStatus',
-      'boolean?',
-      '默认 true；轻量轨迹可省略进度条和重复的状态文字。',
-    ),
+    p('open / onOpenChange', 'boolean? / (open: boolean) => void', '由宿主协调相邻折叠区。'),
+    p('explanation', 'string?', '在步骤下方显示声明中的说明。'),
+    p('scroll / className', 'boolean? / string?', '长计划滚动步骤列表；类名只做定位钩子。'),
   ],
 );
 family(

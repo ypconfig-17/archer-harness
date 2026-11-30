@@ -14,6 +14,8 @@ import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown';
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check';
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle';
+import { CircleIcon } from '@phosphor-icons/react/dist/csr/Circle';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle';
 import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock';
@@ -61,6 +63,8 @@ export type IconName =
   | 'chevron-left'
   | 'chevron-right'
   | 'check'
+  | 'check-circle'
+  | 'circle'
   | 'x'
   | 'alert'
   | 'clock'
@@ -108,6 +112,8 @@ const ICONS: Record<IconName, PhosphorIcon> = {
   'chevron-left': CaretLeftIcon,
   'chevron-right': CaretRightIcon,
   check: CheckIcon,
+  'check-circle': CheckCircleIcon,
+  circle: CircleIcon,
   x: XIcon,
   alert: WarningCircleIcon,
   clock: ClockIcon,

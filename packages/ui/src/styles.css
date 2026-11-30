@@ -6,6 +6,7 @@
 @import "./ai/file-tree.css";
 @import "./renderers/diff.css";
 @import "./ai/trace.css";
+@import "./ai/plan.css";
 @import "./primitives/surfaces.css";
 @import "./ai/content.css";
 @import "./ai/prompt-input.css";

@@ -18,8 +18,9 @@ export const ASK_INPUT_SCHEMA: SchemaDescriptor = {
   required: ['reason'],
 };
 
-/** 计划是模型声明的完整快照，不代表外部执行结果；Turn 内有效，续接轮次要先重新声明。 */
-export const TOOL_PLAN_DESCRIPTION = `Record or update a stage plan for complex work (skip for simple single-step requests).
+/** 计划是模型声明的完整快照，不代表外部执行结果。新 Turn 需要计划时重新声明。 */
+export const TOOL_PLAN_DESCRIPTION = `Record or update a concise user-facing plan of substantial goals or milestones.
+Use a few meaningful stages rather than an internal execution checklist.
 Use the user's language for title, stages, and explanation.
 Plans are turn-local: a new turn starts without a plan, including when continuing unfinished work.
 - Create: action="create", turn-local planId, expectedRevision=null.

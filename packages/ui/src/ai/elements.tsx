@@ -1,7 +1,4 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { Icon } from '../primitives/Icon.js';
-import { Progress } from '../primitives/Progress.js';
-import { Spinner } from './Spinner.js';
 import {
   Trace,
   TraceLine,
@@ -73,100 +70,6 @@ export function ActivityGroup({
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted>{children}</TraceCollapsibleContent>
-      </TraceCollapsible>
-    </Trace>
-  );
-}
-
-export interface PlanStepView {
-  id: string;
-  text: string;
-  status: 'pending' | 'running' | 'completed';
-  icon?: ReactNode;
-}
-
-/** 进度只计算传入的声明步骤，不能代表工具验证或任务成功。 */
-export function Plan({
-  title,
-  description,
-  steps,
-  icon,
-  defaultOpen = false,
-  showProgress = true,
-  showStepStatus = true,
-  executionStopped = false,
-  children,
-}: {
-  title: string;
-  /** 可选的自定义状态摘要；省略时按已完成步数与总数展示。 */
-  description?: string;
-  steps: readonly PlanStepView[];
-  icon?: ReactNode;
-  defaultOpen?: boolean;
-  /** 轻量轨迹可省略进度条，完成数仍保留在标题中。 */
-  showProgress?: boolean;
-  /** 图标已表达局部状态时，可省略重复的状态文字。 */
-  showStepStatus?: boolean;
-  /** 宿主已结束执行时停止动画，不改写模型声明的步骤进度。 */
-  executionStopped?: boolean;
-  /** 修订记录等补充内容与步骤共用同一个展开入口。 */
-  children?: ReactNode;
-}) {
-  const completed = steps.filter((step) => step.status === 'completed').length;
-  return (
-    <Trace
-      className={`archer-plan${steps.length > 0 && completed === steps.length ? ' is-completed' : ''}`}
-    >
-      <TraceCollapsible defaultOpen={defaultOpen}>
-        <TraceCollapsibleTrigger>
-          <TraceLine>
-            {icon && <TraceIcon>{icon}</TraceIcon>}
-            <TraceTitle>{title}</TraceTitle>
-            <TraceDescription>
-              {description ?? `${completed}/${steps.length} · 模型声明`}
-            </TraceDescription>
-          </TraceLine>
-        </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent keepMounted>
-          {showProgress && steps.length > 0 && (
-            <Progress aria-label="声明步骤完成数" value={completed} max={steps.length} />
-          )}
-          <Trace aria-label="计划声明步骤">
-            {steps.map((step) => (
-              <TraceLine
-                key={step.id}
-                data-plan-status={
-                  executionStopped && step.status === 'running' ? 'stopped' : step.status
-                }
-                status={executionStopped || step.status === 'completed' ? undefined : step.status}
-              >
-                <TraceIcon>
-                  {step.icon ??
-                    (step.status === 'completed' ? (
-                      <Icon name="check" size="sm" />
-                    ) : step.status === 'running' && !executionStopped ? (
-                      <Spinner label="进行中" />
-                    ) : (
-                      <Icon name="clock" size="sm" />
-                    ))}
-                </TraceIcon>
-                <TraceTitle title={step.text}>{step.text}</TraceTitle>
-                {showStepStatus && (
-                  <TraceDescription>
-                    {step.status === 'completed'
-                      ? '已完成'
-                      : step.status === 'running'
-                        ? executionStopped
-                          ? '已停止'
-                          : '进行中'
-                        : '待处理'}
-                  </TraceDescription>
-                )}
-              </TraceLine>
-            ))}
-          </Trace>
-          {children}
-        </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>
   );

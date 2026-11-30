@@ -78,6 +78,7 @@ export const TOOL = contract<Tool, ToolMetadata>(
       inputSchema: JsonObjectSchema,
       execution: z.enum(['read', 'write', 'shell']),
       interaction: z.literal('human').optional(),
+      serial: z.literal(true).optional(),
       resultView: z.literal('output').optional(),
     })
     .strict(),

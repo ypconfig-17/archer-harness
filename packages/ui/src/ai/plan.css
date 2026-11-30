@@ -1,0 +1,81 @@
+/* 计划标题触发条铺满列宽，内部文字、计数与展开箭头仍紧靠左侧排列。 */
+.ui-plan-trigger {
+  width: 100%;
+}
+
+.ui-plan-trigger > .ui-trace-line {
+  width: auto;
+}
+
+.ui-plan-heading {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.ui-plan-meta {
+  flex: none;
+  max-width: none;
+  margin-inline-start: 0;
+}
+
+.ui-plan-trigger[aria-expanded="true"] .ui-plan-preview,
+.ui-plan-trigger[aria-expanded="false"] .ui-plan-title:has(+ .ui-plan-preview) {
+  display: none;
+}
+
+.ui-trace-collapsible-content-inner.ui-plan-content {
+  margin: var(--space-1) 0 var(--space-1) calc(var(--space-1) + var(--icon-small) / 2);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border-inline-start: 1px solid var(--border-soft);
+}
+
+.ui-plan-scroll > [data-slot="scroll-area-viewport"] {
+  overscroll-behavior-y: contain;
+}
+
+/* 步骤保留列表语义，长文本按可用宽度换行，说明沿步骤文字对齐。 */
+.ui-plan-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-plan-steps .ui-trace-line {
+  min-height: 0;
+  align-items: start;
+  padding-block: var(--space-1);
+}
+
+.ui-plan-steps .ui-trace-icon {
+  block-size: 1lh;
+}
+
+.ui-plan-steps .ui-trace-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ui-plan-steps > li[data-status="completed"] .ui-trace-icon {
+  color: var(--success);
+}
+
+.ui-plan-steps > li[data-status="stopped"] .ui-trace-line {
+  color: var(--muted);
+}
+
+.ui-plan-content .ui-plan-explanation {
+  margin: var(--space-2) 0 0 calc(var(--icon-small) + var(--space-2));
+  color: var(--muted);
+  font: var(--type-caption);
+  white-space: pre-wrap;
+}
+
+.ui-plan-history {
+  margin-top: var(--space-2);
+}
+
+.ui-plan-version-title {
+  margin: 0 0 var(--space-1);
+  color: var(--text);
+  font: var(--type-ui);
+}

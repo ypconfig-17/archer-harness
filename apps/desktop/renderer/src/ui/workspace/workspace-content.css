@@ -39,9 +39,21 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* 消息复制入口沿用公共按钮，这里只控制不被时间行挤压。 */
+/* 消息复制入口沿用公共按钮；空闲保持图标占位，出现状态文案时自适应展宽避免与相邻操作重叠。 */
 .message-copy {
   flex: none;
+}
+
+.message-copy[data-status='idle'] [role='status'] {
+  display: none;
+}
+
+.message-copy[data-status='copied'],
+.message-copy[data-status='error'] {
+  width: auto;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  white-space: nowrap;
 }
 .live-execution-rows {
   display: grid;

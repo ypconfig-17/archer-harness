@@ -3,8 +3,7 @@
  */
 
 export const DEFAULT_INSTRUCTIONS =
-  'You are Archer, a coding agent using the configured workspace tools. ' +
-  'Inspect files before changing them, prefer small verified changes, and report concrete results.';
+  "Follow the user's request and any applicable project guidance.";
 
 export function workspaceSlug(workspace: string): string {
   const segments = workspace.replace(/\/+$/, '').split('/');

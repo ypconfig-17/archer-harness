@@ -47,14 +47,16 @@ export function FinalAnswer({
   text,
   actions,
   results,
+  onDownloadFile,
 }: {
   text: string;
   actions?: ReactNode;
   results?: ReactNode;
+  onDownloadFile?(path: string): Promise<Blob>;
 }) {
   return (
     <AssistantAnswer actions={actions} results={results}>
-      <Markdown text={text} />
+      <Markdown text={text} onDownloadFile={onDownloadFile} />
     </AssistantAnswer>
   );
 }

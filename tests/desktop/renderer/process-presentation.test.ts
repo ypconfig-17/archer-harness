@@ -340,14 +340,14 @@ describe('紧凑活动与历史收敛', () => {
   });
 });
 
-describe('计划步骤划分会话阶段', () => {
+describe('活动声明划分会话阶段', () => {
   const toolTarget = {
     providerId: 'files',
     capabilityId: 'read',
     contractId: 'archer.tool@1',
     revision: 'test-source',
   };
-  /** 计划调用从创建到结果提交各占一个序号，阶段边界取结果提交的序号。 */
+  /** 计划调用从创建到结果提交各占一个序号，计划修订不切分活动。 */
   function planCall(
     seq: number,
     effectId: string,
@@ -400,7 +400,15 @@ describe('计划步骤划分会话阶段', () => {
   const activityCall = (
     seq: number,
     effectId: string,
-    activity: { activityId: string; name: string; status: string; isNew: boolean; revision?: number },
+    activity: {
+      activityId: string;
+      name: string;
+      status: string;
+      summary?: string;
+      isNew: boolean;
+      revision?: number;
+    },
+    committedAt = seq + 1,
   ): TimelineEvent[] => [
     fact(seq, 't', 'effect.created', {
       effectId,
@@ -411,7 +419,7 @@ describe('计划步骤划分会话阶段', () => {
         input: { name: activity.name, status: activity.status },
       },
     }),
-    fact(seq + 1, 't', 'effect.completed', {
+    fact(committedAt, 't', 'effect.completed', {
       effectId,
       effectType: 'CALL',
       result: {
@@ -420,8 +428,8 @@ describe('计划步骤划分会话阶段', () => {
           metadata: { activity: { revision: activity.revision ?? 1, ...activity } },
         },
       },
-      finishedAt: seq + 1,
-      durationMs: 1,
+      finishedAt: committedAt,
+      durationMs: committedAt - seq,
     }),
   ];
   it('普通计划更新不切分活动，显式 Activity 切换才开启新活动', () => {
@@ -433,15 +441,24 @@ describe('计划步骤划分会话阶段', () => {
         { text: '调整展示', status: 'in_progress' },
       ]),
       ...read(7, 'b'),
-      ...activityCall(9, 'act-1', { activityId: 'act-1', name: '实现订单系统', status: '核对现状', isNew: true }),
+      ...activityCall(9, 'act-1', {
+        activityId: 'act-1',
+        name: '实现订单系统',
+        status: '核对现状',
+        isNew: true,
+      }),
       ...read(11, 'c'),
-      ...activityCall(13, 'act-2', { activityId: 'act-2', name: '验证订单系统', status: '运行测试', isNew: true }),
+      ...activityCall(13, 'act-2', {
+        activityId: 'act-2',
+        name: '验证订单系统',
+        status: '运行测试',
+        isNew: true,
+      }),
       ...read(15, 'd'),
     ]);
-    expect(sections.map((section) => section.kind === 'activity' && section.activity?.name)).toEqual([
-      '实现订单系统',
-      '验证订单系统',
-    ]);
+    expect(
+      sections.map((section) => section.kind === 'activity' && section.activity?.name),
+    ).toEqual(['实现订单系统', '验证订单系统']);
     expect(sections[0]!.kind === 'activity' && sections[0]!.activity?.settled).toBe(true);
     expect(sections[0]!.kind === 'activity' && sections[0]!.items.map((item) => item.seq)).toEqual([
       1, 3, 5, 7, 11,
@@ -452,14 +469,24 @@ describe('计划步骤划分会话阶段', () => {
   });
   it('刚切换 Activity 但还没有后续操作时，新活动立即成为当前位置', () => {
     const sections = activities([
-      ...activityCall(1, 'act-1', { activityId: 'act-1', name: '实现订单系统', status: '核对现状', isNew: true }),
+      ...activityCall(1, 'act-1', {
+        activityId: 'act-1',
+        name: '实现订单系统',
+        status: '核对现状',
+        isNew: true,
+      }),
       ...read(3, 'a'),
-      ...activityCall(5, 'act-2', { activityId: 'act-2', name: '验证订单系统', status: '运行测试', isNew: true }),
+      ...activityCall(5, 'act-2', {
+        activityId: 'act-2',
+        name: '验证订单系统',
+        status: '运行测试',
+        isNew: true,
+      }),
     ]);
     expect(sections).toHaveLength(2);
     expect(sections[0]).toMatchObject({ items: [{ seq: 3 }] });
     expect(sections[1]).toMatchObject({
-      seq: 5,
+      seq: 6,
       items: [],
       activity: { activityId: 'act-2', name: '验证订单系统', status: '运行测试' },
     });
@@ -496,7 +523,12 @@ describe('计划步骤划分会话阶段', () => {
       }),
     ];
     const sections = activities([
-      ...activityCall(1, 'act-1', { activityId: 'act-1', name: '实现订单系统', status: '初始化', isNew: true }),
+      ...activityCall(1, 'act-1', {
+        activityId: 'act-1',
+        name: '实现订单系统',
+        status: '初始化',
+        isNew: true,
+      }),
       ...prose(3, 'p1'),
       ...read(5, 'a'),
       ...prose(7, 'p2'),
@@ -512,14 +544,19 @@ describe('计划步骤划分会话阶段', () => {
     ]);
     expect(sections).toHaveLength(1);
     expect(sections[0]).toMatchObject({
-      seq: 1,
+      seq: 2,
       activity: { activityId: 'act-1', name: '实现订单系统', status: '编写领域模型' },
       items: [{ seq: 3 }, { seq: 5 }, { seq: 7 }, { seq: 11 }, { seq: 13 }],
     });
   });
   it('人工交互断开工具片段后，后续活动继续引用同一 Activity', () => {
     const sections = activities([
-      ...activityCall(1, 'act-1', { activityId: 'act-1', name: '实现订单系统', status: '核对现状', isNew: true }),
+      ...activityCall(1, 'act-1', {
+        activityId: 'act-1',
+        name: '实现订单系统',
+        status: '核对现状',
+        isNew: true,
+      }),
       ...read(3, 'a'),
       fact(5, 't', 'effect.created', {
         effectId: 'ask',
@@ -534,17 +571,98 @@ describe('计划步骤划分会话阶段', () => {
       fact(6, 't', 'effect.suspended', { effectId: 'ask', reason: '等待回答' }),
       ...read(7, 'b'),
     ]);
-    expect(sections.map((section) => section.kind === 'activity' && section.activity?.name)).toEqual([
-      '实现订单系统',
-      '实现订单系统',
-    ]);
+    expect(
+      sections.map((section) => section.kind === 'activity' && section.activity?.name),
+    ).toEqual(['实现订单系统', '实现订单系统']);
+  });
+
+  it('阶段切换按提交序号放在较早的用户输入之后，同阶段各片段共用最终摘要', () => {
+    const switching = activityCall(
+      9,
+      'verify',
+      {
+        activityId: 'verify',
+        name: '验证',
+        status: '运行测试',
+        isNew: true,
+      },
+      11,
+    );
+    const input = (seq: number): TimelineEvent => ({
+      id: `input-${seq}`,
+      agentId: 'a',
+      seq,
+      ts: seq,
+      fact: {
+        scope: 'agent',
+        event: {
+          type: 'input.accepted',
+          data: { inputId: `i-${seq}`, command: 'followUp', input: '补充要求', receivedAt: seq },
+        },
+      },
+    });
+    const beforeCommit = [
+      ...read(1, 'before'),
+      input(3),
+      ...read(4, 'after'),
+      ...activityCall(6, 'implement', {
+        activityId: 'implement',
+        name: '实现',
+        status: '已修改代码',
+        summary: '保存了修复',
+        isNew: true,
+      }),
+      switching[0]!,
+      input(10),
+    ];
+    expect(
+      activitySections(buildItems(beforeCommit), undefined, true).map((section) => section.seq),
+    ).toEqual([1, 3, 4, 10]);
+
+    const sections = activitySections(
+      buildItems([...beforeCommit, switching[1]!]),
+      undefined,
+      true,
+    );
+    expect(sections.map((section) => section.seq)).toEqual([1, 3, 4, 10, 11]);
+    const implemented = { name: '实现', summary: '保存了修复', startedAt: 1, endedAt: 11 };
+    expect(sections[0]).toMatchObject({ activity: implemented });
+    expect(sections[2]).toMatchObject({ activity: implemented });
+    expect(sections[4]).toMatchObject({ activity: { name: '验证', startedAt: 11 } });
   });
   it('完整活动视图不按 Activity 切分，分段只在简版对话中成立', () => {
     const events = [
-      ...activityCall(1, 'act-1', { activityId: 'act-1', name: '实现订单系统', status: '核对现状', isNew: true }),
+      ...activityCall(1, 'act-1', {
+        activityId: 'act-1',
+        name: '实现订单系统',
+        status: '核对现状',
+        isNew: true,
+      }),
       ...read(3, 'a'),
     ];
-    expect(activities(events, false).every((section) => section.kind !== 'activity' || section.activity === undefined)).toBe(true);
+    expect(
+      activities(events, false).every(
+        (section) => section.kind !== 'activity' || section.activity === undefined,
+      ),
+    ).toBe(true);
+  });
+
+  it('声明结果未知时保留原调用，等待对账期间不创建阶段', () => {
+    const [created] = activityCall(1, 'unknown', {
+      activityId: 'verify',
+      name: '验证',
+      status: '运行测试',
+      isNew: true,
+    });
+    const items = buildItems([
+      created!,
+      fact(2, 't', 'effect.unknown', {
+        effectId: 'unknown',
+        lastKnownStatus: 'started',
+        detectedAt: 2,
+      }),
+    ]);
+    expect(activitySections(items, { turnId: 't', effectId: 'unknown' }, true)).toEqual(items);
   });
 });
 

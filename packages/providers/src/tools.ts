@@ -50,6 +50,7 @@ export function toolsProvider() {
         summary: TOOL_PLAN_SUMMARY,
         inputSchema: TOOL_PLAN_SCHEMA,
         execution: 'read',
+        serial: true,
         invoke: async (input, context) => planResult(input, committedPlans(context)),
       }),
       activity_update: tool({
@@ -57,6 +58,7 @@ export function toolsProvider() {
         summary: TOOL_ACTIVITY_SUMMARY,
         inputSchema: TOOL_ACTIVITY_SCHEMA,
         execution: 'read',
+        serial: true,
         invoke: async (input, context) => activityResult(input, committedActivities(context)),
       }),
       ask: tool({
@@ -70,6 +72,6 @@ export function toolsProvider() {
         },
       }),
     },
-    { identity: { implementation: 'workspace-tools', revision: 2 } },
+    { identity: { implementation: 'workspace-tools', revision: 3 } },
   );
 }

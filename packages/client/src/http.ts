@@ -34,6 +34,15 @@ export class HttpClient {
   }
 
   async request<T>(pathname: string, init: RequestInit = {}): Promise<T> {
+    const response = await this.requestResponse(pathname, init);
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    return (await response.json()) as T;
+  }
+
+  /** JSON 与附件复用同一鉴权和错误映射，附件调用方自行消费成功响应。 */
+  async requestResponse(pathname: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
     if (init.body !== undefined) {
       headers.set('content-type', 'application/json');
@@ -60,10 +69,7 @@ export class HttpClient {
       throw new ApiError(message, response.status, code);
     }
 
-    if (response.status === 204) {
-      return undefined as T;
-    }
-    return (await response.json()) as T;
+    return response;
   }
 
   /** 打开 SSE 流；调用方负责读取 response.body */

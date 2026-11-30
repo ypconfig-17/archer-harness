@@ -49,11 +49,6 @@ const HOME_RULES: Array<[string, string, string]> = [
     '--accent-muted',
   ],
   ['workspace/activity.css', '.composer-picker:focus-within', '--accent-border'],
-  [
-    'workspace/workspace-interactions.css',
-    '.current-plan-dock li[data-status="in_progress"]',
-    '--accent-border',
-  ],
   ['workspace/composer.css', '.composer:focus-within', '--accent'],
   ['workspace/conversation.css', '.activity.is-running', '--accent-text'],
   ['workspace/conversation.css', '.management-state.running', '--accent-text'],
@@ -92,6 +87,7 @@ const LIBRARY_ACCENT_RULES: Array<[string, string, string]> = [
   ['primitives/surfaces.css', ".ui-tabs button[aria-selected='true']", '--accent-text'],
   ['primitives/surfaces.css', ".ui-tabs button[aria-selected='true']", '--accent'],
   ['styles.css', ".archer-turn-summary[data-tone='running'] strong", '--accent-text'],
+  ['ai/trace.css', '.ui-trace-line[data-status="running"]', '--accent-text'],
 ];
 
 it('主页导航、当前活动、输入与主操作实际消费强调色', () => {

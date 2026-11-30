@@ -180,15 +180,16 @@
 .ui-trace.activity-live[data-density="compact"] > [data-slot="collapsible-trigger"] {
   width: 100%;
   max-width: 100%;
+  min-height: 32px;
   margin-inline: 0;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-small);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-control);
   background: var(--surface-subtle);
   font: var(--type-body);
   cursor: pointer;
 }
 .ui-trace.activity-live[data-density="compact"] > [data-slot="collapsible-trigger"]:hover {
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 
 .ui-trace.activity-live[data-density="compact"]
@@ -200,6 +201,14 @@
   color: var(--secondary);
 }
 
+.ui-trace.activity-live[data-density="compact"]
+  > [data-slot="collapsible-trigger"]
+  > .ui-trace-line[data-status="running"]
+  > .ui-trace-icon {
+  color: var(--accent);
+}
+
+/* 标题与耗时、展开箭头紧跟在左侧，整行铺满柔和浅灰底。 */
 .ui-trace.activity-live[data-density="compact"] .ui-trace-title {
   flex: 0 1 auto;
   min-width: 0;
@@ -448,92 +457,12 @@
 .conversation-tool-group .conversation-tool-row {
   padding-inline: var(--space-3);
 }
-/* 展开读计划名和完整步骤，折叠才预览当前步骤。两态共用同一按钮及进度来源。 */
-.current-plan-dock {
-  background: transparent;
-}
-.current-plan-heading {
-  flex: 1;
-  min-width: 0;
-  color: var(--text);
-  font: var(--type-navigation);
-  font-weight: var(--weight-medium);
-}
-.current-plan-heading > :is(.current-plan-title, .current-plan-stage-preview) {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.current-plan-dock[data-open] .current-plan-stage-preview,
-.current-plan-dock:not([data-open]) .current-plan-title:has(+ .current-plan-stage-preview) {
-  display: none;
-}
-.current-plan-meta {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  flex: none;
-  color: var(--muted);
-}
-.current-plan-count {
-  color: var(--secondary);
-  font-variant-numeric: tabular-nums;
-}
-.current-plan-chevron {
-  color: var(--muted);
-}
-.current-plan-dock[data-open] .current-plan-chevron {
-  transform: rotate(90deg);
-}
-.current-plan-scroll > [data-slot="scroll-area-viewport"] {
+/* 当前计划只限制步骤区高度，折叠行采用共享 Trace。 */
+.current-plan-dock .ui-plan-scroll > [data-slot="scroll-area-viewport"] {
   max-block-size: min(30dvh, var(--brief-activity-max-height));
-  overscroll-behavior-y: contain;
-}
-.current-plan-dock ol {
-  margin: 0;
-  padding: var(--space-1) var(--space-3);
-  list-style: none;
-}
-.current-plan-dock li {
-  display: grid;
-  grid-template-columns: var(--icon-small) minmax(0, 1fr);
-  gap: var(--space-2);
-  padding-block: var(--space-1);
-  padding-inline-start: var(--space-2);
-  border-inline-start: 2px solid transparent;
-  overflow-wrap: anywhere;
-}
-.current-plan-step-mark {
-  display: grid;
-  block-size: var(--line-caption);
-  place-items: center;
-  color: var(--muted);
-}
-.current-plan-dock li[data-status="pending"] > .current-plan-step-mark::before {
-  content: "";
-  inline-size: var(--space-1);
-  block-size: var(--space-1);
-  border-radius: 50%;
-  background: currentColor;
-}
-.current-plan-dock li[data-status="in_progress"] {
-  border-inline-start-color: var(--accent-border);
-  color: var(--text);
-  font-weight: var(--weight-medium);
-}
-.current-plan-dock li[data-status="in_progress"] > .current-plan-step-mark {
-  color: var(--accent-text);
 }
 /* 外层仅作布局容器，边框与卡片表面统一由 InteractionCard 承担，避免双层套娃边框。 */
 .pending-interaction {
   margin-bottom: var(--space-2);
   font: var(--type-ui);
-}
-
-/* 计划正文直接落在公共 Plan 结构里，说明段落只补充意图，不另建面板。 */
-.plan-explanation {
-  margin: var(--space-2) 0 0;
-  color: var(--muted);
-  font: var(--type-caption);
 }

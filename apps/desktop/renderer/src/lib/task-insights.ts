@@ -31,13 +31,6 @@ export interface TaskChangeFile {
   kind: TaskChangeKind;
 }
 
-export interface TaskChangeSummary {
-  files: number;
-  modified: number;
-  added: number;
-  unknown: number;
-}
-
 /**
  * 单段写入的确认程度：`before` 或 `revisionBefore` 为 null 表示创建；
  * 缺少 before 且没有可用 revisionBefore 时原文未知，不把未知写入猜成修改或新增。
@@ -74,19 +67,6 @@ export function taskChangeFiles(entries: readonly EffectEntry[]): TaskChangeFile
     });
   }
   return [...files.values()];
-}
-
-/** 文件数按去重后的路径统计；多个片段不能重复计成多个文件。 */
-export function summarizeChangeFiles(files: readonly TaskChangeFile[]): TaskChangeSummary {
-  let modified = 0;
-  let added = 0;
-  let unknown = 0;
-  for (const file of files) {
-    if (file.kind === 'added') added++;
-    else if (file.kind === 'unknown') unknown++;
-    else modified++;
-  }
-  return { files: files.length, modified, added, unknown };
 }
 
 /** 只有成功提交的合法声明参与计划投影，请求、错误与未知结果都不能推进版本。 */

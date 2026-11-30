@@ -3,10 +3,10 @@ export {
   MessageHeader,
   ProgressParagraph,
   ActivityGroup,
-  Plan,
   InteractionCard,
 } from './ai/elements.js';
-export type { PlanStepView } from './ai/elements.js';
+export { Plan } from './ai/Plan.js';
+export type { PlanStepView } from './ai/Plan.js';
 export { ConversationViewport } from './ai/ConversationViewport.js';
 export {
   TurnSummary,

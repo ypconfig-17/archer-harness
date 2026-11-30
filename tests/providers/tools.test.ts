@@ -6,7 +6,12 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { validateInput, type FileAccess, type TaskActivity, type TaskPlan } from '@archer/contracts';
+import {
+  validateInput,
+  type FileAccess,
+  type TaskActivity,
+  type TaskPlan,
+} from '@archer/contracts';
 import { TOOL } from '@archer/camp';
 import { toolsProvider, workspaceFiles } from '@archer/providers';
 import { activityResult } from '../../packages/providers/src/tools/activity';
@@ -383,5 +388,14 @@ describe('活动声明', () => {
 
   it('缺少必填字段时明确拒绝', () => {
     expect(() => activityResult({ name: '', status: 'x' }, [])).toThrow();
+  });
+
+  it('显式占用自动编号后，切换目标仍分配未用身份', () => {
+    const first = activityResult({ activityId: 'act-2', name: '实现', status: '修改代码' });
+    const previous = (first.metadata as { activity: TaskActivity }).activity;
+    const next = activityResult({ name: '验证', status: '运行测试' }, [previous]);
+    expect(next.metadata).toMatchObject({
+      activity: { activityId: 'act-3', revision: 1, isNew: true },
+    });
   });
 });

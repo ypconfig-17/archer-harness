@@ -23,7 +23,6 @@ export function TaskInsights({
     <FileChanges
       files={files}
       note={complete ? '查看工具确认的任务修改，无需 Git' : '仅包含已加载记录中的修改'}
-      onReview={inspect ? () => inspect(turnId) : undefined}
       onSelect={inspect ? (path) => inspect(turnId, path) : undefined}
     />
   );

@@ -32,9 +32,7 @@ import {
 import { createCliRuntime, type CliRuntime, type RuntimeSelection } from './runtime-factory.js';
 import { VERSION } from './version.js';
 
-const CLI_INSTRUCTIONS =
-  'You are Archer, a coding agent using the configured workspace tools. ' +
-  'Inspect files before changing them, prefer small verified changes, and report concrete results.';
+const CLI_INSTRUCTIONS = "Follow the user's request and any applicable project guidance.";
 
 interface RuntimeOptions extends RuntimeSelection {
   remote?: string;

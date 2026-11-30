@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { EffectEntry } from '../../../apps/desktop/renderer/src/lib/conversation';
 import {
   taskChangeFiles,
-  summarizeChangeFiles,
   taskChanges,
   taskPlan,
   inferenceContext,
@@ -57,7 +56,6 @@ describe('任务洞察', () => {
       ['unknown.ts', '/src', 'unknown'],
       ['rev.ts', '/src', 'modified'],
     ]);
-    expect(summarizeChangeFiles(files)).toEqual({ files: 4, modified: 2, added: 1, unknown: 1 });
   });
 
   it('同一文件的多个片段只占一行，状态取可确认性最高的一段', () => {

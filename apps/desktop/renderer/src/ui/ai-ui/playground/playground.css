@@ -399,9 +399,6 @@
   color: var(--text);
   font: var(--type-body);
 }
-.plan-turn-demo .archer-plan {
-  margin-block: 0;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .explorer-tabs > button,

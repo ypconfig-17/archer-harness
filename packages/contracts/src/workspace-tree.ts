@@ -6,6 +6,18 @@
 
 import { z } from 'zod';
 
+/** 工作区下载使用可移植的正斜杠相对路径，调用方不能借路径指定宿主根目录。 */
+export function isWorkspaceDownloadPath(path: string): boolean {
+  return (
+    !/^[A-Za-z]:/.test(path) &&
+    !Array.from(path).some(
+      (character) =>
+        character === '\\' || character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+    ) &&
+    path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+  );
+}
+
 export interface WorkspaceTreeNode {
   name: string;
   /** 相对于工作区根目录的路径（使用正斜杠）。 */

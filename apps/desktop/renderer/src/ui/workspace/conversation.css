@@ -606,9 +606,6 @@
 }
 /* 根据主阅读列宽度重排，Inspector 占位也能触发，不依赖整个窗口宽度。 */
 @container conversation (max-width: 640px) {
-  .file-changes-breakdown {
-    display: none;
-  }
   .chat-scroll {
     padding-inline: var(--space-4);
   }
@@ -646,7 +643,7 @@
   overscroll-behavior-y: contain;
 }
 
-/* 轻边界聚合历史变更；默认折叠为单行摘要，展开后有界滚动。 */
+/* 轻边界聚合历史变更；展开后有界滚动。 */
 .file-changes {
   margin: var(--space-3) 0;
   border: 1px solid var(--border-soft);
@@ -658,10 +655,10 @@
 .file-changes-toggle {
   display: flex;
   align-items: center;
-  flex: 1;
+  width: 100%;
   min-width: 0;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-small);
   background: transparent;
@@ -676,20 +673,10 @@
   outline: 2px solid var(--state-focus);
   outline-offset: -2px;
 }
-.file-changes-toggle > [data-slot="item-content"] {
-  min-width: 0;
-}
 .file-changes-title {
   font: var(--type-ui);
   color: var(--text);
   font-weight: var(--weight-medium);
-  white-space: nowrap;
-}
-.file-changes-breakdown {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  color: var(--muted);
   white-space: nowrap;
 }
 /* 箭头只表达展开状态，旋转由触发器的 aria-expanded 驱动。 */
@@ -703,18 +690,6 @@
 }
 .file-changes-content {
   border-top: 1px solid var(--border-soft);
-}
-.file-changes-header {
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border-radius: 0;
-  color: var(--secondary);
-}
-.file-changes-heading {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 .file-changes-count {
   padding-inline: var(--space-2);
@@ -799,8 +774,7 @@
   white-space: nowrap;
   font: var(--type-caption);
 }
-.file-changes .file-change-status.is-added,
-.file-changes .file-changes-added {
+.file-changes .file-change-status.is-added {
   color: var(--success);
 }
 .file-changes .file-change-status.is-modified {
@@ -954,10 +928,10 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 2px var(--space-2);
+  padding: 3px var(--space-2);
   border: 0;
-  border-radius: var(--radius-small);
-  background: transparent;
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
   color: var(--secondary);
   font: var(--type-navigation);
   cursor: pointer;
@@ -968,7 +942,7 @@
 
 .turn-outcome-chip:hover,
 .turn-outcome-chip[aria-expanded="true"] {
-  background: var(--hover);
+  background: var(--surface-hover);
   color: var(--text);
 }
 
@@ -1041,11 +1015,18 @@
   margin-left: calc(var(--space-1) * -1);
 }
 
-.turn-outcome-action-row .cn-button {
+/* 仅对纯图标态的动作按钮锁定 24px 方形尺寸，带状态文案的复制反馈按钮随内容自适应展宽。 */
+.turn-outcome-action-row .cn-button:not([data-status='copied']):not([data-status='error']) {
   width: 24px;
   height: 24px;
   min-width: 24px;
   padding: 0;
+}
+
+.turn-outcome-action-row .message-copy[data-status='copied'],
+.turn-outcome-action-row .message-copy[data-status='error'] {
+  height: 24px;
+  min-width: 24px;
 }
 
 .turn-outcome-feedback[aria-pressed="true"] {

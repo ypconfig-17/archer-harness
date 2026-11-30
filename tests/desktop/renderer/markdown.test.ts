@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FinalAnswer } from '../../../apps/desktop/renderer/src/ui/ai-ui/conversation/Content';
 import { Markdown } from '../../../apps/desktop/renderer/src/ui/primitives/Markdown';
 
@@ -104,6 +104,35 @@ describe('Agent Markdown 回复', () => {
     expect(html).toContain('加载图片');
     expect(html).not.toContain('<img');
     expect(html).toContain('图片地址不可用');
+  });
+
+  it('只有正式答复中的合法工作区引用显示下载按钮', () => {
+    const onDownloadFile = vi.fn(async () => new Blob());
+    const text = [
+      '[下载 PPT](workspace:/成果/演示%20稿.pptx)',
+      '[越界](workspace:/成果/%2e%2e/secret.txt)',
+      '[编码分隔符](workspace:/成果%2fsecret.txt)',
+      '![图片引用](workspace:/成果/预览.png)',
+      '[官网](https://example.com)',
+      '`[代码示例](workspace:/成果/示例.md)`',
+    ].join('\n\n');
+    const html = renderToStaticMarkup(createElement(FinalAnswer, { text, onDownloadFile }));
+    const { document } = new JSDOM(html).window;
+
+    expect(document.querySelector('button[title="成果/演示 稿.pptx"]')?.textContent).toBe(
+      '下载 PPT',
+    );
+    expect(
+      Array.from(document.querySelectorAll('button[title]'), (button) => button.textContent),
+    ).toEqual(['下载 PPT']);
+    expect(html).not.toMatch(/(?:href|src)="workspace:/);
+    expect(html).toContain('href="https://example.com/"');
+    expect(onDownloadFile).not.toHaveBeenCalled();
+    expect(render(text)).not.toContain('title="成果/演示 稿.pptx"');
+    const live = renderToStaticMarkup(
+      createElement(Markdown, { text, streaming: true, onDownloadFile }),
+    );
+    expect(live).not.toContain('title="成果/演示 稿.pptx"');
   });
 
   it('保留旧式反斜杠公式定界符', () => {

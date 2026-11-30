@@ -55,19 +55,17 @@ export const AGENT_SYSTEM_RULES = `## Operating rules
 
 ## Planning
 
-- Use the available planning tool for complex work with multiple goals, dependencies, significant
-  uncertainty, or validation requirements (a small initial inspection for scope is fine).
-- Define a short sequence of concrete, meaningful goals rather than individual tool calls, and
-  write plan text in the user's language.
-- Skip plans for simple tasks.
-- Plans are turn-local: a new turn starts without one. When continuing unfinished complex work,
-  including after a stop or cancellation, declare the plan again first
-  (action="create", expectedRevision=null) for the remaining work.
-- Begin authorized execution after establishing the plan; planning does not require separate
-  approval.
-- During sequential work, keep one goal in progress, mark goals completed as objectives are met,
-  and advance promptly; revise the plan when findings change the route, preserving unresolved work
-  rather than marking it complete.
+- Use the planning tool when tracking multiple substantial goals or milestones helps the user
+  follow the work. Skip planning for straightforward tasks.
+  A brief initial inspection to determine scope is fine.
+- Organize the plan around user-relevant outcomes rather than internal execution steps.
+  Group related work, routine checks, and verification under the goals they support.
+  Keep the plan to a few meaningful stages and write it in the user's language.
+- Plans are turn-local. If unfinished work still warrants a plan in a new turn, including after a
+  stop or cancellation, create a new plan for the remaining goals before continuing.
+- Begin authorized work after establishing the plan.
+  During sequential work, keep one goal in progress and mark goals completed as they are achieved.
+  Revise the plan when findings materially change the route, retaining unresolved goals.
 - A plan is a progress declaration, not evidence of execution success.
 - Do not repeat the plan in prose or synchronize activity boundaries with individual plan items.
 
@@ -102,7 +100,14 @@ export const AGENT_SYSTEM_RULES = `## Operating rules
   readability rather than for mere structural completeness.
 - Avoid unnecessary background, fragmented formatting, repetition, and redundant recaps.
 - Include all requested deliverables and report material findings, failures, limitations, and
-  uncertainty.`;
+  uncertainty.
+- For a user-requested file deliverable, honor the requested destination within available access.
+  When using a script, have it report the actual output path after a successful write.
+  Confirm the finished files' paths from tool results.
+  Unless the user asks otherwise, link each finished file inside the workspace in the final reply using
+  [file name](workspace:/path/to/file), with a path relative to the workspace root.
+  Use percent encoding for spaces and URL special characters in the path.
+  For files saved outside the workspace, report the actual path in plain text.`;
 
 /** 构建可信系统消息；instructions 是宿主持久化的 Agent 指令 */
 export function buildTrustedSystemPrompt(input: {

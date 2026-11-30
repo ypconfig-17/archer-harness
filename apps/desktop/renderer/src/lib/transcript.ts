@@ -1,5 +1,5 @@
 /** Turn 归属来自事实中的身份，不因排队消息或通知插入而改变。 */
-import type { TokenUsage } from '@archer/contracts';
+import type { TaskActivity, TokenUsage } from '@archer/contracts';
 import { operationState } from './operation';
 import {
   declaredActivity,
@@ -96,23 +96,52 @@ export function isHumanInteraction(entry: EffectEntry): boolean {
 export type ActivityItem = Extract<TimelineItem, { kind: 'effect' | 'notice' }>;
 /** 活动分段由模型显式声明的工作目标驱动；未声明前使用默认活动承载全部过程。 */
 export interface ActivityStage {
+  /** 每次进入一个目标以其提交序号标识，返回同一目标仍有独立的阅读边界。 */
+  seq: number;
   activityId: string;
   name: string;
   status: string;
   summary?: string;
   settled?: boolean;
-  startedAt?: number;
+  startedAt: number;
   endedAt?: number;
 }
-export type TranscriptSection =
-  | TimelineItem
-  | {
-      kind: 'activity';
-      seq: number;
-      turnId: string;
-      items: ActivityItem[];
-      activity?: ActivityStage;
-    };
+type ActivitySection = {
+  kind: 'activity';
+  seq: number;
+  turnId: string;
+  items: ActivityItem[];
+  activity?: ActivityStage;
+};
+export type TranscriptSection = TimelineItem | ActivitySection;
+
+type ActivityCommit = {
+  kind: 'activity-commit';
+  seq: number;
+  turnId: string;
+  at: number;
+  declaration: TaskActivity;
+};
+
+/** 普通操作仍按创建序号阅读，只有成功的阶段控制调用移到结果提交处。 */
+function withActivityCommits(items: readonly TimelineItem[]): (TimelineItem | ActivityCommit)[] {
+  return items
+    .map((item): TimelineItem | ActivityCommit => {
+      if (item.kind !== 'effect') return item;
+      const { end, endSeq } = item.entry;
+      if (end?.type !== 'effect.completed' || endSeq === undefined) return item;
+      const declaration = declaredActivity(item.entry);
+      if (!declaration) return item;
+      return {
+        kind: 'activity-commit',
+        seq: endSeq,
+        turnId: item.turnId,
+        at: end.data.finishedAt,
+        declaration,
+      };
+    })
+    .sort((a, b) => a.seq - b.seq);
+}
 
 /**
  * 活动分段只由显式 Activity 声明切换，不再按 LLM 回复次数、工具数量或普通计划变化切分。
@@ -128,108 +157,76 @@ export function activitySections(
 ): TranscriptSection[] {
   const sections: TranscriptSection[] = [];
   const plans = planRecords(items.flatMap((item) => (item.kind === 'effect' ? [item.entry] : [])));
-  const activeByTurn = new Map<string, Extract<TranscriptSection, { kind: 'activity' }>>();
+  type ActiveActivity = {
+    fragments: ActivitySection[];
+    startedAt?: number;
+    activity?: ActivityStage;
+  };
+  const activeByTurn = new Map<string, ActiveActivity>();
 
-  function ensureTurnActivity(seq: number, turnId: string) {
-    const previous = sections.at(-1);
-    if (previous?.kind === 'activity' && previous.turnId === turnId) {
-      activeByTurn.set(turnId, previous);
-      return previous;
-    }
-    const existing = activeByTurn.get(turnId);
-    const inherited = existing?.activity;
-    const created: Extract<TranscriptSection, { kind: 'activity' }> = {
+  function appendFragment(seq: number, turnId: string, current: ActiveActivity) {
+    const fragment: ActivitySection = {
       kind: 'activity',
       seq,
       turnId,
       items: [],
-      ...(inherited ? { activity: { ...inherited } } : {}),
+      activity: current.activity,
     };
-    sections.push(created);
-    activeByTurn.set(turnId, created);
-    return created;
+    sections.push(fragment);
+    current.fragments.push(fragment);
+    return fragment;
   }
 
-  for (const item of items) {
+  for (const item of compact ? withActivityCommits(items) : items) {
+    if (item.kind === 'activity-commit') {
+      const { seq, turnId, at, declaration } = item;
+      const current = activeByTurn.get(turnId);
+      const activity = current?.activity;
+      if (activity && !declaration.isNew && activity.activityId === declaration.activityId) {
+        // 阅读边界两侧共享本次活动的最终状态与摘要，归档时不会读到更新前的副本。
+        activity.name = declaration.name;
+        activity.status = declaration.status;
+        if (declaration.summary !== undefined) activity.summary = declaration.summary;
+        continue;
+      }
+
+      if (activity) {
+        activity.settled = true;
+        activity.endedAt = at;
+      }
+      const next: ActivityStage = {
+        seq,
+        activityId: declaration.activityId,
+        name: declaration.name,
+        status: declaration.status,
+        summary: declaration.summary,
+        startedAt: activity ? at : (current?.startedAt ?? at),
+      };
+      if (current && !activity) {
+        // 首次声明接管默认活动，包括已被输入或表单隔开的片段，所有片段继续留在原位。
+        current.activity = next;
+        for (const fragment of current.fragments) fragment.activity = next;
+      } else {
+        const opened: ActiveActivity = { activity: next, fragments: [] };
+        activeByTurn.set(turnId, opened);
+        appendFragment(seq, turnId, opened);
+      }
+      continue;
+    }
+
     // 纯进度更新只推进计划进度，不进入过程列表也不触发活动分段。
     if (item.kind === 'effect' && plans.get(item.entry.effectId)?.kind === 'progress') continue;
 
     if (item.kind === 'effect' && isActivityDeclaration(item.entry)) {
-      if (!compact) {
+      const entry = item.entry;
+      // 结果待对账时保留操作入口，避免把阶段控制调用的恢复流程吞掉。
+      if (
+        !compact ||
+        (item.turnId === pending?.turnId && entry.effectId === pending.effectId) ||
+        (entry.end?.type === 'effect.unknown' && !entry.abandonedReason)
+      ) {
         sections.push(item);
-        continue;
       }
-      const declared = declaredActivity(item.entry);
-      if (!declared || !item.turnId) continue;
-
-      const current = activeByTurn.get(item.turnId);
-      const startedAt = item.entry.startedAt ?? item.entry.createdAt;
-      const completedAt = startedAt;
-
-      if (!current) {
-        const created: Extract<TranscriptSection, { kind: 'activity' }> = {
-          kind: 'activity',
-          seq: item.seq,
-          turnId: item.turnId,
-          items: [],
-          activity: {
-            activityId: declared.activityId,
-            name: declared.name,
-            status: declared.status,
-            ...(declared.summary !== undefined ? { summary: declared.summary } : {}),
-            startedAt,
-          },
-        };
-        sections.push(created);
-        activeByTurn.set(item.turnId, created);
-        continue;
-      }
-
-      if (!current.activity) {
-        // 首次 Activity 声明接管默认活动，保留此前已发生的工具与进展归属。
-        const firstItem = current.items[0];
-        const firstStart =
-          firstItem?.kind === 'effect'
-            ? (firstItem.entry.startedAt ?? firstItem.entry.createdAt)
-            : undefined;
-        current.activity = {
-          activityId: declared.activityId,
-          name: declared.name,
-          status: declared.status,
-          ...(declared.summary !== undefined ? { summary: declared.summary } : {}),
-          startedAt: firstStart ?? startedAt,
-        };
-        continue;
-      }
-
-      if (!declared.isNew && current.activity.activityId === declared.activityId) {
-        // 同一活动的普通更新：原地更新状态与摘要。
-        current.activity = {
-          ...current.activity,
-          name: declared.name,
-          status: declared.status,
-          ...(declared.summary !== undefined ? { summary: declared.summary } : {}),
-        };
-        continue;
-      }
-
-      // 明确切换主要目标：固化旧活动并开启新活动。
-      current.activity = { ...current.activity, settled: true, endedAt: completedAt };
-      const nextSection: Extract<TranscriptSection, { kind: 'activity' }> = {
-        kind: 'activity',
-        seq: item.seq,
-        turnId: item.turnId,
-        items: [],
-        activity: {
-          activityId: declared.activityId,
-          name: declared.name,
-          status: declared.status,
-          ...(declared.summary !== undefined ? { summary: declared.summary } : {}),
-          startedAt,
-        },
-      };
-      sections.push(nextSection);
-      activeByTurn.set(item.turnId, nextSection);
       continue;
     }
 
@@ -260,8 +257,16 @@ export function activitySections(
       sections.push(item);
       continue;
     }
-    const target = ensureTurnActivity(item.seq, item.turnId);
-    target.items.push(item);
+    let current = activeByTurn.get(item.turnId);
+    if (!current) {
+      current = { fragments: [] };
+      activeByTurn.set(item.turnId, current);
+    }
+    if (item.kind === 'effect') current.startedAt ??= item.entry.startedAt ?? item.entry.createdAt;
+    const last = current.fragments.at(-1);
+    const fragment =
+      last && last === sections.at(-1) ? last : appendFragment(item.seq, item.turnId, current);
+    fragment.items.push(item);
   }
   return sections;
 }

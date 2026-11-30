@@ -15,10 +15,10 @@ it('区分部分完成和声明完成，保留相同结构及来源说明', () =
     ],
   };
   const running = renderToStaticMarkup(createElement(PlanProgress, { plan }));
-  expect(running).toContain('1/2 · 模型声明');
+  expect(running).toContain('1/2');
   expect(running).toContain('data-status="running"');
   expect(running).toContain('模型声明');
-  expect(running).not.toContain('is-completed" aria-label="计划声明进度"');
+  expect(running).toContain('aria-expanded="true"');
   const done = renderToStaticMarkup(
     createElement(PlanProgress, {
       plan: {
@@ -27,8 +27,8 @@ it('区分部分完成和声明完成，保留相同结构及来源说明', () =
       },
     }),
   );
-  expect(done).toContain('2/2 · 模型声明');
-  expect(done).toContain('archer-plan is-completed');
+  expect(done).toContain('2/2');
+  expect(done.match(/<li data-status="completed"/g)).toHaveLength(2);
   expect(done).not.toContain('data-status="running"');
   expect(done).not.toContain('秒');
 });

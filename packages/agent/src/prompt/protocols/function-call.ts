@@ -7,9 +7,7 @@ Do not emit JSON action plans or claim an operation succeeded before receiving i
 Use only function names provided in this request and arguments matching their schemas.
 Do not invent tools or request an internal capability catalog.
 
-Use the provided plan declaration tool to publish and update task stages following the system rules.
-Submit the complete stage list on each update, then continue the authorized work.
-Do not replace a tool declaration with a prose-only checklist.
+Publish tracked plans through the provided plan declaration tool.
 
 Operations execute sequentially.
 A nonzero command exit is a known unsuccessful result: inspect its diagnostics, make a targeted

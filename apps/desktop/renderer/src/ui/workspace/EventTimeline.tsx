@@ -14,6 +14,7 @@ import {
   Plan,
   PlanHistory,
   Reasoning,
+  ScrollArea,
   Spinner,
   Tool,
   Trace,
@@ -31,7 +32,7 @@ import { contextStatus } from '../../lib/context-status';
 import { ContextCompactionStatus } from './ContextCompaction';
 import { CurrentPlan } from './CurrentPlan';
 import { record } from '../../lib/operation';
-import type { InferenceProgress, Snapshot } from '@archer/contracts';
+import type { InferenceProgress, Snapshot, TaskPlan } from '@archer/contracts';
 /** 正式消息来自已提交事实，生成中的正文使用独立的临时预览。 */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ElapsedTime } from './ElapsedTime';
@@ -55,9 +56,11 @@ import {
   operationTraceMeta,
 } from '../../lib/operation';
 import {
+  isActivityDeclaration,
   isPlanDeclaration,
   planRecords,
   taskChanges,
+  taskPlan,
   type PlanRecord,
 } from '../../lib/task-insights';
 import {
@@ -82,6 +85,8 @@ const TimelineClock = createContext({
 const OpenWorkspaceFile = createContext<
   ((path: string, startLine?: number, endLine?: number) => void) | undefined
 >(undefined);
+
+type TurnRecordSection = Extract<TranscriptSection, { kind: 'activity' | 'effect' }>;
 
 /** 仅按连续事实的 Turn 身份建立阅读组，不移动队列输入或重排事件。 */
 function workspaceGroups(sections: readonly TranscriptSection[]) {
@@ -133,6 +138,7 @@ export function EventTimeline({
   progress,
   onInspectChanges,
   onOpenWorkspaceFile,
+  onDownloadFile,
   cancellingTurnId,
   executionPaused = false,
   pendingInteraction: pendingSnapshot,
@@ -149,6 +155,7 @@ export function EventTimeline({
   executionPaused?: boolean;
   onInspectChanges?(turnId: string, path?: string): void;
   onOpenWorkspaceFile?(path: string, startLine?: number, endLine?: number): void;
+  onDownloadFile?(path: string): Promise<Blob>;
   events: readonly TimelineEvent[];
   active: boolean;
   agentId?: string;
@@ -199,6 +206,28 @@ export function EventTimeline({
     () => activitySections(visibleItems, pendingInteraction, compact),
     [visibleItems, pendingInteraction, compact],
   );
+  // 回执按整轮收集已加载记录，时间线分组仍负责保留用户输入和交互的历史位置。
+  const recordsByTurn = useMemo(() => {
+    const grouped = new Map<string, TurnRecordSection[]>();
+    if (!compact) return grouped;
+    for (const section of sections) {
+      if (section.kind !== 'activity' && section.kind !== 'effect') continue;
+      const turn = turns.get(section.turnId);
+      if (turn?.endedAt === undefined) continue;
+      let record: TurnRecordSection = section;
+      if (section.kind === 'activity') {
+        const { rows } = readingWindow(section.items, false, turn.finalEffectId);
+        if (!rows.length) continue;
+        record = { ...section, items: rows };
+      } else if (isActivityDeclaration(section.entry)) {
+        continue;
+      }
+      const records = grouped.get(section.turnId) ?? [];
+      records.push(record);
+      grouped.set(section.turnId, records);
+    }
+    return grouped;
+  }, [compact, sections, turns]);
   const entriesByTurn = useMemo(() => {
     const grouped = new Map<string, EffectEntry[]>();
     for (const item of items) {
@@ -210,6 +239,15 @@ export function EventTimeline({
     return grouped;
   }, [items]);
   const plans = useMemo(() => planRecords([...entriesByTurn.values()].flat()), [entriesByTurn]);
+  // 每个轮次的最新计划只决定运行行标题是否展示执行内容，不改计划卡与计划记录本身。
+  const taskPlansByTurn = useMemo(() => {
+    const latest = new Map<string, TaskPlan>();
+    for (const [turnId, turnEntries] of entriesByTurn) {
+      const plan = taskPlan(turnEntries);
+      if (plan) latest.set(turnId, plan);
+    }
+    return latest;
+  }, [entriesByTurn]);
   const groups = useMemo(() => workspaceGroups(sections), [sections]);
   // 当前状态锚定到所属 Turn，后续排队输入不会把运行行移到另一条用户消息下面。
   const latestTurn = [...groups].reverse().find((group) => turns.has(group.id));
@@ -239,322 +277,310 @@ export function EventTimeline({
     <TimelineClock.Provider value={clock}>
       <OpenWorkspaceFile.Provider value={onOpenWorkspaceFile}>
         <InspectChanges.Provider value={onInspectChanges}>
-        <Dialog
-          open={previewImage !== null}
-          onOpenChange={(open) => {
-            if (!open) setPreviewImage(null);
-          }}
-          title={previewImage?.alt ?? '图片预览'}
-          size="large"
-          actions={
-            <Button variant="secondary" onClick={() => setPreviewImage(null)}>
-              关闭
-            </Button>
-          }
-        >
-          {previewImage && (
-            <img src={previewImage.src} alt={previewImage.alt} className="user-image-lightbox" />
-          )}
-        </Dialog>
-        <div className="transcript">
-          {groups.map((group, index) => {
-            const startedAt = groupStartedAt(group.items);
-            const last = group.items.at(-1);
-            const hasInlineStatus =
-              compact &&
-              (last?.kind === 'notice' ||
-                (last?.kind === 'effect' && last.entry.end?.type === 'effect.unknown'));
-            const status =
-              group === currentGroup && active && !pendingInteraction && !hasInlineStatus ? (
-                <ExecutionStatus
-                  entries={currentEntries}
-                  agentId={agentId}
-                  progress={progress}
-                  cancelling={Boolean(cancellingTurnId)}
-                  paused={executionPaused}
-                  compact={compact}
-                />
-              ) : undefined;
-            // 停止回执是系统状态；仅包含边界和通知的分组不冒充助手答复。
-            const onlyStopped =
-              group.items.some(
-                (item) => item.kind === 'turn-end' && item.fact.type === 'turn.cancelled',
-              ) &&
-              group.items.every(
-                (item) =>
-                  item.kind === 'turn-end' || item.kind === 'turn-start' || item.kind === 'notice',
-              );
-            const hasAgentWork =
-              !onlyStopped &&
-              group.items.some((item) => item.kind !== 'user' && item.kind !== 'notice');
-            let mergedUntil = 0;
-            return (
-              <AgentTurn
-                className={`workspace-turn-group${onlyStopped ? ' workspace-stop-group' : ''}`}
-                aria-label={hasAgentWork ? `工作记录 ${index + 1}` : '用户输入'}
-                key={`${group.id}-${group.items[0]?.seq}`}
-              >
-                {!compact && hasAgentWork && (
-                  <div className="workspace-turn-heading">
-                    <AgentHeader startedAt={startedAt} />
-                  </div>
-                )}
-                {group.items.map((item, itemIndex) => {
-                  if (item.kind === 'activity') {
-                    if (!compact)
+          <Dialog
+            open={previewImage !== null}
+            onOpenChange={(open) => {
+              if (!open) setPreviewImage(null);
+            }}
+            title={previewImage?.alt ?? '图片预览'}
+            size="large"
+            actions={
+              <Button variant="secondary" onClick={() => setPreviewImage(null)}>
+                关闭
+              </Button>
+            }
+          >
+            {previewImage && (
+              <img src={previewImage.src} alt={previewImage.alt} className="user-image-lightbox" />
+            )}
+          </Dialog>
+          <div className="transcript">
+            {groups.map((group, index) => {
+              const startedAt = groupStartedAt(group.items);
+              const last = group.items.at(-1);
+              const hasInlineStatus =
+                compact &&
+                (last?.kind === 'notice' ||
+                  (last?.kind === 'effect' && last.entry.end?.type === 'effect.unknown'));
+              const status =
+                group === currentGroup && active && !pendingInteraction && !hasInlineStatus ? (
+                  <ExecutionStatus
+                    entries={currentEntries}
+                    agentId={agentId}
+                    progress={progress}
+                    cancelling={Boolean(cancellingTurnId)}
+                    paused={executionPaused}
+                    compact={compact}
+                  />
+                ) : undefined;
+              // 停止回执是系统状态；仅包含边界和通知的分组不冒充助手答复。
+              const onlyStopped =
+                group.items.some(
+                  (item) => item.kind === 'turn-end' && item.fact.type === 'turn.cancelled',
+                ) &&
+                group.items.every(
+                  (item) =>
+                    item.kind === 'turn-end' ||
+                    item.kind === 'turn-start' ||
+                    item.kind === 'notice',
+                );
+              const hasAgentWork =
+                !onlyStopped &&
+                group.items.some((item) => item.kind !== 'user' && item.kind !== 'notice');
+              return (
+                <AgentTurn
+                  className={`workspace-turn-group${onlyStopped ? ' workspace-stop-group' : ''}`}
+                  aria-label={hasAgentWork ? `工作记录 ${index + 1}` : '用户输入'}
+                  key={`${group.id}-${group.items[0]?.seq}`}
+                >
+                  {!compact && hasAgentWork && (
+                    <div className="workspace-turn-heading">
+                      <AgentHeader startedAt={startedAt} />
+                    </div>
+                  )}
+                  {group.items.map((item) => {
+                    if (item.kind === 'activity') {
+                      if (!compact)
+                        return (
+                          <ActivityFlow
+                            key={item.seq}
+                            items={item.items}
+                            turn={turns.get(item.turnId)}
+                            agentId={agentId}
+                            progress={progress}
+                          />
+                        );
+                      const turn = turns.get(item.turnId);
+                      const hasTurnEnd = group.items.some(
+                        (section) => section.kind === 'turn-end' && section.turnId === item.turnId,
+                      );
+                      if (turn?.endedAt !== undefined) {
+                        // 同组过程收进回执，用户输入之前的片段以原位置保留阅读上下文。
+                        if (hasTurnEnd) return null;
+                        const { rows } = readingWindow(item.items, false, turn.finalEffectId);
+                        if (!rows.length) return null;
+                        const body = (
+                          <ProcessRows key={item.seq} items={rows} plans={plans} ended />
+                        );
+                        if (!item.activity) return body;
+                        return (
+                          <div key={item.seq} className="activity-stage">
+                            <p className="activity-stage-title">{item.activity.name}</p>
+                            {body}
+                          </div>
+                        );
+                      }
+                      // 阶段边界已由提交事实确定，渲染直接沿用，避免相同目标 ID 合并不同的进入记录。
+                      const settled = Boolean(item.activity?.settled);
                       return (
-                        <ActivityFlow
+                        <LiveActivity
                           key={item.seq}
                           items={item.items}
-                          turn={turns.get(item.turnId)}
+                          activity={item.activity}
+                          plan={taskPlansByTurn.get(item.turnId)}
+                          settled={settled}
+                          current={!settled && group === currentGroup && item === last}
+                          active={active}
+                          waitingCard={Boolean(pendingInteraction)}
+                          finalEffectId={turn?.finalEffectId}
                           agentId={agentId}
                           progress={progress}
+                          plans={plans}
+                          cancelling={Boolean(cancellingTurnId)}
+                          paused={executionPaused}
                         />
                       );
-                    const turn = turns.get(item.turnId);
-                    const hasTurnEnd = group.items.some(
-                      (section) => section.kind === 'turn-end' && section.turnId === item.turnId,
-                    );
-                    if (turn?.endedAt !== undefined) {
-                      // 终态下的过程统一归档进 Turn 终态摘要栏，不在对话流中散落平铺。
-                      if (hasTurnEnd) return null;
-                      const { rows } = readingWindow(item.items, false, turn.finalEffectId);
-                      if (!rows.length) return null;
-                      const body = <ProcessRows key={item.seq} items={rows} plans={plans} ended />;
-                      if (!item.activity) return body;
+                    }
+                    if (item.kind === 'user')
                       return (
-                        <div key={item.seq} className="activity-stage">
-                          <p className="activity-stage-title">{item.activity.name}</p>
-                          {body}
+                        <Message
+                          role="user"
+                          key={item.seq}
+                          header={
+                            item.label !== '发送' ? (
+                              <span className="input-kind">
+                                {item.label === '引导' ? '补充当前任务' : '排队下一任务'}
+                              </span>
+                            ) : undefined
+                          }
+                          actions={
+                            <>
+                              <time dateTime={new Date(item.at).toISOString()}>
+                                {new Date(item.at).toLocaleTimeString([], {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </time>
+                              <CopyMessageButton text={item.text} label="消息" />
+                            </>
+                          }
+                        >
+                          {item.text && <span>{item.text}</span>}
+                          {item.images?.map((image, imageIndex) => {
+                            const src = `data:${image.mediaType};base64,${image.data}`;
+                            const alt = `用户图片 ${imageIndex + 1}`;
+                            return (
+                              <Button
+                                key={imageIndex}
+                                variant="ghost"
+                                className="user-image-trigger"
+                                aria-label={`查看大图：${alt}`}
+                                title="点击查看原图"
+                                onClick={() => setPreviewImage({ src, alt })}
+                              >
+                                <img src={src} alt={alt} />
+                              </Button>
+                            );
+                          })}
+                        </Message>
+                      );
+                    if (item.kind === 'notice') {
+                      return (
+                        <p key={item.seq} className={`conversation-notice ${item.tone}`}>
+                          {item.text}
+                        </p>
+                      );
+                    }
+                    const turn = turns.get(item.turnId);
+                    if (item.kind === 'turn-start')
+                      return compact ? (
+                        <span id={`turn-${item.turnId}`} key={item.seq} />
+                      ) : (
+                        <div className="turn-boundary" id={`turn-${item.turnId}`} key={item.seq}>
+                          <span>任务 {item.turnId.split(':t').at(-1)}</span>
+                          {item.note && <span>{item.note}</span>}
                         </div>
                       );
-                    }
-                    // 同一个活动内连续的活动片段合并，仅当显式切换工作目标（activityId 变化）时分成多个活动行。
-                    if (itemIndex < mergedUntil) return null;
-                    let end = itemIndex;
-                    for (let next = itemIndex + 1; next < group.items.length; next++) {
-                      const section = group.items[next]!;
-                      if (section.kind !== 'activity' || section.turnId !== item.turnId) break;
-                      if (section.activity?.activityId !== item.activity?.activityId) break;
-                      end = next;
-                    }
-                    mergedUntil = end + 1;
-                    const merged = group.items.slice(itemIndex, end + 1);
-                    const lastSection = merged.at(-1)!;
-                    const lastActivity = lastSection.kind === 'activity' ? lastSection.activity : item.activity;
-                    const settled = Boolean(lastActivity?.settled);
-                    return (
-                      <LiveActivity
-                        key={item.seq}
-                        items={merged.flatMap((section) =>
-                          section.kind === 'activity' ? section.items : [],
-                        )}
-                        activity={lastActivity}
-                        settled={settled}
-                        current={!settled && group === currentGroup && lastSection === last}
-                        active={active}
-                        waitingCard={Boolean(pendingInteraction)}
-                        finalEffectId={turn?.finalEffectId}
-                        agentId={agentId}
-                        progress={progress}
-                        plans={plans}
-                        cancelling={Boolean(cancellingTurnId)}
-                        paused={executionPaused}
-                      />
-                    );
-                  }
-                  if (item.kind === 'user')
-                    return (
-                      <Message
-                        role="user"
-                        key={item.seq}
-                        header={
-                          item.label !== '发送' ? (
-                            <span className="input-kind">
-                              {item.label === '引导' ? '补充当前任务' : '排队下一任务'}
-                            </span>
-                          ) : undefined
-                        }
-                        actions={
-                          <>
-                            <time dateTime={new Date(item.at).toISOString()}>
-                              {new Date(item.at).toLocaleTimeString([], {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </time>
-                            <CopyMessageButton text={item.text} label="消息" />
-                          </>
-                        }
-                      >
-                        {item.text && <span>{item.text}</span>}
-                        {item.images?.map((image, imageIndex) => {
-                          const src = `data:${image.mediaType};base64,${image.data}`;
-                          const alt = `用户图片 ${imageIndex + 1}`;
-                          return (
-                            <Button
-                              key={imageIndex}
-                              variant="ghost"
-                              className="user-image-trigger"
-                              aria-label={`查看大图：${alt}`}
-                              title="点击查看原图"
-                              onClick={() => setPreviewImage({ src, alt })}
-                            >
-                              <img src={src} alt={alt} />
-                            </Button>
-                          );
-                        })}
-                      </Message>
-                    );
-                  if (item.kind === 'notice') {
-                    return (
-                      <p key={item.seq} className={`conversation-notice ${item.tone}`}>
-                        {item.text}
-                      </p>
-                    );
-                  }
-                  const turn = turns.get(item.turnId);
-                  if (item.kind === 'turn-start')
-                    return compact ? (
-                      <span id={`turn-${item.turnId}`} key={item.seq} />
-                    ) : (
-                      <div className="turn-boundary" id={`turn-${item.turnId}`} key={item.seq}>
-                        <span>任务 {item.turnId.split(':t').at(-1)}</span>
-                        {item.note && <span>{item.note}</span>}
-                      </div>
-                    );
-                  if (item.kind === 'turn-end') {
-                    const failed = item.fact.type === 'turn.failed';
-                    const errorMessage =
-                      item.fact.type === 'turn.failed' ? item.fact.data.error.message : '';
-                    const cancelReason =
-                      item.fact.type === 'turn.cancelled' ? item.fact.data.reason : undefined;
-                    const outcome =
-                      item.fact.type === 'turn.completed'
-                        ? 'completed'
-                        : failed
-                          ? 'failed'
-                          : 'cancelled';
-                    const turnEntries = entriesByTurn.get(item.turnId) ?? [];
-                    const answer = turn?.answer ?? '任务已完成。';
-                    if (compact && turn) {
-                      const archivedSections = group.items.filter(
-                        (section): section is Extract<TranscriptSection, { kind: 'activity' }> =>
-                          section.kind === 'activity' && section.turnId === item.turnId,
-                      );
-                      return (
-                        <CompactTurnOutcome
-                          key={item.seq}
+                    if (item.kind === 'turn-end') {
+                      const failed = item.fact.type === 'turn.failed';
+                      const errorMessage =
+                        item.fact.type === 'turn.failed' ? item.fact.data.error.message : '';
+                      const cancelReason =
+                        item.fact.type === 'turn.cancelled' ? item.fact.data.reason : undefined;
+                      const outcome =
+                        item.fact.type === 'turn.completed'
+                          ? 'completed'
+                          : failed
+                            ? 'failed'
+                            : 'cancelled';
+                      const turnEntries = entriesByTurn.get(item.turnId) ?? [];
+                      const answer = turn?.answer ?? '任务已完成。';
+                      if (compact && turn) {
+                        return (
+                          <CompactTurnOutcome
+                            key={item.seq}
+                            outcome={outcome}
+                            turn={turn}
+                            entries={turnEntries}
+                            records={recordsByTurn.get(item.turnId) ?? []}
+                            plans={plans}
+                            answer={answer}
+                            errorMessage={errorMessage}
+                            cancelReason={cancelReason}
+                            onInspectActivity={onInspectActivity}
+                            onDownloadFile={onDownloadFile}
+                          />
+                        );
+                      }
+                      const stats = turn && (
+                        <TurnStats
+                          compact={compact}
+                          onInspectActivity={onInspectActivity}
                           outcome={outcome}
                           turn={turn}
                           entries={turnEntries}
-                          activitySections={archivedSections}
-                          plans={plans}
-                          answer={answer}
-                          errorMessage={errorMessage}
-                          cancelReason={cancelReason}
-                          onInspectActivity={onInspectActivity}
                         />
                       );
-                    }
-                    const stats = turn && (
-                      <TurnStats
-                        compact={compact}
-                        onInspectActivity={onInspectActivity}
-                        outcome={outcome}
-                        turn={turn}
-                        entries={turnEntries}
-                      />
-                    );
-                    // 非精简模式保留完整审计布局。
-                    return (
-                      <div key={item.seq} className="turn-outcome">
-                        {item.fact.type === 'turn.completed' ? (
-                          <FinalAnswer
-                            text={answer}
-                            actions={<CopyMessageButton text={answer} label="答复" />}
-                            results={stats}
-                          />
-                        ) : (
-                          <div>
-                            {stats}
-                            {failed && (
-                              <p className="turn-outcome-reason">
-                                {taskErrorMessage(errorMessage)}
-                              </p>
-                            )}
-                            {!failed &&
-                              cancelReason &&
-                              cancelReason !== 'aborted' &&
-                              cancelReason !== 'user' && (
-                                <p className="turn-outcome-reason">停止原因：{cancelReason}</p>
+                      // 非精简模式保留完整审计布局。
+                      return (
+                        <div key={item.seq} className="turn-outcome">
+                          {item.fact.type === 'turn.completed' ? (
+                            <FinalAnswer
+                              text={answer}
+                              onDownloadFile={onDownloadFile}
+                              actions={<CopyMessageButton text={answer} label="答复" />}
+                              results={stats}
+                            />
+                          ) : (
+                            <div>
+                              {stats}
+                              {failed && (
+                                <p className="turn-outcome-reason">
+                                  {taskErrorMessage(errorMessage)}
+                                </p>
                               )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  }
-                  const entry = item.entry;
-                  // 当前人工操作优先于效果类型展示，推理结果未知时的对账表单也必须可见。
-                  const pending =
-                    pendingInteraction?.turnId === item.turnId &&
-                    pendingInteraction.effectId === entry.effectId;
-                  if (pending)
-                    return (
-                      <div className="timeline-interaction" key={item.seq}>
-                        {pendingInteraction.content}
-                      </div>
-                    );
-                  if (compact && entry.end?.type === 'effect.unknown')
-                    return <OperationCard key={item.seq} entry={entry} />;
-                  if (entry.effectType === 'INFER')
+                              {!failed &&
+                                cancelReason &&
+                                cancelReason !== 'aborted' &&
+                                cancelReason !== 'user' && (
+                                  <p className="turn-outcome-reason">停止原因：{cancelReason}</p>
+                                )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+                    const entry = item.entry;
+                    // 当前人工操作优先于效果类型展示，推理结果未知时的对账表单也必须可见。
+                    const pending =
+                      pendingInteraction?.turnId === item.turnId &&
+                      pendingInteraction.effectId === entry.effectId;
+                    if (pending)
+                      return (
+                        <div className="timeline-interaction" key={item.seq}>
+                          {pendingInteraction.content}
+                        </div>
+                      );
+                    if (compact && entry.end?.type === 'effect.unknown')
+                      return <OperationCard key={item.seq} entry={entry} />;
+                    if (entry.effectType === 'INFER')
+                      return (
+                        <div className="timeline-operation" key={item.seq}>
+                          <ProcessNote
+                            entry={entry}
+                            agentId={agentId}
+                            progress={progress}
+                            final={turn?.finalEffectId === entry.effectId}
+                          />
+                          <OperationCard entry={entry} />
+                        </div>
+                      );
+                    const plan = plans.get(entry.effectId);
+                    // 计划声明不是执行段落：只保留一行轻量事件，完整步骤点击后阅读，当前计划仍在输入区。
+                    if (plan)
+                      return (
+                        <PlanEventRow
+                          key={item.seq}
+                          record={plan}
+                          ended={turn?.endedAt !== undefined}
+                        />
+                      );
+                    if (isHumanInteraction(entry))
+                      return <HumanRecord key={item.seq} entry={entry} />;
+                    if (compact && entry.humanRequest)
+                      return <HumanRecord key={item.seq} entry={entry} command />;
                     return (
                       <div className="timeline-operation" key={item.seq}>
-                        <ProcessNote
-                          entry={entry}
-                          agentId={agentId}
-                          progress={progress}
-                          final={turn?.finalEffectId === entry.effectId}
-                        />
                         <OperationCard entry={entry} />
                       </div>
                     );
-                  const plan = plans.get(entry.effectId);
-                  // 计划声明不是执行段落：只保留一行轻量事件，完整步骤点击后阅读，当前计划仍在输入区。
-                  if (plan)
-                    return (
-                      <PlanEventRow
-                        key={item.seq}
-                        record={plan}
-                        ended={turn?.endedAt !== undefined}
-                      />
-                    );
-                  if (isHumanInteraction(entry))
-                    return <HumanRecord key={item.seq} entry={entry} />;
-                  if (compact && entry.humanRequest)
-                    return <HumanRecord key={item.seq} entry={entry} command />;
-                  return (
-                    <div className="timeline-operation" key={item.seq}>
-                      <OperationCard entry={entry} />
-                    </div>
-                  );
-                })}
-                {/* 运行中的计划与当前操作同处工作区末尾，随进度原地更新；结束后未完成的声明从过程里的计划行查看。 */}
-                {compact && group === currentGroup && active && (
-                  <CurrentPlan events={events} turnId={group.id} />
-                )}
-                {/* 阶段提示属于当前工作轮，避免落在整轮外侧叠加底部留白。 */}
-                {(!compact || last?.kind !== 'activity') && status}
-              </AgentTurn>
-            );
-          })}
-          {pendingInteraction && !pendingLocated && (
-            <div className="timeline-interaction">
-              <p className="execution-muted">当前询问的起始记录尚未加载。</p>
-              {pendingInteraction.content}
-            </div>
-          )}
-        </div>
+                  })}
+                  {/* 运行中的声明在本轮末尾原地更新，终态通过独立计划行回看最后一次声明。 */}
+                  {compact && group === currentGroup && active && (
+                    <CurrentPlan events={events} turnId={group.id} />
+                  )}
+                  {/* 阶段提示属于当前工作轮，避免落在整轮外侧叠加底部留白。 */}
+                  {(!compact || last?.kind !== 'activity') && status}
+                </AgentTurn>
+              );
+            })}
+            {pendingInteraction && !pendingLocated && (
+              <div className="timeline-interaction">
+                <p className="execution-muted">当前询问的起始记录尚未加载。</p>
+                {pendingInteraction.content}
+              </div>
+            )}
+          </div>
         </InspectChanges.Provider>
       </OpenWorkspaceFile.Provider>
     </TimelineClock.Provider>
@@ -695,52 +721,37 @@ function processActivityTitle(items: readonly ActivityItem[]): string {
   return `已执行 ${calls.length} 项操作`;
 }
 
-/** 为运行中单行标题生成简短动作摘要，避免把整段 Shell 脚本或长路径直接撑爆标题栏。 */
+/** 计划轮次的行内标题只给当前操作和短目标：文件取文件名，命令取可执行名，不出现绝对路径。 */
 function shortLiveAction(entry: EffectEntry): string {
   const display = operationDisplay(entry);
-  if (entry.effect?.type === 'CALL') {
-    const cap = entry.effect.target.capabilityId;
-    if (cap === 'shell') return '正在执行命令';
-    if (['read', 'read-resource', 'write', 'edit'].includes(cap) && display.target) {
-      const name = display.target.split(/[\\/]/).filter(Boolean).at(-1) ?? display.target;
-      return `${display.title} ${name}`;
-    }
-    if (['glob', 'grep', 'search', 'list'].includes(cap)) {
-      return display.title;
-    }
+  if (entry.effect?.type === 'CALL_BATCH') {
+    return `${display.title} ${entry.effect.calls.length} 项`;
   }
-  return display.title;
-}
-
-/** 单步操作超过阈值（默认 2 秒）才在右侧提示当前子状态，避免毫秒级调用造成文字闪烁。 */
-function useLongOperation(startedAt: number | undefined, active: boolean, thresholdMs = 2000) {
-  const [long, setLong] = useState(() =>
-    Boolean(active && startedAt !== undefined && Date.now() - startedAt >= thresholdMs),
-  );
-  useEffect(() => {
-    if (!active || startedAt === undefined) {
-      setLong(false);
-      return;
-    }
-    const remaining = thresholdMs - (Date.now() - startedAt);
-    if (remaining <= 0) {
-      setLong(true);
-      return;
-    }
-    setLong(false);
-    const timer = setTimeout(() => setLong(true), remaining);
-    return () => clearTimeout(timer);
-  }, [startedAt, active, thresholdMs]);
-  return long;
+  if (display.title === '执行命令') {
+    const head = display.primary.split(/\s+/)[0]?.split(/[\\/]/).at(-1);
+    return head ? `执行命令 ${head}` : '执行命令';
+  }
+  const verbs: Record<string, string> = {
+    读取文件: '读取',
+    编辑文件: '编辑',
+    写入文件: '写入',
+    浏览目录: '浏览',
+    搜索内容: '搜索',
+    查找文件: '查找',
+  };
+  const verb = verbs[display.title];
+  if (verb) return display.primary ? `${verb} ${display.primary}` : verb;
+  return display.primary ? `${display.title} ${display.primary}` : display.title;
 }
 
 /**
- * 运行中的整轮只占一行：标题取最近的模型进展，没有进展时取稳定的任务动作；
- * 右侧显示整段活动的累计耗时，仅在单步超过 2 秒或需关注时补充子状态，点击展开全部过程。
- * 只有仍等待用户处理的记录才留在这一行之外，已回答的询问与已授权的命令回到行内原位。
+ * 运行中的整轮只占一行：标题只表达进度，按固定优先级取第一命中——紧急状态、task 声明、
+ * plan 当前步骤的执行内容、默认状态；模型推理正文（含流式预览）不进入这一行，只在展开区与正式消息中阅读。
+ * 右侧只保留需关注提示与耗时。只有仍等待用户处理的记录才留在这一行之外，已回答的询问与已授权的命令回到行内原位。
  */
 function LiveActivity({
   items,
+  plan,
   activity,
   settled = false,
   current,
@@ -755,6 +766,7 @@ function LiveActivity({
 }: {
   items: readonly ActivityItem[];
   activity?: ActivityStage;
+  plan?: TaskPlan;
   settled?: boolean;
   current: boolean;
   active: boolean;
@@ -781,7 +793,7 @@ function LiveActivity({
     [items, live, finalEffectId],
   );
   const [open, setOpen] = useState(false);
-  // 流式正文尚未提交：由标题原位承接，展开区末尾给出完整预览，不留下空段落。
+  // 流式正文不进入运行行：仅在展开区末尾给出完整预览，折叠时只保留进度状态。
   const streaming =
     live &&
     stage.current?.effectType === 'INFER' &&
@@ -792,46 +804,38 @@ function LiveActivity({
     streaming && latest?.kind === 'effect' && latest.entry === stage.current
       ? rows.slice(0, -1)
       : rows;
-  const committed = [...rows]
-    .reverse()
-    .find(
-      (item) =>
-        item.kind === 'effect' &&
-        item.entry.effectType === 'INFER' &&
-        !item.entry.reviewCandidate &&
-        publicProgress(item.entry),
-    );
-  const prose =
-    streaming && stage.frame
-      ? stage.frame.content
-      : committed?.kind === 'effect'
-        ? publicProgress(committed.entry)
-        : undefined;
-  const latestTool = [...rows]
-    .reverse()
-    .find(
-      (item) =>
-        item.kind === 'effect' &&
-        item.entry.effectType !== 'INFER' &&
-        !isPlanDeclaration(item.entry),
-    );
-  const stableFallbackTitle = (() => {
-    if (!live) return processActivityTitle(rows);
-    // 工具执行中或工具刚结束回到推理时，使用简短动作摘要（不把整段命令塞进单行标题）。
-    if (stage.current && stage.current.effectType !== 'INFER') {
-      return stage.current.effect?.type === 'CALL_BATCH'
+  // 运行行标题只表达进度，不承接模型推理正文：
+  // 紧急状态 > task 声明 > plan 当前步骤的执行内容 > 默认状态。
+  // 模型原话（含流式预览）只在展开区与正式消息中阅读，避免上一句话长期挂在活动行。
+  const urgentStatus =
+    cancelling || paused || stage.frame?.phase === 'interrupted' || Boolean(stage.compaction);
+  // 计划的执行内容只在轮次仍在进行、且当前确实在跑工具时出现；思考与等待仍给默认状态。
+  const planActive = Boolean(plan && plan.steps.some((step) => step.status !== 'completed'));
+  const planAction =
+    live &&
+    planActive &&
+    stage.current &&
+    !stage.current.end &&
+    stage.current.effectType !== 'INFER' &&
+    !isPlanDeclaration(stage.current) &&
+    !isActivityDeclaration(stage.current)
+      ? shortLiveAction(stage.current)
+      : undefined;
+  const taskTitle = activity ? activity.status || activity.name : undefined;
+  // 默认状态只给通用阶段：有具体工具时用「进行中 · 执行命令」这类短语，不携带目标、参数或路径；
+  // 批量只读保留批次与项数，因为它只表达规模，不泄露具体文件。
+  const genericTitle =
+    stage.current && stage.current.effectType !== 'INFER' && stage.action
+      ? stage.current.effect?.type === 'CALL_BATCH'
         ? stage.text
-        : shortLiveAction(stage.current);
-    }
-    if (stage.current?.effectType === 'INFER' && latestTool?.kind === 'effect') {
-      return shortLiveAction(latestTool.entry);
-    }
-    return stage.text;
-  })();
-  // 已固化活动优先显示工作目标名称；运行中优先显示模型声明的 Activity status，未声明时回退到公开进展或当前动作。
-  const title = settled && activity
-    ? activity.name
-    : activity?.status || prose?.replace(/\s+/g, ' ').trim() || stableFallbackTitle;
+        : `${stage.state?.label ?? '进行中'} · ${stage.action.title}`
+      : stage.text;
+  const title =
+    settled && activity
+      ? activity.name
+      : live && urgentStatus
+        ? stage.text
+        : taskTitle || planAction || (live ? genericTitle : processActivityTitle(rows));
   const attention = useMemo(() => processAttentionLabel(rows), [rows]);
   // 转圈只表示仍在推进；等待确认、停止中对账与压缩失败的阶段用静态图标。
   const advancing =
@@ -864,37 +868,19 @@ function LiveActivity({
     !stage.current.suspendedReason
       ? (activityStartedAt ?? stage.current.startedAt)
       : undefined;
-  const currentStepStartedAt =
-    stage.current && !stage.current.end ? stage.current.startedAt : undefined;
-  const isLongStep = useLongOperation(currentStepStartedAt, live && !paused && !cancelling);
-  const urgentStatus =
-    paused || cancelling || stage.tone === 'is-error' || Boolean(stage.compaction?.waiting);
-  // 右侧仅在流式未提交、异常/暂停等紧急态，或单步耗时超过 2 秒时补充当前子状态。
-  const statusNote: ReactNode =
-    live &&
-    !waitingCard &&
-    ((prose && streaming && stage.frame) || (prose && urgentStatus) || isLongStep) ? (
-      <span
-        className={
-          stage.compaction?.waiting && !cancelling && !paused ? 'ui-shimmer-text' : undefined
-        }
-      >
-        {prose && streaming && stage.frame ? previewState(stage.frame) : stage.text}
-      </span>
-    ) : null;
 
   return (
     <Trace density="compact" className="activity-live">
       <TraceCollapsible open={open} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>
-          <TraceLine status={attention ? 'warning' : undefined}>
+          <TraceLine status={attention ? 'warning' : advancing ? 'running' : undefined}>
             {settled ? (
               <TraceIcon>
                 <Icon name="check" size="sm" />
               </TraceIcon>
             ) : advancing ? (
               <TraceIcon>
-                <Spinner size="xs" aria-hidden="true" />
+                <Spinner size="xs" variant="dot" aria-hidden="true" />
               </TraceIcon>
             ) : (
               live &&
@@ -904,6 +890,8 @@ function LiveActivity({
                 </TraceIcon>
               )
             )}
+            <TraceTitle title={title}>{title}</TraceTitle>
+            {attention && <TraceDescription data-tone="error">{attention}</TraceDescription>}
             {(settledDuration !== undefined || elapsed !== undefined) && (
               <TraceDescription className="activity-live-elapsed">
                 {settledDuration !== undefined ? (
@@ -911,13 +899,6 @@ function LiveActivity({
                 ) : (
                   <TimelineDuration startedAt={elapsed!} />
                 )}
-              </TraceDescription>
-            )}
-            <TraceTitle title={title}>{title}</TraceTitle>
-            {statusNote && <TraceDescription>{statusNote}</TraceDescription>}
-            {attention && (
-              <TraceDescription data-tone="error">
-                {statusNote ? `· ${attention}` : attention}
               </TraceDescription>
             )}
           </TraceLine>
@@ -1081,12 +1062,15 @@ function CopyMessageButton({ text, label }: { text: string; label: string }) {
     const timer = window.setTimeout(() => setStatus('idle'), 1800);
     return () => window.clearTimeout(timer);
   }, [status]);
+  // 空闲态保持固定图标按钮尺寸；出现反馈文案时切换为 xs 自适应宽度，避免文字溢出遮挡相邻操作按钮。
+  const hasFeedback = status !== 'idle';
   const tip =
     status === 'copied' ? '已复制' : status === 'error' ? '复制失败，点击重试' : `复制${label}`;
   return (
     <MessageAction
-      size="icon-sm"
+      size={hasFeedback ? 'xs' : 'icon-sm'}
       className="message-copy"
+      data-status={status}
       tooltip={tip}
       aria-label={
         status === 'copied'
@@ -1167,31 +1151,36 @@ function CompactTurnOutcome({
   outcome,
   turn,
   entries,
-  activitySections,
+  records,
   plans,
   answer,
   errorMessage,
   cancelReason,
   onInspectActivity,
+  onDownloadFile,
 }: {
   outcome: 'completed' | 'failed' | 'cancelled';
   turn: TurnPresentation;
   entries: EffectEntry[];
-  activitySections: Extract<TranscriptSection, { kind: 'activity' }>[];
+  records: readonly TurnRecordSection[];
   plans: Map<string, PlanRecord>;
   answer: string;
   errorMessage: string;
   cancelReason?: string;
   onInspectActivity?(): void;
+  onDownloadFile?(path: string): Promise<Blob>;
 }) {
   const [openSection, setOpenSection] = useState<'interactions' | 'plan' | 'records' | null>(null);
-  const toggleSection = (section: 'interactions' | 'plan' | 'records') =>
+  const toggleSection = (section: 'interactions' | 'records') =>
     setOpenSection((current) => (current === section ? null : section));
 
   const latestPlan = useMemo(() => {
     for (let index = entries.length - 1; index >= 0; index--) {
       const record = plans.get(entries[index]!.effectId);
-      if (record) return record.kind === 'created' || record.kind === 'snapshot' ? record.versions.at(-1)! : record.plan;
+      if (record)
+        return record.kind === 'created' || record.kind === 'snapshot'
+          ? record.versions.at(-1)!
+          : record.plan;
     }
     return undefined;
   }, [entries, plans]);
@@ -1203,26 +1192,36 @@ function CompactTurnOutcome({
     () => entries.filter((entry) => isHumanInteraction(entry) || Boolean(entry.humanRequest)),
     [entries],
   );
-  const unknownCount = useMemo(
-    () => entries.filter((entry) => entry.end?.type === 'effect.unknown').length,
-    [entries],
-  );
-  const failedToolCount = useMemo(
-    () =>
-      entries.filter(
-        (entry) => entry.effectType !== 'INFER' && operationState(entry).tone === 'error',
-      ).length,
-    [entries],
-  );
+  // 阶段声明的失败只影响展示，终态关注项统计仍保留业务操作与推理的真实异常。
+  const { unknownCount, failedToolCount } = useMemo(() => {
+    let unknownCount = 0;
+    let failedToolCount = 0;
+    for (const entry of entries) {
+      if (isActivityDeclaration(entry)) continue;
+      if (entry.end?.type === 'effect.unknown') unknownCount += 1;
+      if (entry.effectType !== 'INFER' && operationState(entry).tone === 'error') {
+        failedToolCount += 1;
+      }
+    }
+    return { unknownCount, failedToolCount };
+  }, [entries]);
   const hasFileChanges = useMemo(() => taskChanges(entries).length > 0, [entries]);
-  const hasRecords = useMemo(
-    () =>
-      turn.operations > 0 ||
-      activitySections.some(
-        (section) => readingWindow(section.items, false, turn.finalEffectId).rows.length > 0,
-      ),
-    [turn.operations, turn.finalEffectId, activitySections],
-  );
+  // 数字与展开区共用这份投影。普通批次按展开的子调用计数，独立的未知记录仍占一行。
+  const operationCount = useMemo(() => {
+    let count = 0;
+    for (const section of records) {
+      const items = section.kind === 'activity' ? section.items : [section];
+      for (const item of items) {
+        if (item.kind !== 'effect' || item.entry.effectType === 'INFER') continue;
+        const effect = item.entry.effect;
+        const isStandaloneUnknown =
+          section.kind === 'effect' && item.entry.end?.type === 'effect.unknown';
+        count += effect?.type === 'CALL_BATCH' && !isStandaloneUnknown ? effect.calls.length : 1;
+      }
+    }
+    return count;
+  }, [records]);
+  const hasRecords = records.length > 0;
   const isPartial =
     outcome === 'completed' &&
     ((latestPlan && planCompleted < planTotal) || failedToolCount > 0 || unknownCount > 0);
@@ -1283,8 +1282,13 @@ function CompactTurnOutcome({
       ? durationText(turn.endedAt - turn.startedAt)
       : undefined;
 
-  const copyText = outcome === 'completed' ? answer : [reasonText, lastProse].filter(Boolean).join('\n\n');
+  const copyText =
+    outcome === 'completed' ? answer : [reasonText, lastProse].filter(Boolean).join('\n\n');
 
+  // 终态正文与操作栏之间只展示已确认的文件，停止和失败也保留此前的写入。
+  const changes = hasFileChanges && (
+    <TaskInsights entries={entries} complete={turn.startedAt !== undefined} />
+  );
   return (
     <div className="turn-outcome turn-outcome-unified">
       {!pureQuestion && (
@@ -1304,20 +1308,6 @@ function CompactTurnOutcome({
               <Icon name="chevron-right" size="xs" className="turn-outcome-chip-chevron" />
             </button>
           )}
-          {latestPlan && (
-            <button
-              type="button"
-              className="turn-outcome-chip"
-              aria-expanded={openSection === 'plan'}
-              onClick={() => toggleSection('plan')}
-            >
-              <Icon name="list" size="xs" />
-              <span>
-                计划 {planCompleted}/{planTotal}
-              </span>
-              <Icon name="chevron-right" size="xs" className="turn-outcome-chip-chevron" />
-            </button>
-          )}
           {hasRecords && (
             <button
               type="button"
@@ -1326,7 +1316,7 @@ function CompactTurnOutcome({
               onClick={() => toggleSection('records')}
             >
               <Icon name="terminal" size="xs" />
-              <span>{turn.operations > 0 ? `${turn.operations} 项操作` : '执行记录'}</span>
+              <span>{operationCount > 0 ? `${operationCount} 项操作` : '执行记录'}</span>
               <Icon name="chevron-right" size="xs" className="turn-outcome-chip-chevron" />
             </button>
           )}
@@ -1334,59 +1324,63 @@ function CompactTurnOutcome({
         </div>
       )}
 
+      {latestPlan && (
+        <Plan
+          title={`计划 · ${latestPlan.title}`}
+          icon={<Icon name={planCompleted === planTotal ? 'check' : 'list'} size="sm" />}
+          explanation={latestPlan.explanation}
+          open={openSection === 'plan'}
+          onOpenChange={(open) => setOpenSection(open ? 'plan' : null)}
+          executionStopped
+          steps={latestPlan.steps.map((step, index) => ({
+            id: `${index}`,
+            text: step.text,
+            status: step.status === 'in_progress' ? 'running' : step.status,
+          }))}
+        />
+      )}
+
       {openSection === 'interactions' && (
         <div className="turn-outcome-drawer">
           {humanEntries.map((entry) => (
-            <HumanRecord
-              key={entry.effectId}
-              entry={entry}
-              command={!isHumanInteraction(entry)}
-            />
+            <HumanRecord key={entry.effectId} entry={entry} command={!isHumanInteraction(entry)} />
           ))}
-        </div>
-      )}
-
-      {openSection === 'plan' && latestPlan && (
-        <div className="turn-outcome-drawer">
-          <Plan
-            title={`计划 ${planCompleted}/${planTotal} · ${latestPlan.title}`}
-            icon={<Icon name={planCompleted === planTotal ? 'check' : 'list'} size="sm" />}
-            defaultOpen
-            executionStopped
-            showProgress={false}
-            showStepStatus={false}
-            steps={latestPlan.steps.map((step, index) => ({
-              id: `${index}`,
-              text: step.text,
-              status: step.status === 'in_progress' ? 'running' : step.status,
-            }))}
-          >
-            {latestPlan.explanation && <p className="plan-explanation">{latestPlan.explanation}</p>}
-          </Plan>
         </div>
       )}
 
       {openSection === 'records' && (
         <div className="turn-outcome-drawer">
-          {(() => {
-            const titledActivities = new Set<string>();
-            return activitySections.map((section) => {
-              const { rows } = readingWindow(section.items, false, turn.finalEffectId);
-              if (!rows.length) return null;
-              const body = <ProcessRows key={section.seq} items={rows} plans={plans} ended />;
-              const activity = section.activity;
-              if (!activity || titledActivities.has(activity.activityId)) return body;
-              titledActivities.add(activity.activityId);
-              return (
-                <div key={section.seq} className="activity-stage">
-                  <p className="activity-stage-title">{activity.name}</p>
-                  {activity.summary && <p className="activity-notice">{activity.summary}</p>}
-                  {body}
-                </div>
-              );
-            });
-          })()}
-          {turn.operations > 0 && onInspectActivity && (
+          <ScrollArea className="conversation-tool-scroll" aria-label="执行记录">
+            {(() => {
+              // 只合并同一次进入目标的标题，A → B → A 仍须显示三次标题。
+              const titledActivities = new Set<number>();
+              return records.map((section) => {
+                if (section.kind === 'effect') {
+                  const { entry } = section;
+                  if (entry.end?.type === 'effect.unknown') {
+                    return <OperationCard key={section.seq} entry={entry} />;
+                  }
+                  return (
+                    <ProcessRows key={section.seq} items={[section]} plans={plans} ended flat />
+                  );
+                }
+                const body = (
+                  <ProcessRows key={section.seq} items={section.items} plans={plans} ended flat />
+                );
+                const activity = section.activity;
+                if (!activity || titledActivities.has(activity.seq)) return body;
+                titledActivities.add(activity.seq);
+                return (
+                  <div key={section.seq} className="activity-stage">
+                    <p className="activity-stage-title">{activity.name}</p>
+                    {activity.summary && <p className="activity-notice">{activity.summary}</p>}
+                    {body}
+                  </div>
+                );
+              });
+            })()}
+          </ScrollArea>
+          {operationCount > 0 && onInspectActivity && (
             <div className="turn-outcome-drawer-footer">
               <Button variant="link" size="xs" onClick={onInspectActivity}>
                 查看全部活动
@@ -1400,6 +1394,8 @@ function CompactTurnOutcome({
         {outcome === 'completed' ? (
           <FinalAnswer
             text={answer}
+            onDownloadFile={onDownloadFile}
+            results={changes}
             actions={<OutcomeActions text={copyText} label="答复" endedAt={turn.endedAt} />}
           />
         ) : (
@@ -1411,6 +1407,7 @@ function CompactTurnOutcome({
                 执行过程中有 {unknownCount} 项操作的结果无法确认，原操作是否生效仍需核实。
               </p>
             )}
+            {changes}
             <div className="turn-outcome-actions">
               <OutcomeActions text={copyText} label="结果" endedAt={turn.endedAt} />
             </div>
@@ -1418,7 +1415,6 @@ function CompactTurnOutcome({
         )}
       </div>
 
-      <TaskInsights entries={entries} complete={turn.startedAt !== undefined} />
     </div>
   );
 }
@@ -1439,7 +1435,9 @@ function TurnStats({
 }) {
   const attention = entries.filter(
     (entry) =>
-      entry.effectType !== 'INFER' && ['error', 'warning'].includes(operationState(entry).tone),
+      entry.effectType !== 'INFER' &&
+      !isActivityDeclaration(entry) &&
+      ['error', 'warning'].includes(operationState(entry).tone),
   );
   const hasFileChanges = taskChanges(entries).length > 0;
   // 简版纯问答（无工具调用、无文件改动、无异常）不额外渲染底部完成栏，避免打断阅读节奏。
@@ -1613,18 +1611,23 @@ function PlanEventRow({
 }) {
   const plan = kind === 'created' || kind === 'snapshot' ? versions.at(-1)! : declaration;
   if (kind === 'progress') return null;
-  const completed = plan.steps.filter((step) => step.status === 'completed').length;
-  const complete = completed === plan.steps.length;
+  const complete = plan.steps.every((step) => step.status === 'completed');
+  const label =
+    kind === 'revised'
+      ? '已调整计划'
+      : kind === 'snapshot'
+        ? '已加载计划声明'
+        : complete
+          ? '计划已完成'
+          : '已创建计划';
   return (
-    <Trace density="compact" aria-label="计划事件">
+    <div className="plan-event" aria-label="计划事件">
       <Plan
-        title={`${ended && !complete ? `计划 ${completed}/${plan.steps.length}` : complete && kind !== 'revised' ? '计划已完成' : kind === 'created' ? '已创建计划' : kind === 'snapshot' ? '已加载计划声明' : '已调整计划'} · ${declaration.title}`}
-        description={undefined}
+        title={`${label} · ${declaration.title}`}
+        explanation={plan.explanation}
         icon={<Icon name={complete ? 'check' : 'list'} size="sm" />}
         defaultOpen={!ended && !complete}
         executionStopped={ended}
-        showProgress={false}
-        showStepStatus={false}
         steps={plan.steps.map((step, index) => ({
           id: `${index}`,
           text: step.text,
@@ -1632,7 +1635,6 @@ function PlanEventRow({
         }))}
       >
         {kind === 'snapshot' && <p>创建及更早的声明尚未加载。</p>}
-        {plan.explanation && <p className="plan-explanation">{plan.explanation}</p>}
         {kind === 'created' && versions.length > 1 && (
           <PlanHistory
             versions={versions.map((version) => ({
@@ -1665,7 +1667,7 @@ function PlanEventRow({
             <p>前一版声明尚未加载。</p>
           ))}
       </Plan>
-    </Trace>
+    </div>
   );
 }
 
@@ -1824,14 +1826,18 @@ function ExecutionStatus({
     state?.tone !== 'error'
   )
     return null;
+  const shimmering =
+    stage.tone === 'is-active' && !paused && !cancelling && frame?.phase !== 'interrupted';
   return (
     <div className={`execution-stage-footer ${stage.tone}`} role="status">
-      {stage.tone === 'is-active' && !paused && !cancelling && frame?.phase !== 'interrupted' ? (
-        <Spinner size="xs" />
+      {shimmering ? (
+        <Spinner size="xs" variant="dot" />
       ) : (
         <Icon name={stage.tone === 'is-active' ? 'spark' : 'alert'} size="sm" />
       )}
-      <span title={stage.text}>{stage.text}</span>
+      <span title={stage.text} className={shimmering ? 'ui-shimmer-text' : undefined}>
+        {stage.text}
+      </span>
       {(action || current?.effectType === 'INFER') &&
         current?.startedAt !== undefined &&
         !current.end &&

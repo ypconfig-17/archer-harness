@@ -3,6 +3,22 @@
  * 保证任何入口（显式链接、自动链接、图片）都过同一套判断。
  */
 
+import { isWorkspaceDownloadPath } from '@archer/contracts';
+
+/** 逐段解码工作区链接，保留 Unicode 文件名，拒绝被编码的路径分隔符。 */
+export function workspaceDownloadPath(url: string): string | undefined {
+  const prefix = 'workspace:/';
+  if (!url.startsWith(prefix) || /[?#]/.test(url)) return undefined;
+  try {
+    const segments = url.slice(prefix.length).split('/').map(decodeURIComponent);
+    if (segments.some((segment) => segment.includes('/'))) return undefined;
+    const path = segments.join('/');
+    return isWorkspaceDownloadPath(path) ? path : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** 链接只允许绝对 HTTP(S)；其余协议与相对地址返回空串，由渲染层降级为纯文本。 */
 export function sanitizeLinkUrl(url: string): string {
   try {

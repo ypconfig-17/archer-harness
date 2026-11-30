@@ -49,7 +49,8 @@ import { SessionOverview } from '../panels/SessionOverview';
 import { ApiError } from '@archer/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { type CommandMode } from '@archer/contracts';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { client } from '../../lib/api';
 import { useSessionRemoval } from '../navigation/SessionRemoval';
 import {
   useAbortAgent,
@@ -97,6 +98,10 @@ export function AgentDetail({
   onNew(): void;
 }) {
   const queryClient = useQueryClient();
+  const downloadFile = useCallback(
+    (path: string) => client.downloadWorkspaceFile(agentId, path),
+    [agentId],
+  );
   const stateQuery = useAgentState(agentId);
   const [reconnectVersion, setReconnectVersion] = useState(0);
   const eventWindow = useAgentEvents(agentId, stateQuery.data?.seq, reconnectVersion);
@@ -858,6 +863,7 @@ export function AgentDetail({
                       {(events.length > 0 || state.seq === 0) && (
                         <EventTimeline
                           compact
+                          onDownloadFile={state.workspace ? downloadFile : undefined}
                           onInspectActivity={() => setCenterView('activity')}
                           // 每次点击都生成新的定位对象，读同一文件也能重新聚焦右侧阅读区。
                           onInspectChanges={(turnId, path) => {

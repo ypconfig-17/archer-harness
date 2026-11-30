@@ -159,24 +159,8 @@
   font: var(--type-ui);
 }
 
-.archer-activity-group,
-.archer-plan {
+.archer-activity-group {
   margin-block: var(--space-3);
-}
-.archer-plan [data-slot="progress"] {
-  margin-block: var(--space-2) var(--space-3);
-}
-.archer-plan [data-slot="progress-track"] {
-  background: var(--border-soft);
-}
-.archer-plan [data-slot="progress-indicator"] {
-  background: var(--accent);
-}
-.archer-plan.is-completed [data-slot="progress-indicator"] {
-  background: var(--success);
-}
-.archer-plan .ui-trace-line[data-plan-status="completed"] > .ui-trace-icon {
-  color: var(--success);
 }
 .ui-reasoning-text {
   white-space: pre-wrap;
@@ -221,11 +205,12 @@
   font: var(--type-ui);
 }
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger {
-  min-height: 0;
-  width: auto;
-  max-width: none;
-  margin-inline: calc(var(--space-2) * -1);
-  padding-inline: var(--space-2);
+  min-height: 32px;
+  width: 100%;
+  max-width: 100%;
+  margin-inline: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-control, 8px);
   font: var(--type-ui);
 }
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger > .ui-trace-line {
@@ -308,9 +293,12 @@
 }
 
 /* 紧凑并非缩小文字：动作与目标采用 13px 导航刻度拉开色阶，行尾辅助指标降一级。 */
-.ui-trace[data-density="compact"] .ui-trace-line,
-.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger {
+.ui-trace[data-density="compact"] .ui-trace-line {
   min-height: 28px;
+  font: var(--type-navigation);
+}
+.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger {
+  min-height: 32px;
   font: var(--type-navigation);
 }
 .ui-trace[data-density="compact"] .ui-trace-line[data-status="pending"] {
@@ -321,55 +309,6 @@
 }
 .ui-trace[data-density="compact"] .ui-trace-description[data-tone] {
   font: var(--type-caption);
-}
-
-/* 版本记录与当前步骤分层；长文本折行，状态保持独立列，不以裸列表重复铺满正文。 */
-.ui-plan-history {
-  margin-top: var(--space-4);
-}
-.ui-plan-history .ui-trace > .ui-trace-collapsible + .ui-trace-collapsible {
-  margin-top: var(--space-3);
-}
-.ui-plan-version-title {
-  margin: 0 0 var(--space-3);
-  color: var(--text);
-  font: var(--type-ui);
-  font-weight: var(--weight-medium);
-}
-.ui-plan-version-steps {
-  display: grid;
-  gap: var(--space-3);
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.ui-plan-version-steps > li {
-  display: grid;
-  grid-template-columns: var(--icon-small) minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--space-2);
-  color: var(--secondary);
-  font: var(--type-ui);
-}
-.ui-plan-version-steps > li > span {
-  overflow-wrap: anywhere;
-}
-.ui-plan-version-steps small {
-  color: var(--muted);
-  font: var(--type-caption);
-}
-@media (max-width: 560px) {
-  .ui-plan-version-steps > li {
-    grid-template-columns: var(--icon-small) minmax(0, 1fr);
-  }
-  .ui-plan-version-steps small {
-    grid-column: 2;
-  }
-}
-
-/* 终态计划保留未完成声明，但不再用运行颜色和动画表示仍在执行。 */
-.ui-trace-line[data-plan-status="stopped"] {
-  color: var(--muted);
 }
 
 .ui-trace-action.cn-button {

@@ -19,6 +19,7 @@ import {
   TestResults,
   Task,
   Tool,
+  Spinner,
 } from '../../packages/ui/src/index';
 
 it('计划默认折叠并显示声明比例，空计划不产生无效进度', () => {
@@ -28,12 +29,14 @@ it('计划默认折叠并显示声明比例，空计划不产生无效进度', (
       steps: [{ id: 'one', text: '读取事件', status: 'completed' }],
     }),
   );
-  expect(html).toContain('is-completed');
+  expect(html).toContain('data-slot="trace-collapsible-trigger"');
+  expect(html).toContain('data-slot="trace-collapsible-content"');
+  expect(html).toContain('aria-expanded="false"');
   expect(html).toContain('1/1');
-  expect(html).not.toContain('open=""');
+  expect(html).not.toContain('data-slot="card"');
   expect(html).not.toContain('任务已完成');
   const empty = renderToStaticMarkup(createElement(Plan, { title: '空声明', steps: [] }));
-  expect(empty).not.toContain('<progress');
+  expect(empty).not.toContain('role="progressbar"');
 });
 
 it('工具组保留详情且默认折叠，人工卡片保留宿主动作', () => {
@@ -355,6 +358,11 @@ it('运行态使用旋转指示，完成态不残留动画', () => {
   );
   expect(tool).toContain('ui-spinner');
   expect(tool).toContain('aria-label="运行中"');
+  const dot = renderToStaticMarkup(
+    createElement(Spinner, { size: 'xs', variant: 'dot', label: '正在思考' }),
+  );
+  expect(dot).toContain('ui-spinner is-xs is-dot');
+  expect(dot).toContain('aria-label="正在思考"');
 });
 
 it('图片附件提供独立键盘预览入口，普通文件不提供图片预览', async () => {

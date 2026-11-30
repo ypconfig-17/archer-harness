@@ -47,7 +47,6 @@ it('同一路径只列一个文件，不连续内容只展示最新记录', () =
     change('/src/A.ts', 'external', 'three'),
   ];
   const html = renderToStaticMarkup(createElement(ChangesPanel, { entries, hasEarlier: true }));
-  // 服务端静态渲染尚未测量容器，默认收起目录，但仍须合并连续修改。
   expect(html).toContain('A.ts');
   expect(html).not.toContain('修改片段 3');
   expect(html).not.toContain('修改片段 2');
@@ -80,7 +79,7 @@ it('差异组件提供统一和并排布局，无变化时明确提示', () => {
   expect(unchanged).toContain('内容没有变化');
 });
 
-it('对话默认折叠文件变更列表，保留计数、分类和查看差异入口', () => {
+it('多个文件默认收起，标题只汇总去重后的文件数', () => {
   const entries = [
     change('/src/A.ts', 'old', 'new'),
     change('/src/A.ts', 'new', 'next'),
@@ -93,13 +92,26 @@ it('对话默认折叠文件变更列表，保留计数、分类和查看差异�
     }),
   );
   expect(html).toContain('class="file-changes"');
-  expect(html).toContain('aria-label="2 个文件变更，修改 1、新增 1"');
+  expect(html).toContain('2 个文件');
   expect(html).toContain('aria-expanded="false"');
-  expect(html).toContain('查看差异');
+  expect(html).not.toContain('查看差异');
   // 默认折叠时不挂载文件行，避免在对话流中堆叠长列表。
   expect(html).not.toContain('file-changes-row');
   expect(html).not.toContain('<pre');
   expect(html).not.toContain('<details');
+});
+
+it('同一路径多次写入仍默认展开，直接显示可审阅的文件', () => {
+  const entries = [change('/src/A.ts', 'a', 'b'), change('/src/A.ts', 'b', 'c')];
+  const html = renderToStaticMarkup(
+    createElement(InspectChanges.Provider, {
+      value: () => {},
+      children: createElement(TaskInsights, { entries, complete: true }),
+    }),
+  );
+  expect(html).toContain('aria-expanded="true"');
+  expect(html).toContain('A.ts');
+  expect(html.match(/<button\b/g)).toHaveLength(2);
 });
 
 it('目录树保留目录分支、同名文件身份并压缩单子目录', () => {
@@ -120,12 +132,12 @@ it('文件导航采用目录层级，提供路径和真实内容查看入口', (
     }),
   );
   expect(html).toContain('aria-label="文件路径"');
-  expect(html).toContain('aria-label="展开文件树"');
-  expect(html).toContain('aria-expanded="false"');
+  expect(html).toContain('aria-label="收起文件树"');
+  expect(html).toContain('aria-expanded="true"');
   expect(html).not.toContain('>差异</button>');
   expect(html).not.toContain('>源码</button>');
   expect(html).not.toContain('>预览</button>');
-  expect(html).not.toContain('aria-label="修改文件导航"');
+  expect(html).toContain('aria-label="修改文件导航"');
 });
 
 it('空输出不渲染代码框，非空原文仍可阅读与复制', () => {
@@ -149,7 +161,6 @@ it('展开后同一文件只列一次，有界滚动承载全部文件，不嵌�
       note: '查看工具确认的任务修改，无需 Git',
       defaultExpanded: true,
       onSelect: () => {},
-      onReview: () => {},
     }),
   );
   expect(html).toContain('aria-expanded="true"');

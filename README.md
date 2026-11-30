@@ -10,6 +10,8 @@ Archer Harness 是一个用 TypeScript 编写的实验性 Agent 执行框架，�
 
 桌面端会话展示任务答复与调用摘要，可从「执行详情」继续查看记录。
 
+任务有多个值得跟踪的重要目标时，Archer 会用简短的计划呈现阶段。常规检查和验证归入它们支持的目标，执行进展与操作结果可在会话中查看。 [计划、活动与工具调用](showcase/architecture.md#计划活动与工具调用)
+
 ## Agent Loop 解耦与最小内核
 
 一个 Agent Loop 会反复决定下一步、执行操作，再把结果带入下一轮。Archer 拆开了驱动、决策和执行。Agent 用已提交事实、新输入和显式上下文做纯决策，Effect 表达待执行意图，Runtime 与 Handler 负责授权、调用与提交。Kernel 的 `run` 只在 Generator 与 Handler 之间传递意图、结果和异常。
@@ -66,6 +68,8 @@ CLI 与 Server 启动时扫描 `~/.agents/skills` 和 `<HARNESS_DATA_DIR>/skills
 模型按 Function Calling 名称发起调用，Runtime 将其绑定到含 Provider ID、能力 ID、Contract ID 和来源 revision 的 `CapabilityRef`。执行和恢复沿用该引用。若需要重新分发而原来源无法解析，调用会进入阻塞状态，避免被交给同名的新实现。 [能力引用与执行边界](showcase/architecture.md#能力引用与执行边界)
 
 Camp 刷新 Provider 时先初始化候选，成功后发布新声明。已有借用继续保护旧实例，释放后才清理。 [刷新与借用导读](showcase/architecture.md#刷新时保持已有调用可用)
+
+桌面端可从最终答复下载交付文件。让 Archer 把 PPT 等成品写到当前工作区的指定目录，答复中的工作区文件引用会显示为下载按钮。点击读取原保存位置的当前文件。工作区外的文件会在答复中注明实际保存路径。
 
 ## 文件写入中断后的恢复验证
 
