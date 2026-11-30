@@ -123,7 +123,7 @@ export class LocalFilesystem {
     if (!path.isAbsolute(rootDir)) {
       throw new Error(`LocalFilesystem 根目录必须是绝对路径：${rootDir}`);
     }
-    this.root = realpathSync(rootDir);
+    this.root = realpathSync.native(rootDir);
     if (!statSync(this.root).isDirectory()) {
       throw new Error(`LocalFilesystem 根目录不是目录：${rootDir}`);
     }

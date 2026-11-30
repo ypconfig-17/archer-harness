@@ -128,14 +128,17 @@ describe('三种命令模式', () => {
     await expect(s.agent.wait(s.turn.turnId)).rejects.toMatchObject({ code: 'TURN_FAILED' });
     expect(s.calls()).toBe(0);
   });
-  it('自动审批放行固定只读规则，其余命令仍询问', async () => {
-    const safe = await setup('/bin/ls -la', 'auto');
-    await safe.agent.wait(safe.turn.turnId);
-    expect(safe.calls()).toBe(1);
-    const other = await setup('npm test', 'auto');
-    await pending(other.agent);
-    expect(other.calls()).toBe(0);
-  });
+  it.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
+    '自动审批放行固定只读规则，其余命令仍询问',
+    async () => {
+      const safe = await setup('/bin/ls -la', 'auto');
+      await safe.agent.wait(safe.turn.turnId);
+      expect(safe.calls()).toBe(1);
+      const other = await setup('npm test', 'auto');
+      await pending(other.agent);
+      expect(other.calls()).toBe(0);
+    },
+  );
   it('完全访问直接执行，但仍不突破宿主声明的能力集合', async () => {
     const full = await setup('npm test', 'full');
     await full.agent.wait(full.turn.turnId);

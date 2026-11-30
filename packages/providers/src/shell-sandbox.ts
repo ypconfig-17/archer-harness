@@ -63,7 +63,7 @@ function escapeSbplString(value: string): string {
 }
 
 function resolveExistingRealpath(target: string): string {
-  return existsSync(target) ? realpathSync(target) : target;
+  return existsSync(target) ? realpathSync.native(target) : target;
 }
 
 /** 生成 macOS Seatbelt（SBPL）沙箱策略：默认放行基础系统读取，全局禁止文件写入并按白名单放行。 */

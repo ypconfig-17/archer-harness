@@ -97,7 +97,7 @@ export class ShellProvider {
     if (!path.isAbsolute(rootDir)) {
       throw new Error(`ShellProvider 工作目录必须是绝对路径：${rootDir}`);
     }
-    this.rootDir = realpathSync(rootDir);
+    this.rootDir = realpathSync.native(rootDir);
     if (!statSync(this.rootDir).isDirectory()) {
       throw new Error(`ShellProvider 工作目录不是目录：${rootDir}`);
     }
@@ -140,7 +140,7 @@ export class ShellProvider {
         if (!statSync(candidate).isDirectory()) {
           throw new OperationRejected(shellCwdNotDirectory(payload.cwd), 'NOT_A_FILE');
         }
-        const real = realpathSync(candidate);
+        const real = realpathSync.native(candidate);
         if (!within(this.rootDir, real)) {
           throw new OperationRejected(shellCwdSymlinkEscape(payload.cwd), 'PATH_INVALID');
         }

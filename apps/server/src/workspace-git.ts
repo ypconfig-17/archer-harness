@@ -92,6 +92,8 @@ export async function readWorkspaceGitChanges(
   }
   if (!root)
     return { available: false, reason: 'not-a-repository', detail: '工作区没有 Git 仓库根目录' };
+  // Windows 下 git rev-parse 返回正斜杠路径，规范化为宿主路径格式以匹配 realpath。
+  root = path.resolve(root);
 
   const branch = await currentBranch(root);
   const hasHead = await headExists(root);

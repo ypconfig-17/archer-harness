@@ -15,8 +15,9 @@ fs.open = async (...args) => {
         return read();
       };
     } else {
-      handle.writeFile = async (bytes) => {
-        await handle.write(bytes.subarray(0, Math.floor(bytes.length / 2)));
+      const originalWrite = handle.write.bind(handle);
+      handle.write = async (bytes, offset = 0, length = bytes.length, position = null) => {
+        await originalWrite(bytes, offset, Math.floor(length / 2), position);
         process.exit(23);
       };
     }

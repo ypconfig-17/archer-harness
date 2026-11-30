@@ -49,16 +49,23 @@ vi.mock('node:fs/promises', async (importOriginal) => {
           await fault.readHook?.();
           return buffer;
         };
-        const write = handle.writeFile.bind(handle);
-        handle.writeFile = async (data) => {
-          if (fault.partial) {
-            const bytes = Buffer.isBuffer(data) ? data : Buffer.from(String(data));
-            await handle.write(bytes.subarray(0, Math.floor(bytes.length / 2)));
+        const write = handle.write.bind(handle);
+        let writingFault = false;
+        handle.write = (async (...writeArgs: Parameters<typeof handle.write>) => {
+          const [data, , , position] = writeArgs;
+          if (!writingFault && fault.partial && Buffer.isBuffer(data)) {
+            writingFault = true;
+            try {
+              await write(data, 0, Math.floor(data.length / 2), position);
+            } finally {
+              writingFault = false;
+            }
             throw new Error('partial write');
           }
-          await write(data);
-          await fault.writeHook?.();
-        };
+          const result = await write(...writeArgs);
+          if (!writingFault) await fault.writeHook?.();
+          return result;
+        }) as typeof handle.write;
         const close = handle.close.bind(handle);
         handle.close = async () => {
           await close();

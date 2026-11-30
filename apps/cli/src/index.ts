@@ -84,7 +84,7 @@ function canonicalDir(value: string): string {
   if (!path.isAbsolute(value)) {
     throw new Error(`工作区必须使用绝对路径：${value}`);
   }
-  const resolved = realpathSync(value);
+  const resolved = realpathSync.native(value);
   if (!statSync(resolved).isDirectory()) {
     throw new Error(`工作区不是目录：${value}`);
   }

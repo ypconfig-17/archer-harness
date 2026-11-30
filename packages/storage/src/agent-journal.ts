@@ -5,6 +5,7 @@
  * 写入方负责 id / seq / turnSeq / ts，expectedSeq 提供 CAS 基线。
  */
 
+import { constants } from 'node:fs';
 import { mkdir, open, readFile, readdir, stat, unlink, type FileHandle } from 'node:fs/promises';
 import type { BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -241,6 +242,16 @@ async function syncDirectory(directoryPath: string): Promise<void> {
   }
 }
 
+/** 从指定字节偏移起完整写入缓冲，避免使用 O_APPEND 句柄时在 Windows 上调用 ftruncate 报 EPERM。 */
+async function writeAllAt(handle: FileHandle, data: Buffer, position: number): Promise<void> {
+  let offset = 0;
+  while (offset < data.length) {
+    const { bytesWritten } = await handle.write(data, offset, data.length - offset, position + offset);
+    if (bytesWritten === 0) throw new Error('写入字节数为 0');
+    offset += bytesWritten;
+  }
+}
+
 /** 时间戳只是读取期间变化的附加检测，不能代替历史前缀的内容验证。 */
 function sameFileVersion(left: BigIntStats, right: BigIntStats): boolean {
   return (
@@ -347,7 +358,7 @@ export class JsonlAgentJournal implements AgentJournal {
     try {
       ownership = await writer.stat({ bigint: true });
       await writer.writeFile(`${JSON.stringify({ pid: process.pid })}\n`, 'utf-8');
-      handle = await open(file, 'a+');
+      handle = await open(file, constants.O_RDWR | constants.O_CREAT);
       const before = await handle.stat({ bigint: true });
       const raw = await handle.readFile();
       const afterRead = await handle.stat({ bigint: true });
@@ -420,7 +431,7 @@ export class JsonlAgentJournal implements AgentJournal {
       // 完整批次先全部校验，再修复未完成尾行；损坏的完整历史不能被修复动作掩盖。
       writeStarted = true;
       if (completeBytes !== raw.length) await handle.truncate(completeBytes);
-      await handle.writeFile(payload);
+      await writeAllAt(handle, payload, completeBytes);
       await handle.sync();
       await syncDirectory(this.directory);
       const confirmed = await handle.stat({ bigint: true });

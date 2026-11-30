@@ -1,5 +1,6 @@
 /** 命名空间 JSONL：共享文件串行访问、完整行恢复、提交不确定性和幂等追加。 */
 import { createHash } from 'node:crypto';
+import { constants } from 'node:fs';
 import { mkdir, open, readFile, realpath } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
@@ -47,6 +48,16 @@ async function syncDirectory(directoryPath: string): Promise<void> {
     throw error;
   } finally {
     await directory.close();
+  }
+}
+
+/** 从指定字节偏移起完整写入缓冲，避免使用 O_APPEND 句柄时在 Windows 上调用 ftruncate 报 EPERM。 */
+async function writeAllAt(handle: FileHandle, data: Buffer, position: number): Promise<void> {
+  let offset = 0;
+  while (offset < data.length) {
+    const { bytesWritten } = await handle.write(data, offset, data.length - offset, position + offset);
+    if (bytesWritten === 0) throw new Error('写入字节数为 0');
+    offset += bytesWritten;
   }
 }
 
@@ -166,7 +177,7 @@ export class MemoryStore {
       this.scope = scope;
       await serial(scope, async () => {
         checkSignal(signal);
-        this.handle = await open(file, 'a+');
+        this.handle = await open(file, constants.O_RDWR | constants.O_CREAT);
         readEntries(await readFile(file, 'utf8'));
         // 重开时先同步已观察到的完整前缀，再允许幂等追加返回确认结果。
         await this.handle.sync();
@@ -248,9 +259,13 @@ export class MemoryStore {
         throw new OperationRejected('Memory record exceeds 64 KiB.', 'INVALID_ARGUMENT');
       // 从修复残尾到写入及同步结束均属于写入窗口；异常只能报告结果未知。
       try {
-        if (raw && !raw.endsWith('\n'))
-          await handle.truncate(Buffer.byteLength(raw.slice(0, raw.lastIndexOf('\n') + 1), 'utf8'));
-        await handle.writeFile(serialized, 'utf8');
+        const validBytes = !raw
+          ? 0
+          : raw.endsWith('\n')
+            ? Buffer.byteLength(raw, 'utf8')
+            : Buffer.byteLength(raw.slice(0, raw.lastIndexOf('\n') + 1), 'utf8');
+        if (raw && !raw.endsWith('\n')) await handle.truncate(validBytes);
+        await writeAllAt(handle, Buffer.from(serialized, 'utf8'), validBytes);
         await handle.sync();
         await syncDirectory(dirname(file));
       } catch (error) {
