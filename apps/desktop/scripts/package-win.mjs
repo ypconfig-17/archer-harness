@@ -106,7 +106,16 @@ try {
     ),
   );
 
-  runPnpm(['dlx', 'electron-builder@26.0.12', '--win', '--config', 'electron-builder.json'], stagingDir);
+  // pnpm 11 默认拦截 git 子依赖（electron-builder 依赖 @electron/node-gyp）；通过 npm exec 调用打包器，不放宽仓库的 pnpm 供应链策略。
+  execFileSync(
+    'npm',
+    ['exec', '--yes', 'electron-builder@26.0.12', '--', '--win', '--config', 'electron-builder.json'],
+    {
+      cwd: stagingDir,
+      stdio: 'inherit',
+      shell: useShell,
+    },
+  );
   console.log(`Windows 安装包已生成到：${outputDir}`);
 } finally {
   rmSync(stagingDir, { recursive: true, force: true });
