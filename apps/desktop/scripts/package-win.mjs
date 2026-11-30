@@ -1,0 +1,113 @@
+/** 组装独立的 Electron 桌面端与 Server 运行目录，并调用 electron-builder 生成 Windows 安装包。 */
+import { execFileSync } from 'node:child_process';
+import console from 'node:console';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const appRoot = path.resolve(currentDir, '..');
+const repoRoot = path.resolve(appRoot, '../..');
+const stagingDir = path.join(appRoot, 'release-staging');
+const outputDir = path.join(appRoot, 'release');
+const useShell = process.platform === 'win32';
+
+function runPnpm(args, cwd = repoRoot) {
+  execFileSync('pnpm', args, {
+    cwd,
+    stdio: 'inherit',
+    shell: useShell,
+  });
+}
+
+const desktopPkg = JSON.parse(readFileSync(path.join(appRoot, 'package.json'), 'utf8'));
+const electronPkg = JSON.parse(
+  readFileSync(path.join(appRoot, 'node_modules/electron/package.json'), 'utf8'),
+);
+
+if (!existsSync(path.join(appRoot, 'dist/main.js')) || !existsSync(path.join(repoRoot, 'apps/server/dist/index.js'))) {
+  throw new Error('缺少构建产物，请先在仓库根目录运行 pnpm build。');
+}
+
+rmSync(stagingDir, { recursive: true, force: true });
+rmSync(outputDir, { recursive: true, force: true });
+mkdirSync(stagingDir, { recursive: true });
+
+try {
+  // 1. 复制桌面主进程、预加载脚本、前端构建产物及图标资源
+  cpSync(path.join(appRoot, 'dist'), path.join(stagingDir, 'dist'), { recursive: true });
+  cpSync(path.join(appRoot, 'assets'), path.join(stagingDir, 'assets'), { recursive: true });
+
+  // 2. 使用 pnpm deploy --legacy 展开服务端工作区依赖与生产 node_modules，避免软链接在打包后失效
+  const serverTarget = path.join(stagingDir, 'resources/server');
+  runPnpm(['--filter', '@archer/server', 'deploy', '--prod', '--legacy', serverTarget]);
+
+  // 3. 桌面主进程仅在运行时引用 @archer/client（渲染端依赖已由 Vite 打包进 dist/renderer）
+  const clientTemp = path.join(stagingDir, '.client-deploy');
+  runPnpm(['--filter', '@archer/client', 'deploy', '--prod', '--legacy', clientTemp]);
+  const stagingModules = path.join(stagingDir, 'node_modules');
+  mkdirSync(stagingModules, { recursive: true });
+  if (existsSync(path.join(clientTemp, 'node_modules'))) {
+    cpSync(path.join(clientTemp, 'node_modules'), stagingModules, {
+      recursive: true,
+      dereference: true,
+    });
+  }
+  const clientDest = path.join(stagingModules, '@archer/client');
+  mkdirSync(clientDest, { recursive: true });
+  cpSync(path.join(clientTemp, 'package.json'), path.join(clientDest, 'package.json'));
+  cpSync(path.join(clientTemp, 'dist'), path.join(clientDest, 'dist'), { recursive: true });
+  rmSync(clientTemp, { recursive: true, force: true });
+
+  // 4. 写入精简版 package.json 与 electron-builder 配置
+  writeFileSync(
+    path.join(stagingDir, 'package.json'),
+    JSON.stringify(
+      {
+        name: 'archer-desktop',
+        version: desktopPkg.version,
+        productName: 'Archer',
+        description: desktopPkg.description,
+        author: 'Archer Harness',
+        type: 'module',
+        main: './dist/main.js',
+      },
+      null,
+      2,
+    ),
+  );
+
+  writeFileSync(
+    path.join(stagingDir, 'electron-builder.json'),
+    JSON.stringify(
+      {
+        appId: 'com.archer.harness',
+        productName: 'Archer',
+        electronVersion: electronPkg.version,
+        npmRebuild: false,
+        directories: {
+          output: '../release',
+        },
+        files: ['dist/**/*', 'assets/**/*', 'node_modules/**/*', 'package.json'],
+        extraResources: [{ from: 'resources/server', to: 'server' }],
+        win: {
+          icon: 'assets/icon.ico',
+          target: ['nsis', 'portable'],
+        },
+        nsis: {
+          oneClick: false,
+          allowToChangeInstallationDirectory: true,
+          createDesktopShortcut: true,
+        },
+      },
+      null,
+      2,
+    ),
+  );
+
+  runPnpm(['dlx', 'electron-builder@26.0.12', '--win', '--config', 'electron-builder.json'], stagingDir);
+  console.log(`Windows 安装包已生成到：${outputDir}`);
+} finally {
+  rmSync(stagingDir, { recursive: true, force: true });
+}

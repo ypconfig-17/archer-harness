@@ -1,6 +1,8 @@
 node_modules/
 dist/
 coverage/
+apps/desktop/release/
+apps/desktop/release-staging/
 .pnpm-store/
 .env
 .env.local

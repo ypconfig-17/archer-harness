@@ -449,7 +449,10 @@ else
         const modelKeys = new DesktopModelKeys(path.join(app.getPath('userData'), 'model-keys'));
         backend = new DesktopBackend({
           executable: process.execPath,
-          entry: path.resolve(currentDir, '../../server/dist/index.js'),
+          // 打包后后端资源放在 resources/server 下，开发态直接读取工作区构建产物。
+          entry: app.isPackaged
+            ? path.join(process.resourcesPath, 'server/dist/index.js')
+            : path.resolve(currentDir, '../../server/dist/index.js'),
           dataDir: process.env.HARNESS_DATA_DIR
             ? path.resolve(process.env.HARNESS_DATA_DIR)
             : path.join(app.getPath('userData'), 'harness'),
