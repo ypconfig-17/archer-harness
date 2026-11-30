@@ -87,13 +87,16 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       }
       const sync = handle.sync.bind(handle);
       handle.sync = async () => {
-        await sync();
         if (!log && !file.endsWith('.lock') && fault.dirSyncCode) {
           throw Object.assign(new Error(`dir sync failed: ${fault.dirSyncCode}`), {
             code: fault.dirSyncCode,
           });
         }
-        if (fault.sync === (log ? 'file' : 'directory') && !file.endsWith('.lock')) {
+        if (fault.sync === 'directory' && !log && !file.endsWith('.lock')) {
+          throw new Error('sync confirmation lost');
+        }
+        await sync();
+        if (fault.sync === 'file' && log) {
           throw new Error('sync confirmation lost');
         }
       };

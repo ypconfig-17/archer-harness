@@ -344,7 +344,6 @@
   box-shadow: 0 1px 1px rgb(var(--shadow-tint) / 4%);
   color: var(--text);
   font: var(--type-caption);
-  line-height: 1.45;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

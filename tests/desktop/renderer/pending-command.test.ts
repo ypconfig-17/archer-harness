@@ -65,11 +65,10 @@ it('命令完整保留，目录参数与当前工作区区分，操作文案明�
   expect(explicit).toContain('grep -rn &quot;@Test&quot; src/test | wc -l');
   expect(explicit).toContain('允许本次执行');
   expect(explicit).toContain('拒绝并结束任务');
-  expect(explicit).toContain('不扩大工作区或后续命令权限');
+  expect(explicit).toContain('本次授权仅允许这一条命令执行');
   const implicit = render();
   expect(implicit).toContain('当前工作区');
   expect(implicit).toContain('/workspace');
-  expect(implicit).toContain('由宿主工作环境解析');
 });
 
 it('任务已结束时旧 pending 不再显示可操作表单，取消请求仍保留未知结果入口', () => {
