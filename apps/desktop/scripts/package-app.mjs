@@ -55,24 +55,21 @@ try {
   const serverTarget = path.join(stagingDir, 'resources/server');
   runPnpm(['--filter', '@archer/server', 'deploy', '--prod', '--legacy', serverTarget]);
 
-  // 3. 桌面主进程仅在运行时引用 @archer/client（渲染端依赖已由 Vite 打包进 dist/renderer）
-  const clientTemp = path.join(stagingDir, '.client-deploy');
-  runPnpm(['--filter', '@archer/client', 'deploy', '--prod', '--legacy', clientTemp]);
+  // 3. 桌面主进程仅在运行时引用 @archer/client -> @archer/contracts -> zod；扁平复制避免 pnpm 软链接并确保被 electron-builder 收录
   const stagingModules = path.join(stagingDir, 'node_modules');
-  mkdirSync(stagingModules, { recursive: true });
-  if (existsSync(path.join(clientTemp, 'node_modules'))) {
-    cpSync(path.join(clientTemp, 'node_modules'), stagingModules, {
-      recursive: true,
-      dereference: true,
-    });
+  mkdirSync(path.join(stagingModules, '@archer'), { recursive: true });
+  for (const pkgName of ['client', 'contracts']) {
+    const src = path.join(repoRoot, 'packages', pkgName);
+    const dest = path.join(stagingModules, '@archer', pkgName);
+    mkdirSync(dest, { recursive: true });
+    cpSync(path.join(src, 'package.json'), path.join(dest, 'package.json'));
+    cpSync(path.join(src, 'dist'), path.join(dest, 'dist'), { recursive: true });
   }
-  const clientDest = path.join(stagingModules, '@archer/client');
-  mkdirSync(clientDest, { recursive: true });
-  cpSync(path.join(clientTemp, 'package.json'), path.join(clientDest, 'package.json'));
-  cpSync(path.join(clientTemp, 'dist'), path.join(clientDest, 'dist'), { recursive: true });
-  rmSync(clientTemp, { recursive: true, force: true });
+  const zodSrc = path.join(serverTarget, 'node_modules/zod');
+  cpSync(zodSrc, path.join(stagingModules, 'zod'), { recursive: true, dereference: true });
 
-  // 4. 写入精简版 package.json 与 electron-builder 配置
+  // 4. 写入精简版 package.json（必须声明 dependencies，否则 electron-builder 会过滤掉 node_modules）与 electron-builder 配置
+  const clientPkg = JSON.parse(readFileSync(path.join(repoRoot, 'packages/client/package.json'), 'utf8'));
   writeFileSync(
     path.join(stagingDir, 'package.json'),
     JSON.stringify(
@@ -84,6 +81,9 @@ try {
         author: 'Archer Harness',
         type: 'module',
         main: './dist/main.js',
+        dependencies: {
+          '@archer/client': clientPkg.version,
+        },
       },
       null,
       2,
