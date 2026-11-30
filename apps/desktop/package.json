@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p renderer/tsconfig.json --noEmit",
     "dev": "pnpm --filter @archer/server... build && tsc -p tsconfig.json && node scripts/launch.mjs --dev",
     "start": "node scripts/launch.mjs",
-    "package:win": "node scripts/package-win.mjs"
+    "package:win": "node scripts/package-app.mjs --win",
+    "package:mac": "node scripts/package-app.mjs --mac"
   },
   "devDependencies": {
     "@archer/server": "workspace:*",

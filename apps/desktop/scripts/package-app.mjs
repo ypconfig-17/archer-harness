@@ -1,4 +1,4 @@
-/** 组装独立的 Electron 桌面端与 Server 运行目录，并调用 electron-builder 生成 Windows 安装包。 */
+/** 组装独立的 Electron 桌面端与 Server 运行目录，并调用 electron-builder 生成 Windows / macOS 安装包。 */
 import { execFileSync } from 'node:child_process';
 import console from 'node:console';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,8 +13,17 @@ const stagingDir = path.join(appRoot, 'release-staging');
 const outputDir = path.join(appRoot, 'release');
 const useShell = process.platform === 'win32';
 
-function runPnpm(args, cwd = repoRoot) {
-  execFileSync('pnpm', args, {
+const args = process.argv.slice(2);
+const target = args.includes('--mac')
+  ? 'mac'
+  : args.includes('--win')
+    ? 'win'
+    : process.platform === 'darwin'
+      ? 'mac'
+      : 'win';
+
+function runPnpm(commandArgs, cwd = repoRoot) {
+  execFileSync('pnpm', commandArgs, {
     cwd,
     stdio: 'inherit',
     shell: useShell,
@@ -26,7 +35,10 @@ const electronPkg = JSON.parse(
   readFileSync(path.join(appRoot, 'node_modules/electron/package.json'), 'utf8'),
 );
 
-if (!existsSync(path.join(appRoot, 'dist/main.js')) || !existsSync(path.join(repoRoot, 'apps/server/dist/index.js'))) {
+if (
+  !existsSync(path.join(appRoot, 'dist/main.js')) ||
+  !existsSync(path.join(repoRoot, 'apps/server/dist/index.js'))
+) {
   throw new Error('缺少构建产物，请先在仓库根目录运行 pnpm build。');
 }
 
@@ -100,6 +112,12 @@ try {
           allowToChangeInstallationDirectory: true,
           createDesktopShortcut: true,
         },
+        mac: {
+          icon: 'assets/icon.icns',
+          category: 'public.app-category.developer-tools',
+          identity: null,
+          target: ['dmg', 'zip'],
+        },
       },
       null,
       2,
@@ -109,14 +127,22 @@ try {
   // pnpm 11 默认拦截 git 子依赖（electron-builder 依赖 @electron/node-gyp）；通过 npm exec 调用打包器，不放宽仓库的 pnpm 供应链策略。
   execFileSync(
     'npm',
-    ['exec', '--yes', 'electron-builder@26.0.12', '--', '--win', '--config', 'electron-builder.json'],
+    [
+      'exec',
+      '--yes',
+      'electron-builder@26.0.12',
+      '--',
+      target === 'mac' ? '--mac' : '--win',
+      '--config',
+      'electron-builder.json',
+    ],
     {
       cwd: stagingDir,
       stdio: 'inherit',
       shell: useShell,
     },
   );
-  console.log(`Windows 安装包已生成到：${outputDir}`);
+  console.log(`桌面端安装包（${target}）已生成到：${outputDir}`);
 } finally {
   rmSync(stagingDir, { recursive: true, force: true });
 }
