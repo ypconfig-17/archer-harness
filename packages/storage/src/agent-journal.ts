@@ -214,6 +214,33 @@ interface ConfirmedTail extends SequenceState {
   ino: bigint;
 }
 
+const UNSUPPORTED_DIR_SYNC_CODES = new Set(['EPERM', 'ENOTSUP', 'EINVAL', 'EISDIR']);
+
+/**
+ * 尝试对目录句柄执行 fsync 以落盘目录项变更。
+ * Windows 等平台或部分文件系统不支持打开目录或对目录句柄 fsync（常见 EPERM / ENOTSUP / EINVAL / EISDIR），
+ * 此时跳过目录同步，避免把平台限制误判为提交失败（COMMIT_UNKNOWN）；其余 I/O 错误仍继续抛出。
+ */
+async function syncDirectory(directoryPath: string): Promise<void> {
+  let directory: FileHandle;
+  try {
+    directory = await open(directoryPath, 'r');
+  } catch (error: unknown) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code && UNSUPPORTED_DIR_SYNC_CODES.has(code)) return;
+    throw error;
+  }
+  try {
+    await directory.sync();
+  } catch (error: unknown) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code && UNSUPPORTED_DIR_SYNC_CODES.has(code)) return;
+    throw error;
+  } finally {
+    await directory.close();
+  }
+}
+
 /** 时间戳只是读取期间变化的附加检测，不能代替历史前缀的内容验证。 */
 function sameFileVersion(left: BigIntStats, right: BigIntStats): boolean {
   return (
@@ -395,12 +422,7 @@ export class JsonlAgentJournal implements AgentJournal {
       if (completeBytes !== raw.length) await handle.truncate(completeBytes);
       await handle.writeFile(payload);
       await handle.sync();
-      const directory = await open(this.directory, 'r');
-      try {
-        await directory.sync();
-      } finally {
-        await directory.close();
-      }
+      await syncDirectory(this.directory);
       const confirmed = await handle.stat({ bigint: true });
       const published = await stat(file, { bigint: true });
       if (

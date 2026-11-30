@@ -23,6 +23,33 @@ function serial<T>(scope: FileScope, operation: () => Promise<T>): Promise<T> {
   scope.tail = task.catch(() => undefined);
   return task;
 }
+const UNSUPPORTED_DIR_SYNC_CODES = new Set(['EPERM', 'ENOTSUP', 'EINVAL', 'EISDIR']);
+
+/**
+ * 尝试对目录句柄执行 fsync。
+ * Windows 等平台或部分文件系统不支持打开目录或对目录句柄 fsync（常见 EPERM / ENOTSUP / EINVAL / EISDIR），
+ * 此时跳过目录同步，避免把平台限制误判为打开或写入失败（COMMIT_UNKNOWN）；其余 I/O 错误仍继续抛出。
+ */
+async function syncDirectory(directoryPath: string): Promise<void> {
+  let directory: FileHandle;
+  try {
+    directory = await open(directoryPath, 'r');
+  } catch (error: unknown) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code && UNSUPPORTED_DIR_SYNC_CODES.has(code)) return;
+    throw error;
+  }
+  try {
+    await directory.sync();
+  } catch (error: unknown) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code && UNSUPPORTED_DIR_SYNC_CODES.has(code)) return;
+    throw error;
+  } finally {
+    await directory.close();
+  }
+}
+
 function checkSignal(signal?: AbortSignal): void {
   if (signal?.aborted)
     throw new OperationRejected('Memory operation was cancelled before writing.', 'ABORTED');
@@ -143,12 +170,7 @@ export class MemoryStore {
         readEntries(await readFile(file, 'utf8'));
         // 重开时先同步已观察到的完整前缀，再允许幂等追加返回确认结果。
         await this.handle.sync();
-        const parent = await open(directory, 'r');
-        try {
-          await parent.sync();
-        } finally {
-          await parent.close();
-        }
+        await syncDirectory(directory);
         checkSignal(signal);
         this.state = 'open';
       });
@@ -230,12 +252,7 @@ export class MemoryStore {
           await handle.truncate(Buffer.byteLength(raw.slice(0, raw.lastIndexOf('\n') + 1), 'utf8'));
         await handle.writeFile(serialized, 'utf8');
         await handle.sync();
-        const directory = await open(dirname(file), 'r');
-        try {
-          await directory.sync();
-        } finally {
-          await directory.close();
-        }
+        await syncDirectory(dirname(file));
       } catch (error) {
         scope.writeUnknown = true;
         throw new ArcherError('COMMIT_UNKNOWN', 'Memory append result is unknown.', {

@@ -78,8 +78,10 @@ function parsePayload(payload: unknown): ShellPayload {
   throw new Error(SHELL_PAYLOAD_INVALID);
 }
 
+/** 使用 relative 判断路径是否位于 root 内，兼容 Windows 盘符根目录（如 C:\）。 */
 function within(root: string, candidate: string): boolean {
-  return candidate === root || candidate.startsWith(root + path.sep);
+  const rel = path.relative(root, candidate);
+  return !path.isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`);
 }
 
 export class ShellProvider {

@@ -240,7 +240,8 @@ async function readBlob(root: string, revPath: string, hasHead: boolean): Promis
 async function readWorktree(root: string, relPath: string): Promise<ContentSide> {
   const target = path.resolve(root, relPath);
   // porcelain 路径来自仓库自身；仍做边界检查，避免符号链接或异常路径读到仓库外。
-  if (target !== root && !target.startsWith(root + path.sep)) return {};
+  const rel = path.relative(root, target);
+  if (path.isAbsolute(rel) || rel === '..' || rel.startsWith(`..${path.sep}`)) return {};
   try {
     const info = await lstat(target);
     if (info.isSymbolicLink()) return { content: await readlink(target) };

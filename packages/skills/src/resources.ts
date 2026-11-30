@@ -128,7 +128,11 @@ export async function readSkillResource(
       'PERMISSION_DENIED',
     );
   }
-  const file = await open(target, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+  // Windows 等平台未定义 O_NONBLOCK / O_NOFOLLOW，按 0 回退。
+  const file = await open(
+    target,
+    constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0),
+  );
   const bytes = await (async () => {
     try {
       const info = await file.stat();

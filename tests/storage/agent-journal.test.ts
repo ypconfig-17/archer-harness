@@ -22,6 +22,7 @@ import { JsonlAgentJournal } from '@archer/storage';
 const fault = vi.hoisted(() => ({
   bytes: 0,
   sync: '' as '' | 'file' | 'directory',
+  dirSyncCode: '' as string,
   partial: false,
   close: false,
   readHook: undefined as undefined | (() => Promise<void>),
@@ -67,6 +68,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       const sync = handle.sync.bind(handle);
       handle.sync = async () => {
         await sync();
+        if (!log && !file.endsWith('.lock') && fault.dirSyncCode) {
+          throw Object.assign(new Error(`dir sync failed: ${fault.dirSyncCode}`), {
+            code: fault.dirSyncCode,
+          });
+        }
         if (fault.sync === (log ? 'file' : 'directory') && !file.endsWith('.lock')) {
           throw new Error('sync confirmation lost');
         }
@@ -81,6 +87,7 @@ afterEach(async () => {
   Object.assign(fault, {
     bytes: 0,
     sync: '',
+    dirSyncCode: '',
     partial: false,
     close: false,
     readHook: undefined,
@@ -350,5 +357,18 @@ describe('跨进程提交锁', () => {
     await expect(append(reopened, 1)).rejects.toMatchObject({ code: 'CONFLICT' });
     await unlink(`${file}.lock`);
     expect((await append(reopened, 1))[0]!.seq).toBe(2);
+  });
+
+  it('目录句柄不支持 fsync 时跳过目录同步，其余目录 I/O 错误仍隔离为 COMMIT_UNKNOWN', async () => {
+    const { journal } = await setup();
+    for (const code of ['EPERM', 'ENOTSUP', 'EINVAL', 'EISDIR']) {
+      fault.dirSyncCode = code;
+      const committed = await append(journal, (await journal.read('a')).length);
+      expect(committed).toHaveLength(1);
+    }
+    fault.dirSyncCode = 'EIO';
+    await expect(append(journal, (await journal.read('a')).length)).rejects.toMatchObject({
+      code: 'COMMIT_UNKNOWN',
+    });
   });
 });
