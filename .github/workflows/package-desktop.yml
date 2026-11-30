@@ -63,11 +63,25 @@ jobs:
 
       - name: Package macOS dmg & zip
         run: pnpm --filter @archer/desktop package:mac
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Verify macOS distribution artifacts
+        shell: bash
+        run: |
+          bash apps/desktop/scripts/verify-mac-package.sh \
+            apps/desktop/release/*-arm64.dmg \
+            apps/desktop/release/*-arm64-mac.zip
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
           name: archer-macos-arm64
+          if-no-files-found: error
           path: |
             apps/desktop/release/*.dmg
             apps/desktop/release/*.zip

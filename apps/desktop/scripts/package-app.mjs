@@ -1,5 +1,5 @@
 /** 组装独立的 Electron 桌面端与 Server 运行目录，并调用 electron-builder 生成 Windows / macOS 安装包。 */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import console from 'node:console';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -22,12 +22,50 @@ const target = args.includes('--mac')
       ? 'mac'
       : 'win';
 
+if (target === 'mac') {
+  // 在清理旧产物前检查发布凭据，避免打出能上传却无法通过 Gatekeeper 的安装包。
+  if (process.platform !== 'darwin') {
+    throw new Error('macOS 发布包必须在 macOS 上签名和公证。');
+  }
+  const required = ['CSC_LINK', 'APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID'];
+  const missing = required.filter((name) => !process.env[name]?.trim());
+  if (missing.length > 0) {
+    throw new Error(`缺少 macOS 发布凭据：${missing.join(', ')}。`);
+  }
+}
+
 function runPnpm(commandArgs, cwd = repoRoot) {
   execFileSync('pnpm', commandArgs, {
     cwd,
     stdio: 'inherit',
     shell: useShell,
   });
+}
+
+function notarizeDmg(dmgPath) {
+  // 打包器已公证应用本身，供 ZIP 解压后使用。再公证并附票到签名后的外层 DMG。
+  execFileSync('codesign', ['--verify', '--strict', dmgPath], { stdio: 'inherit' });
+  const result = spawnSync(
+    'xcrun',
+    [
+      'notarytool',
+      'submit',
+      dmgPath,
+      '--apple-id',
+      process.env.APPLE_ID,
+      '--password',
+      process.env.APPLE_APP_SPECIFIC_PASSWORD,
+      '--team-id',
+      process.env.APPLE_TEAM_ID,
+      '--wait',
+    ],
+    { stdio: 'inherit' },
+  );
+  // 子进程失败时只报告状态，避免异常消息包含命令行里的公证凭据。
+  if (result.status !== 0) {
+    throw new Error(`DMG 公证失败：${result.error?.code ?? result.signal ?? result.status}。`);
+  }
+  execFileSync('xcrun', ['stapler', 'staple', dmgPath], { stdio: 'inherit' });
 }
 
 const desktopPkg = JSON.parse(readFileSync(path.join(appRoot, 'package.json'), 'utf8'));
@@ -69,7 +107,9 @@ try {
   cpSync(zodSrc, path.join(stagingModules, 'zod'), { recursive: true, dereference: true });
 
   // 4. 写入精简版 package.json（必须声明 dependencies，否则 electron-builder 会过滤掉 node_modules）与 electron-builder 配置
-  const clientPkg = JSON.parse(readFileSync(path.join(repoRoot, 'packages/client/package.json'), 'utf8'));
+  const clientPkg = JSON.parse(
+    readFileSync(path.join(repoRoot, 'packages/client/package.json'), 'utf8'),
+  );
   writeFileSync(
     path.join(stagingDir, 'package.json'),
     JSON.stringify(
@@ -115,8 +155,13 @@ try {
         mac: {
           icon: 'assets/icon.icns',
           category: 'public.app-category.developer-tools',
-          identity: null,
+          forceCodeSigning: true,
+          hardenedRuntime: true,
+          notarize: true,
           target: ['dmg', 'zip'],
+        },
+        dmg: {
+          sign: true,
         },
       },
       null,
@@ -132,7 +177,7 @@ try {
       '--yes',
       'electron-builder@26.0.12',
       '--',
-      target === 'mac' ? '--mac' : '--win',
+      ...(target === 'mac' ? ['--mac', '--arm64'] : ['--win']),
       '--config',
       'electron-builder.json',
     ],
@@ -142,6 +187,10 @@ try {
       shell: useShell,
     },
   );
+  if (target === 'mac') {
+    const dmgPath = path.join(outputDir, `Archer-${desktopPkg.version}-arm64.dmg`);
+    notarizeDmg(dmgPath);
+  }
   console.log(`桌面端安装包（${target}）已生成到：${outputDir}`);
 } finally {
   rmSync(stagingDir, { recursive: true, force: true });

@@ -165,6 +165,26 @@ pnpm cli agents --remote http://127.0.0.1:3000
 
 还提供 `send <agentId> [task...]`、`turns <agentId>`、`show <agentId>`、`follow <agentId> <turnId>`、`abort <agentId> [turnId]` 与 `providers` 等子命令，与桌面端共享同一套 Agent / Turn 协议与 SSE 事件流。
 
+## 打包 macOS 桌面端
+
+在 GitHub Actions 手动运行 **Package Desktop**，选择 `macos` 或 `both`，可生成 Apple Silicon 的 DMG 和 ZIP。仓库需要配置以下 Actions Secrets：
+
+- `MAC_CSC_LINK` 和 `MAC_CSC_KEY_PASSWORD` 提供 Base64 编码的 `Developer ID Application` 证书及私钥（`.p12`）和导出密码。
+- `APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD` 和 `APPLE_TEAM_ID` 提供用于 Apple 公证的账号、App 专用密码和开发者团队 ID。
+
+打包器为应用启用 Hardened Runtime，签名、公证并附加票据，再生成两种分发包。外层 DMG 也独立签名、公证并附票。工作流验证 DMG 的完整性、签名和票据，再分别从 DMG 和 ZIP 检查应用签名、公证票据及 Gatekeeper 评估结果。任何一步失败都不会上传 macOS 产物。
+
+本机发布需要 macOS 和可用的 Xcode 命令行工具。在 `pnpm build` 后，设置相同的公证变量，并以 `CSC_LINK`（证书文件路径或 Base64）和 `CSC_KEY_PASSWORD` 提供签名证书。运行：
+
+```bash
+pnpm --filter @archer/desktop package:mac
+bash apps/desktop/scripts/verify-mac-package.sh \
+  apps/desktop/release/*-arm64.dmg \
+  apps/desktop/release/*-arm64-mac.zip
+```
+
+从源码调试桌面端使用 `pnpm dev:desktop`，无需发布凭据。
+
 ## 开发与验证
 
 ```bash
