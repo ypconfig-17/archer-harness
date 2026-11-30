@@ -49,7 +49,7 @@ import { SessionOverview } from '../panels/SessionOverview';
 import { ApiError } from '@archer/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { type CommandMode } from '@archer/contracts';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { client } from '../../lib/api';
 import { useSessionRemoval } from '../navigation/SessionRemoval';
 import {
@@ -66,6 +66,7 @@ import {
   useSteerMessage,
 } from '../../hooks/use-runtime';
 import { exportSession } from '../../lib/export';
+import { useConversationScroll } from '../../hooks/use-conversation-scroll';
 import { turnNavEntries } from '../../lib/turn-nav';
 import { useAgentStreamStore } from '../../store/agent-stream';
 import { buildItems } from '../../lib/conversation';
@@ -84,10 +85,6 @@ const LABELS = {
   followUp: '排队下一任务',
 };
 
-function isNearLatest(viewport: HTMLDivElement): boolean {
-  return viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 100;
-}
-
 export function AgentDetail({
   agentId,
   onRemoved,
@@ -98,6 +95,14 @@ export function AgentDetail({
   onNew(): void;
 }) {
   const queryClient = useQueryClient();
+  const openNativeDocument = window.archerDesktop?.openWorkspaceDocument;
+  const openDocument = useCallback(
+    async (path: string) => {
+      const error = await openNativeDocument?.(agentId, path);
+      if (error) throw new Error(error);
+    },
+    [agentId, openNativeDocument],
+  );
   const downloadFile = useCallback(
     (path: string) => client.downloadWorkspaceFile(agentId, path),
     [agentId],
@@ -187,8 +192,10 @@ export function AgentDetail({
   } = useWorkbench();
   // 拖动过程只更新引用，避免逐帧写入持久化状态并重绘整个会话。
   const pendingInspectorWidth = useRef(inspectorWidth);
-  // 打开工作台并定位阅读对象；收起后入口仍回到顶栏同一按钮。
-  const openWorkbench = (view: WorkbenchView) => {
+  // 入口只决定目录的初始显隐，浏览卡片时仍可恢复有效的文件定位。
+  const [openedFromFile, setOpenedFromFile] = useState(false);
+  const openWorkbench = (view: WorkbenchView, fromFile = false) => {
+    setOpenedFromFile(fromFile);
     setInspectorView(view);
     setInspect(true);
   };
@@ -207,13 +214,14 @@ export function AgentDetail({
   useEffect(() => {
     if (!maximized) setFocused(false);
   }, [maximized]);
-  const scroll = useRef<HTMLDivElement>(null);
-  const followScroll = useRef(true);
-  const prependAnchor = useRef<{ height: number; top: number } | null>(null);
   const pendingJump = useRef<string | null>(null);
   const [locating, setLocating] = useState<string | null>(null);
-  const [awayFromLatest, setAwayFromLatest] = useState(false);
   const state = stateQuery.data;
+  const conversationScroll = useConversationScroll(
+    events,
+    Boolean(state) && !stateQuery.isLoading && !stateQuery.isError,
+    state?.seq === 0,
+  );
   // SSE 的终态事实可能先于状态查询刷新；旧快照不能继续提供该任务的交互入口。
   const snapshotTurn = state?.activeTurn;
   const active =
@@ -390,17 +398,6 @@ export function AgentDetail({
     () => turnNavEntries(turnIndex.turns, events),
     [events, turnIndex.turns],
   );
-  async function loadEarlier() {
-    const node = scroll.current;
-    if (node && !followScroll.current) {
-      prependAnchor.current = { height: node.scrollHeight, top: node.scrollTop };
-      followScroll.current = false;
-    }
-    await eventWindow.loadEarlier();
-    requestAnimationFrame(() => {
-      prependAnchor.current = null;
-    });
-  }
   const historyAttempt = useRef('');
   useEffect(() => {
     const cursor = `${agentId}:${events[0]?.seq}`;
@@ -408,7 +405,7 @@ export function AgentDetail({
       return;
     // 按页自动补齐事实；同一游标失败不循环重试，避免后台请求风暴。
     historyAttempt.current = cursor;
-    void loadEarlier().catch((cause) => setError((cause as Error).message));
+    void eventWindow.loadEarlier().catch((cause) => setError((cause as Error).message));
   }, [agentId, events, eventWindow.hasEarlier, eventWindow.loadingEarlier]);
   useEffect(() => {
     if (turnIndex.hasOlder && !turnIndex.loadingOlder) {
@@ -417,23 +414,20 @@ export function AgentDetail({
   }, [turnIndex.turns.length, turnIndex.hasOlder]);
 
   async function jumpToTurn(turn: { id: string; agentSeq: number }) {
-    followScroll.current = false;
-    const target = document.getElementById(`turn-${turn.id}`);
-    if (target) {
-      target.scrollIntoView({ block: 'start' });
-      return;
-    }
+    if (conversationScroll.jumpToHistory(turn.id)) return;
     setError('');
     setLocating(turn.id);
     pendingJump.current = turn.id;
     try {
       await eventWindow.loadThrough(turn.agentSeq);
+      if (pendingJump.current !== turn.id) return;
       const cached = useAgentStreamStore.getState().eventsByAgent[agentId] ?? [];
       if (cached.some((event) => event.seq === turn.agentSeq)) return;
       pendingJump.current = null;
       setLocating(null);
       setError('未能加载该任务所在的记录。');
     } catch (cause) {
+      if (pendingJump.current !== turn.id) return;
       pendingJump.current = null;
       setLocating(null);
       setError((cause as Error).message);
@@ -467,38 +461,13 @@ export function AgentDetail({
     window.addEventListener('keydown', exit);
     return () => window.removeEventListener('keydown', exit);
   }, [maximized]);
-  useEffect(() => {
-    if (followScroll.current && scroll.current)
-      scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [events, queue.length]);
-  useLayoutEffect(() => {
-    const anchor = prependAnchor.current;
-    if (!anchor || !scroll.current) return;
-    scroll.current.scrollTop = scroll.current.scrollHeight - anchor.height + anchor.top;
-  }, [events]);
   // 目标 Turn 的历史补齐后，等锚点渲染完成再滚动，避免定位到空位置。
   useEffect(() => {
     const turnId = pendingJump.current;
-    if (!turnId) return;
-    const target = document.getElementById(`turn-${turnId}`);
-    if (!target) return;
+    if (!turnId || !conversationScroll.jumpToHistory(turnId)) return;
     pendingJump.current = null;
     setLocating(null);
-    target.scrollIntoView({ block: 'start' });
-  }, [events]);
-  useEffect(() => {
-    const viewport = scroll.current;
-    const content = viewport?.firstElementChild;
-    if (!viewport || !content) return;
-    const observer = new ResizeObserver(() => {
-      if (viewport.clientHeight === 0) return;
-      if (followScroll.current) viewport.scrollTop = viewport.scrollHeight;
-      setAwayFromLatest(!isNearLatest(viewport));
-    });
-    observer.observe(content);
-    observer.observe(viewport);
-    return () => observer.disconnect();
-  }, [stateQuery.isLoading, stateQuery.isError]);
+  }, [events, centerView]);
   async function dispatchRequest(request: Submission, clearDraft: boolean) {
     setError('');
     setPreparing(true);
@@ -509,17 +478,24 @@ export function AgentDetail({
         prepareAuthorization: () => configureAuthorization(agentId, actualAccess),
         resumeQueue: () => resume.mutateAsync(),
         remember: () => setSubmission(request),
-        send: (value) => send.mutateAsync(value),
+        send: (value) => {
+          // 主动发送覆盖还在等待历史加载的定位请求。
+          pendingJump.current = null;
+          setLocating(null);
+          conversationScroll.expectTurn(value.requestId);
+          return send.mutateAsync(value);
+        },
         steer: (value) => steer.mutateAsync(value),
         followUp: (value) => followUp.mutateAsync(value),
       });
       if (clearDraft) clearSessionDraft(agentId);
       await queryClient.invalidateQueries({ queryKey: ['agent', agentId] });
       setSubmission(null);
-      followScroll.current = true;
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500)
+      if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500) {
+        conversationScroll.forgetExpectedTurn(request.requestId);
         setSubmission(null);
+      }
       setError((cause as Error).message);
       // Prompt Input 收到拒绝后保留附件；重试复用同一请求。
       throw cause;
@@ -799,28 +775,26 @@ export function AgentDetail({
                   )}
                   <div
                     className="chat-scroll"
-                    ref={scroll}
+                    ref={conversationScroll.scroll}
                     tabIndex={0}
                     aria-label="对话记录"
                     onWheel={(event) => {
-                      if (event.deltaY < 0) followScroll.current = false;
+                      if (event.deltaY < 0) conversationScroll.pauseFollowing();
                     }}
-                    onTouchMove={() => {
-                      followScroll.current = false;
-                    }}
+                    onTouchMove={conversationScroll.pauseFollowing}
                     onClickCapture={(event) => {
-                      // 鼠标与键盘展开历史都表示主动阅读，后续流式帧不能把视口拉回底部。
+                      // 主动展开记录后，流式更新保留当前位置。
                       if (
                         event.target instanceof Element &&
                         event.target.closest(
                           '.activity-live button[aria-expanded="false"], .activity-history button[aria-expanded="false"], .turn-execution-receipt button[aria-expanded="false"]',
                         )
                       ) {
-                        followScroll.current = false;
+                        conversationScroll.pauseFollowing();
                       }
                     }}
                     onPointerDown={(event) => {
-                      if (event.target === event.currentTarget) followScroll.current = false;
+                      if (event.target === event.currentTarget) conversationScroll.pauseFollowing();
                     }}
                     onKeyDown={(event) => {
                       if (
@@ -828,14 +802,9 @@ export function AgentDetail({
                           event.key,
                         )
                       )
-                        followScroll.current = false;
+                        conversationScroll.pauseFollowing();
                     }}
-                    onScroll={(event) => {
-                      if (event.currentTarget.clientHeight === 0) return;
-                      const nearLatest = isNearLatest(event.currentTarget);
-                      followScroll.current = nearLatest;
-                      setAwayFromLatest(!nearLatest);
-                    }}
+                    onScroll={conversationScroll.onScroll}
                   >
                     <div className="conversation-width">
                       {state.fault && (
@@ -863,16 +832,19 @@ export function AgentDetail({
                       {(events.length > 0 || state.seq === 0) && (
                         <EventTimeline
                           compact
+                          onOpenDocument={
+                            state.workspace && openNativeDocument ? openDocument : undefined
+                          }
                           onDownloadFile={state.workspace ? downloadFile : undefined}
                           onInspectActivity={() => setCenterView('activity')}
                           // 每次点击都生成新的定位对象，读同一文件也能重新聚焦右侧阅读区。
                           onInspectChanges={(turnId, path) => {
                             setChangesTurn({ agentId, turnId, path });
-                            openWorkbench('review');
+                            openWorkbench('review', Boolean(path));
                           }}
                           onOpenWorkspaceFile={(path, startLine, endLine) => {
                             setWorkspaceFile({ agentId, path, startLine, endLine });
-                            openWorkbench('files');
+                            openWorkbench('files', true);
                           }}
                           cancellingTurnId={cancelling ? active?.turnId : undefined}
                           executionPaused={state.execution !== 'ready'}
@@ -904,17 +876,15 @@ export function AgentDetail({
                 </div>
                 <div className="composer-dock">
                   <div className="conversation-width">
-                    {awayFromLatest && (
+                    {conversationScroll.awayFromLatest && (
                       <Button
                         variant="secondary"
                         size="sm"
                         className="jump-latest"
                         onClick={() => {
-                          followScroll.current = true;
-                          scroll.current?.scrollTo({
-                            top: scroll.current.scrollHeight,
-                            behavior: 'smooth',
-                          });
+                          pendingJump.current = null;
+                          setLocating(null);
+                          conversationScroll.jumpToLatest();
                         }}
                       >
                         <Icon name="arrow-down" size="sm" />
@@ -1177,13 +1147,18 @@ export function AgentDetail({
                   <WorkbenchHome entries={workbenchEntries} onOpen={openWorkbench} />
                 )}
                 {inspectorView === 'files' && (
-                  <WorkspaceFilesPanel agentId={agentId} initialFile={workspaceFileFocus} />
+                  <WorkspaceFilesPanel
+                    agentId={agentId}
+                    initialFile={workspaceFileFocus}
+                    initialTreeOpen={!openedFromFile}
+                  />
                 )}
                 {inspectorView === 'review' && (
                   <ChangesPanel
                     entries={changeEntries}
                     hasEarlier={eventWindow.hasEarlier}
                     initialFile={changesFocus}
+                    initialTreeOpen={!openedFromFile}
                   />
                 )}
                 {inspectorView === 'workspace' && (

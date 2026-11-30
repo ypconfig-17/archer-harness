@@ -405,28 +405,44 @@
   display: none;
 }
 
-.activity-heading,
-.event-view-toolbar.invocation-toolbar {
+/* 活动页工具栏统一为单行：视图切换、类型筛选、计数与搜索共享同一行，窄容器下自然换行。 */
+.activity-heading.event-view-toolbar.invocation-toolbar {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-2) var(--space-4);
-}
-
-.activity-heading {
-  padding-top: var(--space-3);
-}
-
-.activity-heading .invocation-search {
-  width: clamp(160px, 25vw, 260px);
-  min-width: 0;
-  margin-left: auto;
-}
-
-.event-view-toolbar.invocation-toolbar {
   border-bottom: 1px solid var(--border-soft);
+}
+
+.activity-toolbar-divider {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  background: var(--border-soft);
+}
+
+.activity-toolbar-meta {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.activity-toolbar-meta > .event-range {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.activity-toolbar-meta .invocation-search {
+  width: clamp(160px, 20vw, 240px);
+  min-width: 0;
 }
 
 .invocation-inspector .invocation-filters {
@@ -452,11 +468,6 @@
   background: var(--accent-subtle);
   color: var(--accent-text);
   box-shadow: none;
-}
-
-.invocation-toolbar > .event-range {
-  margin: 0 0 0 auto;
-  font-variant-numeric: tabular-nums;
 }
 
 .activity-browser {
@@ -605,5 +616,17 @@ button.invocation-row:focus-visible {
 
   .activity-browser > .activity-record-detail {
     border-left: 0;
+  }
+}
+
+@container activity (max-width: 560px) {
+  .activity-toolbar-meta {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .activity-toolbar-meta .invocation-search {
+    flex: 1 1 160px;
+    width: auto;
   }
 }

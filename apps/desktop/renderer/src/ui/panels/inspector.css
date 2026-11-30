@@ -164,13 +164,14 @@
   padding-left: var(--space-5);
 }
 
-/* 审阅固定为左目录树、右阅读区；树收起后正文独占整栏，不在窄栏里上下堆叠。 */
+/* 代码占用主阅读面，目录只从右侧分走宽度，不移动代码起点。 */
 .changes-workspace {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
   color: var(--text);
+  background: var(--panel);
 }
 .changes-toolbar {
   display: flex;
@@ -178,7 +179,7 @@
   flex: none;
   gap: var(--space-2);
   min-height: var(--shell-header-height);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--border-soft);
 }
 .changes-breadcrumb {
@@ -187,30 +188,48 @@
   flex: 1;
   min-width: 0;
   gap: var(--space-1);
-  overflow: auto;
-  scrollbar-width: thin;
+  overflow: hidden;
   white-space: nowrap;
-  font: var(--type-caption);
+  font: var(--type-ui);
   color: var(--secondary);
 }
-.changes-breadcrumb > span {
+.changes-breadcrumb-parent {
+  display: flex;
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  min-width: 0;
+  gap: var(--space-1);
+  overflow: hidden;
+}
+.changes-breadcrumb-parent > span {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--space-1);
 }
-.changes-breadcrumb > span[aria-current] {
+.changes-breadcrumb-file {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.changes-breadcrumb-file[aria-current] {
   color: var(--text);
   font-weight: var(--weight-medium);
 }
-/* 分段选择在工具栏不抢宽度，选中态与尺寸由公共组件决定。 */
-.changes-toolbar .changes-modes {
-  flex: none;
+.changes-tree-icon {
+  scale: -1 1;
 }
-/* 文件树默认展开，用户可通过工具栏按钮折叠或重新打开。 */
+.changes-toolbar-note {
+  white-space: nowrap;
+  color: var(--muted);
+  font: var(--type-caption);
+}
 .changes-body {
   position: relative;
   display: flex;
   flex: 1;
+  min-width: 0;
   min-height: 0;
 }
 .changes-tree-panel,
@@ -222,39 +241,48 @@
 .changes-reader-panel .changes-reader {
   height: 100%;
 }
+/* 差异的外层只负责纵向阅读，代码长行在各自的正文列内换行。 */
 .changes-reader {
+  width: 100%;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
-  padding: var(--space-4);
+  overflow-x: hidden;
+  overflow-y: auto;
 }
-.changes-reader header {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-5);
+/* 源码视口取分栏宽度，行号列保持固定，正文列允许长词在列内折行。 */
+.changes-reader.workspace-source-reader {
+  overflow: hidden;
 }
-.changes-reader header > strong {
+.workspace-source-reader > [data-slot="code-block-content"] {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-block: var(--space-2);
+  color: var(--text);
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-weight: var(--weight-medium);
 }
-.changes-reader header > span {
-  color: var(--muted);
-  font: var(--type-caption);
+.workspace-source-reader [data-slot="code-block-code"] {
+  grid-template-columns: auto minmax(0, 1fr);
 }
-/* 会话工具输出的 360px 上限只服务于对话卡片；审阅阅读区由整页滚动承载代码，内层不再限高，也不产生嵌套滚动框。 */
-.changes-reader .execution-output > pre {
-  max-height: none;
-  overflow: visible;
+.workspace-source-reader > [data-slot="code-block-content"]:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.workspace-source-reader [data-variant="highlighted"] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+.workspace-source-reader [data-variant="highlighted"]::before {
+  color: var(--accent-text);
 }
 .changes-outline {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-right: 1px solid var(--border-soft);
-  background: var(--panel);
+  background: var(--surface);
 }
 .changes-search {
   flex: none;
@@ -284,6 +312,14 @@
   font-variant-numeric: tabular-nums;
 }
 /* 工作区范围由分支与仓库根说明；路径可截断，但完整值仍通过标题保留。 */
+.git-comparison-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-soft);
+}
 .git-scope {
   display: flex;
   align-items: center;
@@ -300,17 +336,16 @@
   font-weight: var(--weight-medium);
 }
 .git-scope > span {
-  flex: none;
   margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--muted);
   white-space: nowrap;
 }
-/* 阅读区先列状态与视图切换，再放差异正文，避免工具栏挤占窄栏。 */
-.git-file-body {
+.changes-file-meta {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
 }
 .changes-workspace > footer {
   padding: var(--space-2) var(--space-4);
@@ -320,7 +355,9 @@
 }
 .changes-segment,
 .changes-empty {
-  font-size: var(--size-caption);
+  padding: var(--space-2) var(--space-3);
+  color: var(--muted);
+  font: var(--type-caption);
 }
 
 /* 专注模式仅临时隐藏导航；恢复后仍使用用户原来的侧栏偏好。 */

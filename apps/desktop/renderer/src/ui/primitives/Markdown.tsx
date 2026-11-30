@@ -4,7 +4,7 @@
  *
  * 安全边界：
  * - 原始 HTML 在渲染前改写成字面文本，不生成可执行节点；
- * - 普通链接只允许绝对 HTTP(S)，工作区文件引用仅在正式答复中转换为下载按钮；
+ * - 普通链接只允许绝对 HTTP(S)，工作区文件引用仅在正式答复中转换为文件操作按钮；
  * - 图片只允许绝对 HTTPS，并且默认不请求，由用户点击后加载；
  * - KaTeX 保持默认 trust 关闭，Mermaid 固定 securityLevel: strict。
  */
@@ -22,8 +22,9 @@ import { cjk } from '@streamdown/cjk';
 import { createMathPlugin } from '@streamdown/math';
 import { mermaid } from '@streamdown/mermaid';
 import { createCssVariablesTheme } from 'shiki/core';
+import { isWorkspaceDocumentPath } from '@archer/contracts';
 import { SafeImage } from './markdown/SafeImage';
-import { WorkspaceDownload } from './markdown/WorkspaceDownload';
+import { WorkspaceFileLink } from './markdown/WorkspaceFileLink';
 import { normalizeLegacyMath } from './markdown/legacyMath';
 import { sanitizeImageUrl, sanitizeLinkUrl, workspaceDownloadPath } from './markdown/urls';
 import { remarkLiteralHtml } from './markdown/remarkLiteralHtml';
@@ -162,10 +163,12 @@ const translations: NonNullable<StreamdownProps['translations']> = {
 export const Markdown = memo(function Markdown({
   text: sourceText,
   streaming = false,
+  onOpenDocument,
   onDownloadFile,
 }: {
   text: string;
   streaming?: boolean;
+  onOpenDocument?(path: string): Promise<void>;
   onDownloadFile?(path: string): Promise<Blob>;
 }): JSX.Element | null {
   // 累计增量到达后立即渲染，不再排入人为吐字队列，避免终态一次性补齐积压正文。
@@ -185,8 +188,9 @@ export const Markdown = memo(function Markdown({
       a: (props) => {
         const path = props.href && workspaceDownloadPath(props.href);
         return path ? (
-          <WorkspaceDownload
+          <WorkspaceFileLink
             path={path}
+            onOpen={isWorkspaceDocumentPath(path) ? onOpenDocument : undefined}
             onDownload={download}
             label={typeof props.children === 'string' ? props.children.trim() : undefined}
           />
@@ -195,7 +199,7 @@ export const Markdown = memo(function Markdown({
         );
       },
     };
-  }, [download]);
+  }, [download, onOpenDocument]);
 
   if (!streaming && text.trim() === '') return null;
 

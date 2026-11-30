@@ -18,6 +18,15 @@ export function isWorkspaceDownloadPath(path: string): boolean {
   );
 }
 
+/** 仅常见文档和位图可交给系统应用打开，其他交付文件仍可保存副本。 */
+export function isWorkspaceDocumentPath(path: string): boolean {
+  return (
+    isWorkspaceDownloadPath(path) &&
+    !path.includes(':') &&
+    /\.(?:pptx|docx|xlsx|pdf|png|jpe?g|webp|gif)$/i.test(path)
+  );
+}
+
 export interface WorkspaceTreeNode {
   name: string;
   /** 相对于工作区根目录的路径（使用正斜杠）。 */

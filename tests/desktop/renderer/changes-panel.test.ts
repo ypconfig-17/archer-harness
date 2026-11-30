@@ -69,10 +69,10 @@ it('缺少原文不显示净新增数量，未完成工具结果不计入文件'
   expect(html).not.toContain('changes-count');
 });
 
-it('差异组件提供统一和并排布局，无变化时明确提示', () => {
+it('差异组件直接展示代码，无变化时明确提示', () => {
   const html = renderToStaticMarkup(createElement(HistoricalDiff, { before: 'old', after: 'new' }));
-  expect(html).toContain('统一');
-  expect(html).toContain('并排');
+  expect(html).not.toContain('差异布局');
+  expect(html).toContain('data-slot="code-block-copy-button"');
   const unchanged = renderToStaticMarkup(
     createElement(HistoricalDiff, { before: 'same', after: 'same' }),
   );
@@ -174,7 +174,7 @@ it('展开后同一文件只列一次，有界滚动承载全部文件，不嵌�
   expect(html).not.toContain('<pre');
 });
 
-it('历史审阅只保留代码展示，不提供差异和源码切换', () => {
+it('历史审阅顶栏显示路径和复制，差异直接铺在阅读面', () => {
   const html = renderToStaticMarkup(
     createElement(ChangesPanel, {
       entries: [change('/src/a.ts', 'old', 'new')],
@@ -182,17 +182,32 @@ it('历史审阅只保留代码展示，不提供差异和源码切换', () => {
     }),
   );
   expect(html).not.toContain('文件查看方式');
-  expect(html).toContain('data-slot="code-block"');
+  expect(html).toContain('data-slot="code-block-copy-button"');
+  expect(html).toContain('class="ui-diff"');
+  expect(html).not.toContain('data-slot="code-block-header"');
 });
 
-it('多次记录只渲染一个代码块，未知旧侧不冒充新增', () => {
+it('从回执打开指定文件时直接定位并默认收起文件树', () => {
+  const html = renderToStaticMarkup(
+    createElement(ChangesPanel, {
+      entries: [change('/src/a.ts', 'old', 'new'), change('/src/b.ts', null, 'content')],
+      hasEarlier: false,
+      initialFile: { path: '/src/b.ts' },
+    }),
+  );
+  expect(html).toContain('title="/src/b.ts"');
+  expect(html).toContain('aria-label="展开文件树"');
+  expect(html).not.toContain('aria-label="修改文件导航"');
+});
+
+it('多次记录只渲染一份差异，未知旧侧不冒充新增', () => {
   const html = renderToStaticMarkup(
     createElement(ChangesPanel, {
       entries: [change('/src/a.ts', null, 'first'), change('/src/a.ts', undefined, 'latest')],
       hasEarlier: false,
     }),
   );
-  expect(html.match(/data-slot="code-block"/g)).toHaveLength(1);
+  expect(html.match(/class="ui-diff"/g)).toHaveLength(1);
   expect(html).toContain('未记录原文');
   expect(html).not.toContain('修改片段 1');
 });

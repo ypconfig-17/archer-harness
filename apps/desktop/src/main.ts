@@ -1,7 +1,7 @@
 /**
  * Archer Harness — Electron 桌面壳
  *
- * 只负责窗口、桌面菜单、系统目录选择与主题同步；不重写内核规则、Turn 调度或 API。
+ * 负责窗口、桌面菜单、系统文件交互与主题同步；不重写内核规则、Turn 调度或 API。
  */
 
 import {
@@ -17,9 +17,16 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { ArcherClient } from '@archer/client';
 import { DesktopBackend } from './backend.js';
 import { DesktopModelKeys } from './model-keys.js';
-import { restoreWindowState, toggleWindowMaximize, type WindowState } from './window-state.js';
+import { resolveWorkspaceDocument } from './workspace-document.js';
+import {
+  createTitlebarDrag,
+  handleTitlebarDoubleClick,
+  restoreWindowState,
+  type WindowState,
+} from './window-state.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -76,37 +83,37 @@ function sendMenuAction(action: MenuAction): void {
   mainWindow.webContents.send(MENU_ACTION_CHANNEL, action);
 }
 
+/** 窗口拖动的生命周期跟随窗口，原生过渡完成后才恢复移动。 */
+function registerTitlebarControls(window: BrowserWindow): void {
+  const drag = createTitlebarDrag(window);
+  window.on('leave-full-screen', drag.restored);
+  window.on('unmaximize', drag.restored);
+  window.webContents.ipc.on(
+    'archer:titlebar-pointer',
+    (event, phase: unknown, x: unknown, y: unknown) => {
+      if (event.senderFrame !== window.webContents.mainFrame) return;
+      if (phase === 'end') {
+        drag.end();
+        return;
+      }
+      if (
+        typeof x !== 'number' ||
+        typeof y !== 'number' ||
+        !Number.isFinite(x) ||
+        !Number.isFinite(y)
+      )
+        return;
+      if (phase === 'start') drag.start(x, y);
+      else if (phase === 'move') drag.move(x, y);
+    },
+  );
+  window.webContents.ipc.on('archer:titlebar-double-click', (event) => {
+    if (event.senderFrame === window.webContents.mainFrame) handleTitlebarDoubleClick(window);
+  });
+}
+
 /** 工作区目录由桌面进程调用系统选择器确定；取消时返回 null。 */
 function registerDirectoryPicker(): void {
-  let drag: { x: number; y: number; left: number; top: number } | undefined;
-  // 只接受当前主窗口的有限坐标，拖拽状态不进入会话事实。
-  ipcMain.on('archer:titlebar-pointer', (event, phase: unknown, x: unknown, y: unknown) => {
-    const window = mainWindow;
-    if (!window || window.isDestroyed() || event.sender !== window.webContents) return;
-    if (phase === 'end') {
-      drag = undefined;
-      return;
-    }
-    if (
-      typeof x !== 'number' ||
-      typeof y !== 'number' ||
-      !Number.isFinite(x) ||
-      !Number.isFinite(y)
-    )
-      return;
-    if (window.isFullScreen() || window.isMaximized()) return;
-    if (phase === 'start') {
-      const [left, top] = window.getPosition();
-      drag = { x, y, left, top };
-    } else if (phase === 'move' && drag) {
-      window.setPosition(Math.round(drag.left + x - drag.x), Math.round(drag.top + y - drag.y));
-    }
-  });
-  // 仅允许主窗口切换自身尺寸，渲染进程不能指定窗口或任意原生操作。
-  ipcMain.on('archer:toggle-maximize', (event) => {
-    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
-    toggleWindowMaximize(mainWindow);
-  });
   ipcMain.handle(CHOOSE_DIRECTORY_CHANNEL, async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window) return null;
@@ -118,6 +125,33 @@ function registerDirectoryPicker(): void {
     });
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
+}
+
+/** 仅内置服务的窗口能打开原文件。根目录从本机服务读取，页面只提交会话和相对路径。 */
+function registerWorkspaceDocumentOpen(window: BrowserWindow): void {
+  const client = new ArcherClient({ baseUrl: apiUrl, ...(token ? { token } : {}) });
+  window.webContents.ipc.handle(
+    'archer:open-workspace-document',
+    async (event, agentId: unknown, file: unknown): Promise<string> => {
+      if (
+        !event.senderFrame ||
+        event.senderFrame !== window.webContents.mainFrame ||
+        typeof agentId !== 'string' ||
+        typeof file !== 'string'
+      ) {
+        return '无法识别要打开的文件。';
+      }
+
+      try {
+        const state = await client.agentState(agentId);
+        const target = await resolveWorkspaceDocument(state?.workspace?.cwd, file);
+        // 系统按用户的文件关联打开原件，关联失败时在点击处展示系统反馈。
+        return await shell.openPath(target);
+      } catch (error) {
+        return error instanceof Error ? error.message : '系统无法打开该文件。';
+      }
+    },
+  );
 }
 
 /** 页面主题跟随应用设置，系统材质与 Windows 标题栏按钮同步换色。 */
@@ -348,6 +382,8 @@ function createWindow(): void {
     },
   });
 
+  if (darwin) registerTitlebarControls(window);
+  if (backend) registerWorkspaceDocumentOpen(window);
   if (saved?.maximized) window.maximize();
   window.on('close', () => {
     try {

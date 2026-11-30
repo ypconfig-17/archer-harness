@@ -38,15 +38,101 @@ export function restoreWindowState(
   };
 }
 
-/** 切换普通窗口尺寸；全屏与不可最大化窗口交还系统，不强制退出全屏。 */
-export function toggleWindowMaximize(window: {
+/** 标题栏双击时先让系统退出全屏；普通窗口沿用最大化与还原。 */
+export function handleTitlebarDoubleClick(window: {
   isFullScreen(): boolean;
+  setFullScreen(fullScreen: boolean): void;
   isMaximizable(): boolean;
   isMaximized(): boolean;
   maximize(): void;
   unmaximize(): void;
 }): void {
-  if (window.isFullScreen() || !window.isMaximizable()) return;
+  if (window.isFullScreen()) {
+    // macOS 的全屏切换是异步的，同一次双击只提交退出请求。
+    window.setFullScreen(false);
+    return;
+  }
+  if (!window.isMaximizable()) return;
   if (window.isMaximized()) window.unmaximize();
   else window.maximize();
+}
+
+type DragWindow = {
+  getBounds(): Rectangle;
+  setPosition(x: number, y: number): void;
+  isFullScreen(): boolean;
+  setFullScreen(fullScreen: boolean): void;
+  isMaximized(): boolean;
+  unmaximize(): void;
+};
+
+/** 每个窗口只跟踪一次按住标题栏的手势。系统完成还原后才移动窗口。 */
+export function createTitlebarDrag(window: DragWindow) {
+  let drag:
+    | {
+        startX: number;
+        startY: number;
+        x: number;
+        y: number;
+        offsetX: number;
+        offsetY: number;
+        width: number;
+        restoring: boolean;
+        moved: boolean;
+      }
+    | undefined;
+
+  function moveWindow() {
+    if (!drag) return;
+    window.setPosition(Math.round(drag.x - drag.offsetX), Math.round(drag.y - drag.offsetY));
+  }
+
+  return {
+    start(x: number, y: number) {
+      const bounds = window.getBounds();
+      drag = {
+        startX: x,
+        startY: y,
+        x,
+        y,
+        offsetX: x - bounds.x,
+        offsetY: y - bounds.y,
+        width: bounds.width,
+        restoring: false,
+        moved: false,
+      };
+    },
+    move(x: number, y: number) {
+      if (!drag) return;
+      drag.x = x;
+      drag.y = y;
+      if (drag.restoring) return;
+      // 越过拖动阈值才还原，避免一次点击或双击因为轻微抖动退出全屏。
+      if (!drag.moved && Math.hypot(x - drag.startX, y - drag.startY) < 5) return;
+      drag.moved = true;
+      if (window.isFullScreen()) {
+        drag.restoring = true;
+        window.setFullScreen(false);
+      } else if (window.isMaximized()) {
+        drag.restoring = true;
+        window.unmaximize();
+      } else {
+        moveWindow();
+      }
+    },
+    restored() {
+      if (!drag?.restoring || window.isFullScreen()) return;
+      if (window.isMaximized()) {
+        window.unmaximize();
+        return;
+      }
+      // 保留光标在窗口内的相对横向位置，避免从宽窗口还原后标题栏跳离光标。
+      drag.offsetX = (drag.offsetX / drag.width) * window.getBounds().width;
+      drag.restoring = false;
+      moveWindow();
+    },
+    end() {
+      drag = undefined;
+    },
+  };
 }

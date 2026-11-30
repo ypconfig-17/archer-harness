@@ -35,13 +35,17 @@ export function Tool({
   onSelect?(): void;
 }) {
   const line = (
-    <TraceLine status={status}>
+    <TraceLine className="ui-tool-line" status={status}>
       <TraceIcon>
         {icon ??
           (status === 'running' ? <Spinner label="运行中" /> : <Icon name="terminal" size="sm" />)}
       </TraceIcon>
       <TraceTitle>{title}</TraceTitle>
-      {description && <TraceDescription>{description}</TraceDescription>}
+      {description && (
+        <TraceDescription title={typeof description === 'string' ? description : undefined}>
+          {description}
+        </TraceDescription>
+      )}
       {meta}
     </TraceLine>
   );

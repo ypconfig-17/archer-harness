@@ -208,8 +208,12 @@
   color: var(--accent);
 }
 
-/* 标题与耗时、展开箭头紧跟在左侧，整行铺满柔和浅灰底。 */
-.ui-trace.activity-live[data-density="compact"] .ui-trace-title {
+/* 只约束阶段标题所在的触发器；展开后的工具行动作名使用自身的宽度规则。 */
+.ui-trace.activity-live[data-density="compact"]
+  > .ui-trace-collapsible
+  > .ui-trace-collapsible-trigger
+  > .ui-trace-line
+  > .ui-trace-title {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -218,14 +222,22 @@
   font: var(--type-body);
 }
 
-.ui-trace.activity-live[data-density="compact"] .ui-trace-description {
+.ui-trace.activity-live[data-density="compact"]
+  > .ui-trace-collapsible
+  > .ui-trace-collapsible-trigger
+  > .ui-trace-line
+  > .ui-trace-description {
   flex: 0 1 auto;
   margin-left: 0;
   max-width: none;
   white-space: nowrap;
 }
 
-.ui-trace.activity-live[data-density="compact"] .ui-trace-description[data-tone],
+.ui-trace.activity-live[data-density="compact"]
+  > .ui-trace-collapsible
+  > .ui-trace-collapsible-trigger
+  > .ui-trace-line
+  > .ui-trace-description[data-tone],
 .ui-trace.activity-live[data-density="compact"] .activity-live-elapsed {
   flex: none;
 }

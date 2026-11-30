@@ -1,18 +1,18 @@
 /** 工作区文件浏览器：展示完整工作区目录树与带行号的源文件只读视图。 */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
+  CodeBlockCopyButton,
   CodeSnippet,
   FileTree,
   Icon,
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
   SearchInput,
   type FileTreeNode,
 } from '@archer/ui';
 import type { WorkspaceTreeNode } from '@archer/contracts';
 import { useWorkspaceFile, useWorkspaceTree } from '../../hooks/use-workspace-files';
+import { FileTreeToggle } from './FileTreeToggle';
+import { FileBreadcrumb, FileReaderLayout } from './FileReaderLayout';
 
 export interface WorkspaceFileFocus {
   path: string;
@@ -63,49 +63,55 @@ function normalizeSelectionPath(targetPath: string, workspaceRoot?: string): str
 export function WorkspaceFilesPanel({
   agentId,
   initialFile,
+  initialTreeOpen = !initialFile,
 }: {
   agentId: string;
   initialFile?: WorkspaceFileFocus;
+  initialTreeOpen?: boolean;
 }) {
-  // 文件树默认打开，用户可通过工具栏按钮折叠或重新打开。
-  const [treeOpen, setTreeOpen] = useState(true);
+  // 直接打开文件时先让出全部阅读宽度，从工作台进入时优先浏览目录。
+  const [treeOpen, setTreeOpen] = useState(initialTreeOpen);
+  const treeId = useId();
   const [query, setQuery] = useState('');
-  const [selectedPath, setSelectedPath] = useState<string | undefined>(initialFile?.path);
+  const [selection, setSelection] = useState(initialFile);
   const readerRef = useRef<HTMLDivElement>(null);
 
   const treeQuery = useWorkspaceTree(agentId);
   const workspaceRoot = treeQuery.data?.available ? treeQuery.data.root : undefined;
 
   useEffect(() => {
-    if (!initialFile?.path) return;
-    setSelectedPath(normalizeSelectionPath(initialFile.path, workspaceRoot));
-  }, [initialFile, workspaceRoot]);
+    if (initialFile) setSelection(initialFile);
+  }, [initialFile]);
 
-  const activePath = selectedPath
-    ? normalizeSelectionPath(selectedPath, workspaceRoot)
-    : undefined;
+  const activePath =
+    workspaceRoot && selection ? normalizeSelectionPath(selection.path, workspaceRoot) : undefined;
   const fileQuery = useWorkspaceFile(agentId, activePath);
   const resolvedPath = fileQuery.data?.path ?? activePath;
+  const file = fileQuery.data;
+  const text = fileQuery.isError || file?.binary || file?.truncated ? undefined : file?.content;
+  const start = selection?.startLine;
+  const focusLines =
+    start && Number.isSafeInteger(start) && start >= 1
+      ? { start, end: Math.max(start, selection?.endLine ?? start) }
+      : undefined;
 
-  // 打开带起始行号的文件时，自动滚动到对应代码行。
-  useEffect(() => {
-    const startLine = initialFile?.startLine;
-    if (!startLine || startLine <= 1 || !fileQuery.data?.content) return;
-    const container = readerRef.current;
-    if (!container) return;
-    const target = container.querySelectorAll<HTMLElement>('[data-slot="code-block-line"]')[
-      startLine - 1
-    ];
-    target?.scrollIntoView({ block: 'center' });
-  }, [initialFile, fileQuery.data?.content]);
+  // 文件和行范围随同一次选择更新。只滚动源码视口，避免带动相邻对话、目录或工作台标题。
+  useLayoutEffect(() => {
+    const viewport = readerRef.current?.querySelector<HTMLElement>(
+      '[data-slot="code-block-content"]',
+    );
+    const target = viewport?.querySelector<HTMLElement>('[data-variant="highlighted"]');
+    if (!viewport || !target) return;
+    viewport.scrollTop = Math.max(
+      0,
+      target.offsetTop - (viewport.clientHeight - target.offsetHeight) / 2,
+    );
+  }, [selection, activePath, text]);
 
   const treeNodes = useMemo(() => {
     if (!treeQuery.data?.available) return [];
     return toFileTreeNodes(treeQuery.data.nodes, query);
   }, [treeQuery.data, query]);
-
-  const pathParts = resolvedPath?.split('/').filter(Boolean) ?? [];
-  const breadcrumb = pathParts.length > 3 ? ['…', ...pathParts.slice(-3)] : pathParts;
 
   if (treeQuery.isPending) {
     return (
@@ -136,103 +142,91 @@ export function WorkspaceFilesPanel({
   }
 
   return (
-    <section
-      className={`changes-workspace ${treeOpen ? '' : 'tree-hidden'}`}
-      aria-label="工作区文件"
-    >
+    <section className="changes-workspace" aria-label="工作区文件">
       <header className="changes-toolbar">
-        <nav className="changes-breadcrumb" aria-label="文件路径" title={resolvedPath}>
-          {resolvedPath ? (
-            breadcrumb.map((part, index, parts) => (
-              <span key={index} aria-current={index === parts.length - 1 ? 'page' : undefined}>
-                {index > 0 && <Icon name="chevron-right" size="xs" />}
-                {part}
-              </span>
-            ))
-          ) : (
-            <span>选择文件查看源码</span>
-          )}
-        </nav>
+        <FileBreadcrumb path={resolvedPath} placeholder="选择文件查看源码" />
+        {text !== undefined && (
+          <CodeBlockCopyButton
+            key={resolvedPath}
+            value={text}
+            size="icon-sm"
+            title="复制文件内容"
+          />
+        )}
         <Button
-          className="changes-refresh"
           variant="ghost"
           size="icon-sm"
-          aria-label="刷新工作区文件树"
-          title="刷新工作区文件树"
-          disabled={treeQuery.isFetching}
-          onClick={() => void treeQuery.refetch()}
+          aria-label="刷新工作区文件"
+          title="刷新工作区文件"
+          disabled={treeQuery.isFetching || fileQuery.isFetching}
+          onClick={() => {
+            void treeQuery.refetch();
+            if (activePath) void fileQuery.refetch();
+          }}
         >
           <Icon name="refresh" size="sm" />
         </Button>
-        <Button
-          className="changes-tree-toggle"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={treeOpen ? '收起文件树' : '展开文件树'}
-          title={treeOpen ? '收起文件树' : '展开文件树'}
-          aria-expanded={treeOpen}
-          aria-pressed={treeOpen}
-          onClick={() => setTreeOpen(!treeOpen)}
-        >
-          <Icon name="folder" size="sm" />
-        </Button>
+        <FileTreeToggle
+          expanded={treeOpen}
+          treeId={treeId}
+          onToggle={() => setTreeOpen((open) => !open)}
+        />
       </header>
-      <ResizablePanelGroup orientation="horizontal" className="changes-body">
-        {treeOpen && (
-          <>
-            <ResizablePanel
-              defaultSize="34%"
-              minSize={150}
-              maxSize="55%"
-              className="changes-tree-panel"
-            >
-              <aside className="changes-outline" aria-label="工作区文件导航">
-                <SearchInput
-                  className="changes-search"
-                  aria-label="筛选工作区文件"
-                  placeholder="筛选文件…"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+      <FileReaderLayout
+        tree={
+          treeOpen && (
+            <aside id={treeId} className="changes-outline" aria-label="工作区文件导航">
+              <SearchInput
+                className="changes-search"
+                aria-label="筛选工作区文件"
+                placeholder="筛选文件…"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <div className="changes-scope">
+                <span>工作区目录</span>
+                {treeQuery.data?.available && treeQuery.data.truncated && <span>已截断</span>}
+              </div>
+              <nav className="changes-files" aria-label="工作区文件树">
+                <FileTree
+                  nodes={treeNodes}
+                  selectedPath={resolvedPath}
+                  onSelect={(path) => setSelection({ path })}
                 />
-                <div className="changes-scope">
-                  <span>工作区目录</span>
-                  {treeQuery.data?.available && treeQuery.data.truncated && <span>已截断</span>}
-                </div>
-                <nav className="changes-files" aria-label="工作区文件树">
-                  <FileTree
-                    nodes={treeNodes}
-                    selectedPath={resolvedPath}
-                    onSelect={(path) => setSelectedPath(path)}
-                  />
-                  {!treeNodes.length && (
-                    <p className="changes-empty">{query ? '没有匹配的文件' : '目录为空'}</p>
-                  )}
-                </nav>
-              </aside>
-            </ResizablePanel>
-            <ResizableHandle withHandle aria-label="调整文件树宽度" />
-          </>
-        )}
-        <ResizablePanel minSize={180} className="changes-reader-panel">
-          <div ref={readerRef} className="changes-reader">
-            {!activePath ? (
-              <p className="changes-empty">从左侧文件树或对话中的文件按钮选择文件</p>
-            ) : fileQuery.isPending ? (
-              <p className="changes-empty">正在读取文件内容…</p>
-            ) : fileQuery.isError ? (
-              <p className="changes-empty">
-                {fileQuery.error instanceof Error ? fileQuery.error.message : '读取文件失败'}
-              </p>
-            ) : fileQuery.data?.binary ? (
-              <p className="changes-empty">二进制文件，不支持文本预览</p>
-            ) : fileQuery.data?.truncated ? (
-              <p className="changes-empty">文件超过 512 KiB 读取上限，未加载内容</p>
-            ) : fileQuery.data?.content !== undefined ? (
-              <CodeSnippet title={fileQuery.data.path} text={fileQuery.data.content} lineNumbers />
-            ) : null}
-          </div>
-        </ResizablePanel>
-      </ResizablePanelGroup>
+                {!treeNodes.length && (
+                  <p className="changes-empty">{query ? '没有匹配的文件' : '目录为空'}</p>
+                )}
+              </nav>
+            </aside>
+          )
+        }
+      >
+        <div ref={readerRef} className="changes-reader workspace-source-reader">
+          {!activePath ? (
+            <p className="changes-empty">从文件树或对话中的文件按钮选择文件</p>
+          ) : fileQuery.isPending ? (
+            <p className="changes-empty">正在读取文件内容…</p>
+          ) : fileQuery.isError ? (
+            <p className="changes-empty">
+              {fileQuery.error instanceof Error ? fileQuery.error.message : '读取文件失败'}
+            </p>
+          ) : fileQuery.data?.binary ? (
+            <p className="changes-empty">二进制文件，不支持文本预览</p>
+          ) : fileQuery.data?.truncated ? (
+            <p className="changes-empty">文件超过 512 KiB 读取上限，未加载内容</p>
+          ) : text !== undefined ? (
+            <CodeSnippet
+              key={activePath}
+              title={resolvedPath ?? activePath}
+              text={text}
+              presentation="file"
+              lineNumbers
+              wrap
+              focusLines={focusLines}
+            />
+          ) : null}
+        </div>
+      </FileReaderLayout>
     </section>
   );
 }

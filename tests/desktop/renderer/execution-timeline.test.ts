@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** 执行流按真实顺序呈现，人工交互与计划只使用已提交事实。 */
+import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
@@ -894,13 +895,52 @@ it('手动收起当前计划后，提交新的阶段进度也保留折叠选择'
   }
 });
 
-it('Shell 调用只显示单行命令预览，完整参数留在调用详情', async () => {
-  const command = 'pnpm --filter @archer/desktop test --runInBand --reporter=verbose';
+it('展开阶段时长命令独立省略，操作名和失败状态保留完整宽度', async () => {
+  const command = `printf '%s' ${'long-argument '.repeat(20).trimEnd()}`;
   const markup = await expandedHistory(
-    events([call('sh', { command, cwd: '/repo' }), done('sh', { output: 'ok' })]),
+    events([
+      callTool('sh', 'shell', { command, cwd: '/repo' }),
+      {
+        type: 'effect.failed',
+        data: {
+          effectId: 'sh',
+          effectType: 'CALL',
+          error: { message: '未完成' },
+          finishedAt: 2,
+        },
+      },
+    ]),
   );
-  expect(markup).toContain(`>${command}<`);
-  expect(markup).toContain('执行命令');
+  const styles = document.createElement('style');
+  styles.textContent = [
+    'packages/ui/src/ai/trace.css',
+    'apps/desktop/renderer/src/ui/workspace/workspace-interactions.css',
+  ]
+    .map((path) => readFileSync(path, 'utf8'))
+    .join('\n');
+  const host = document.createElement('div');
+  host.innerHTML = markup;
+  document.head.append(styles);
+  document.body.append(host);
+  try {
+    const stage = host.querySelector('.activity-live')!;
+    const title = stage.querySelector('.ui-tool-line > .ui-trace-title')!;
+    const summary = stage.querySelector('.ui-tool-line > [title]')!;
+    const status = stage.querySelector('.ui-tool-line > [data-tone="error"]')!;
+    expect(title.textContent).toBe('执行命令');
+    expect(summary.textContent).toBe(command);
+    expect(summary.getAttribute('title')).toBe(command);
+    expect(status.textContent).toBe('执行失败');
+    expect(getComputedStyle(title).flexShrink).toBe('0');
+    expect(getComputedStyle(summary).flexShrink).toBe('1');
+    expect(getComputedStyle(summary).textOverflow).toBe('ellipsis');
+    expect(getComputedStyle(status).flexShrink).toBe('0');
+    const stageTitle = stage.querySelector('button[aria-expanded="true"] .ui-trace-title')!;
+    expect(getComputedStyle(stageTitle).flexShrink).toBe('1');
+  } finally {
+    host.remove();
+    styles.remove();
+  }
 });
 
 it('折叠不改变工具活动顺序，失败调用在原位置可见', async () => {
@@ -1901,6 +1941,7 @@ it('结束后的历史过程写清搜索失败与计划记录，用户图片不�
     }),
   );
   expect(html).toContain('看这张图');
+  expect(html).toContain('id="input-0"');
   expect(html).not.toContain('[image]');
   expect(html).toContain('查看大图');
   expect(html).toContain('部分完成');

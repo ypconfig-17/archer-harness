@@ -7,14 +7,5 @@
 
 .ui-diff-empty {
   font-size: var(--size-caption);
-}
-
-/* 布局切换保留紧凑工具栏，避免继承业务区域的整行选择器宽度。 */
-.ui-diff-layout {
-  width: max-content;
-  margin: var(--space-2) var(--space-3);
-  font: var(--type-caption);
-}
-.ui-diff-empty {
   padding: var(--space-3);
 }

@@ -22,12 +22,16 @@ export function CodeSnippet({
   lines,
   lineNumbers = false,
   wrap = false,
+  presentation = 'card',
+  focusLines,
 }: {
   title: string;
   text?: string;
   lines?: readonly CodeLine[];
   lineNumbers?: boolean;
   wrap?: boolean;
+  presentation?: 'card' | 'file';
+  focusLines?: { start: number; end: number };
 }) {
   const content = text ?? lines?.map((line) => line.text).join('\n') ?? '';
   const extension = title.split('.').at(-1)?.toLowerCase() ?? '';
@@ -36,6 +40,27 @@ export function CodeSnippet({
       extension
     ] ?? extension;
   const highlighted = useHighlightedCode(content, language);
+  const firstLine = lines?.[0]?.number ?? 1;
+  const body = (
+    <CodeBlockContent lineNumbers={lineNumbers} wrap={wrap} startLine={firstLine}>
+      {highlighted.map((line, index) => {
+        const number = firstLine + index;
+        // 高亮仅覆盖实际存在的行，由宿主传入读取范围。
+        const focused = focusLines && number >= focusLines.start && number <= focusLines.end;
+        return (
+          <CodeBlockLine
+            key={index}
+            variant={lines?.[index]?.kind ?? (focused ? 'highlighted' : 'default')}
+          >
+            {line}
+          </CodeBlockLine>
+        );
+      })}
+    </CodeBlockContent>
+  );
+  // 文件阅读器负责外层路径与操作，源码直接使用同一套高亮和行布局。
+  if (presentation === 'file') return body;
+
   return (
     <CodeBlock>
       <CodeBlockHeader>
@@ -44,13 +69,7 @@ export function CodeSnippet({
           <CodeBlockCopyButton value={content} />
         </CodeBlockActions>
       </CodeBlockHeader>
-      <CodeBlockContent lineNumbers={lineNumbers} wrap={wrap} startLine={lines?.[0]?.number ?? 1}>
-        {highlighted.map((line, index) => (
-          <CodeBlockLine key={index} variant={lines?.[index]?.kind ?? 'default'}>
-            {line}
-          </CodeBlockLine>
-        ))}
-      </CodeBlockContent>
+      {body}
     </CodeBlock>
   );
 }

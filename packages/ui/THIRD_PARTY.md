@@ -71,12 +71,3 @@ InteractionRecord、RecordDisclosure 与活动历史的展开交互统一组合�
 TraceAction 与附件移除改用公共 Button，保留 Trace 和 Prompt Input 的来源及宿主动作边界。
 ConversationViewport 的滚动条组合公共 ScrollArea，阅读跟随仍是本地展示逻辑。
 InlineCitation 的悬停说明使用公共 Tooltip，不引入远程来源读取。
-
-## T3 Code 审阅阅读器
-
-`src/renderers/diff-theme.ts` 的并排换行网格约束改编自 T3 Code 的
-`apps/web/src/components/diffs/StyledDiffCodeView.tsx`（2026-11-19 读取 main）：
-https://github.com/pingdotgg/t3code/blob/main/apps/web/src/components/diffs/StyledDiffCodeView.tsx
-
-许可证为 MIT，完整声明见 [licenses/t3-code.txt](licenses/t3-code.txt)。
-仅采用列宽稳定设计；排版使用 Archer Token，不复制应用状态、路由或主题配色。

@@ -203,15 +203,11 @@
   background: transparent;
 }
 
-/* 最终答复单独采用阅读刻度。仅收窄纯文字块，宽表格和围栏继续使用整条会话列。 */
+/* 最终答复采用阅读字号与段落节奏，并与过程消息共用完整会话列宽度。 */
 .archer-assistant-answer .archer-markdown-typeset {
   --markdown-body-size: var(--size-answer);
   --typeset-leading: calc(var(--line-answer) / var(--size-answer));
   --typeset-flow: var(--space-prose-block);
-
-  & > :is(p, ol, ul, dl, blockquote, h1, h2, h3, h4, h5, h6) {
-    max-inline-size: var(--answer-prose-width);
-  }
 
   /* 用同一组块间距覆盖上游的元素边距与 space-y，避免小标题后叠出空行。 */
   & > * {

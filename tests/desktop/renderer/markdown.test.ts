@@ -135,6 +135,35 @@ describe('Agent Markdown 回复', () => {
     expect(live).not.toContain('title="成果/演示 稿.pptx"');
   });
 
+  it('正式答复内带目录的行内成品路径可下载，文件名和其他代码保持原样', () => {
+    const path = '生物制药PPT/生物制药_一页纸速览.pptx';
+    const text = [
+      `单页版已生成：\`${path}\`。`,
+      '交付另一个文件 `./统计 表.xlsx`。',
+      '变更与校验：`build_one_pager.py`、`src/report.py`、`生物制药_一页纸速览.pptx`。',
+      '工作区外 `../报告.pptx`、`/tmp/报告.pptx`，网页 `https://example.com/报告.pptx`。',
+      '[`成果/外部参考.pptx`](https://example.com/)',
+      '```text\n成果/代码示例.pptx\n```',
+    ].join('\n\n');
+    const onDownloadFile = vi.fn(async () => new Blob());
+    const html = renderToStaticMarkup(createElement(FinalAnswer, { text, onDownloadFile }));
+    const { document } = new JSDOM(html).window;
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('button[title]'));
+    expect(
+      buttons
+        .filter((button) => button.textContent?.endsWith('.pptx'))
+        .map((button) => button.title),
+    ).toEqual([path]);
+    expect(document.querySelector('button[title="统计 表.xlsx"]')?.textContent).toBe(
+      './统计 表.xlsx',
+    );
+    expect(document.querySelector('a[href="https://example.com/"] code')?.textContent).toBe(
+      '成果/外部参考.pptx',
+    );
+    expect(render(text)).not.toContain(`title="${path}"`);
+    expect(onDownloadFile).not.toHaveBeenCalled();
+  });
+
   it('保留旧式反斜杠公式定界符', () => {
     const html = render('行内 \\(a+b\\) 与块级：\n\n\\[c+d\\]');
 

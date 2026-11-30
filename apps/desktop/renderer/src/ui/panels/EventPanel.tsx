@@ -37,16 +37,72 @@ export function EventPanel({
 }) {
   const [mode, setMode] = useState<'calls' | 'events'>('calls');
   const [query, setQuery] = useState('');
+  const [callFilter, setCallFilter] = useState('all');
+  const [eventFilter, setEventFilter] = useState<EventFilter>('all');
+  const [toolKey, setToolKey] = useState('');
   useEffect(() => {
-    // 对话定位必须回到调用视图，不能被之前的事件视图或搜索条件遮挡。
+    // 对话定位必须回到调用视图并重置筛选，不能被之前的事件视图或搜索条件遮挡。
     if (selectedId) {
       setMode('calls');
       setQuery('');
+      setCallFilter('all');
     }
   }, [selectedId]);
+
+  // 仅在对应视图激活时执行投影，避免隐藏标签页随流式事件重复计算。
+  const calls = useMemo(
+    () =>
+      !visible || mode !== 'calls'
+        ? []
+        : buildItems(events).flatMap((item) =>
+            item.kind === 'effect' &&
+            (item.entry.effectType === 'CALL' || item.entry.effectType === 'INFER')
+              ? [{ ...item, key: `${item.turnId}/${item.entry.effectId}` }]
+              : [],
+          ),
+    [events, mode, visible],
+  );
+  const matchingCalls = useMemo(() => {
+    if (!visible || mode !== 'calls') return [];
+    const term = query.trim().toLowerCase();
+    // 空搜索直接通过，不序列化包含完整模型请求的 Effect。
+    return calls.filter((item) => {
+      const state = operationState(item.entry);
+      const summary = operationSummary(item.entry);
+      return (
+        (callFilter === 'all' ||
+          (callFilter === 'failure' && state.tone === 'error') ||
+          item.entry.effectType === callFilter) &&
+        (!term ||
+          `${summary.title} ${summary.target} ${JSON.stringify(item.entry.effect ?? {})}`
+            .toLowerCase()
+            .includes(term))
+      );
+    });
+  }, [calls, callFilter, mode, query, visible]);
+
+  const { rows: eventRows, groups: eventGroups } = useMemo(() => {
+    if (!visible || mode !== 'events') return { rows: [], groups: [] };
+    const term = query.toLowerCase();
+    const matching = query
+      ? events.filter((event) => JSON.stringify(event).toLowerCase().includes(term))
+      : events;
+    return eventNavigation(matching, eventFilter, toolKey);
+  }, [events, eventFilter, mode, query, toolKey, visible]);
+
+  // 视图切换、类型筛选、计数与搜索共用单行工具栏，减少顶部垂直占用；窄容器下自然换行。
+  const rangeText =
+    mode === 'calls'
+      ? `${
+          matchingCalls.length !== calls.length
+            ? `${matchingCalls.length} / ${calls.length} 次调用`
+            : `已加载 ${calls.length} 次调用`
+        }${hasEarlier ? ' · 更早记录尚未加载' : ''}`
+      : `已加载 ${events.length} 条记录${hasEarlier ? ' · 更早记录尚未加载' : ''}`;
+
   return (
     <div className="invocation-inspector">
-      <div className="activity-heading">
+      <div className="activity-heading event-view-toolbar invocation-toolbar">
         <SegmentedControl
           label="活动视图"
           className="invocation-filters"
@@ -57,21 +113,74 @@ export function EventPanel({
             { value: 'events', label: '全部事件' },
           ]}
         />
-        <SearchInput
-          className="invocation-search"
-          aria-label="搜索调用与事件"
-          placeholder={mode === 'calls' ? '搜索名称、参数、模型…' : '搜索事件内容…'}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onClear={() => setQuery('')}
-        />
+        <span className="activity-toolbar-divider" aria-hidden="true" />
+        {mode === 'calls' ? (
+          <SegmentedControl
+            label="筛选调用"
+            className="invocation-filters"
+            value={callFilter}
+            onChange={setCallFilter}
+            options={[
+              { value: 'all', label: '全部' },
+              { value: 'INFER', label: '模型' },
+              { value: 'CALL', label: '工具' },
+              { value: 'failure', label: '失败' },
+            ]}
+          />
+        ) : (
+          <>
+            <SegmentedControl
+              label="筛选运行事件"
+              className="invocation-filters"
+              value={eventFilter}
+              onChange={(value) => {
+                setEventFilter(value);
+                setToolKey('');
+              }}
+              options={FILTERS.map((item) => ({ value: item.key, label: item.label }))}
+            />
+            {eventFilter === 'tools' && (
+              <label className="event-filter-select">
+                <NativeSelect
+                  aria-label="按具体工具筛选"
+                  value={toolKey}
+                  onChange={(event) => setToolKey(event.target.value)}
+                >
+                  <option value="">全部工具与能力</option>
+                  {[
+                    ...new Map(
+                      eventRows
+                        .filter((row) => row.toolKey)
+                        .map((row) => [row.toolKey!, row.toolLabel!]),
+                    ).entries(),
+                  ].map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+            )}
+          </>
+        )}
+        <div className="activity-toolbar-meta">
+          <p className="event-range">{rangeText}</p>
+          <SearchInput
+            className="invocation-search"
+            aria-label="搜索调用与事件"
+            placeholder={mode === 'calls' ? '搜索名称、参数、模型…' : '搜索事件内容…'}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onClear={() => setQuery('')}
+          />
+        </div>
       </div>
       <div role="region" aria-label="调用" hidden={mode !== 'calls'}>
         <InvocationPanel
           visible={visible && mode === 'calls'}
           events={events}
-          hasEarlier={hasEarlier}
-          query={query}
+          calls={calls}
+          matching={matchingCalls}
           selectedId={selectedId}
           onSelect={onSelect}
         />
@@ -79,32 +188,37 @@ export function EventPanel({
       <div role="region" aria-label="全部事件" hidden={mode !== 'events'}>
         <EventFactsPanel
           visible={visible && mode === 'events'}
-          events={events}
-          hasEarlier={hasEarlier}
-          query={query}
+          eventCount={events.length}
+          filter={eventFilter}
+          rows={eventRows}
+          groups={eventGroups}
         />
       </div>
     </div>
   );
 }
 
+type CallItem = ReturnType<typeof buildItems>[number] & {
+  kind: 'effect';
+  key: string;
+};
+
 const InvocationPanel = memo(
   function InvocationPanel({
     events,
-    hasEarlier,
-    query,
+    calls,
+    matching,
     selectedId: controlledId,
     onSelect,
     visible,
   }: {
     events: readonly TimelineEvent[];
-    hasEarlier: boolean;
-    query: string;
+    calls: readonly CallItem[];
+    matching: readonly CallItem[];
     visible: boolean;
     selectedId?: string;
     onSelect?(key: string | undefined): void;
   }) {
-    const [filter, setFilter] = useState('all');
     const [localId, setLocalId] = useState<string>();
     const selectedId = onSelect ? controlledId : localId;
     const setSelectedId = onSelect ?? setLocalId;
@@ -113,35 +227,6 @@ const InvocationPanel = memo(
     const list = useRef<HTMLDivElement>(null);
     const heading = useRef<HTMLHeadingElement>(null);
     const returnFocus = useRef<HTMLButtonElement | null>(null);
-    useEffect(() => {
-      if (controlledId) setFilter('all');
-    }, [controlledId]);
-    const calls = useMemo(
-      () =>
-        !visible
-          ? []
-          : buildItems(events).flatMap((item) =>
-              item.kind === 'effect' &&
-              (item.entry.effectType === 'CALL' || item.entry.effectType === 'INFER')
-                ? [{ ...item, key: `${item.turnId}/${item.entry.effectId}` }]
-                : [],
-            ),
-      [events, visible],
-    );
-    // 空搜索直接通过，不序列化包含完整模型请求的 Effect。
-    const matching = calls.filter((item) => {
-      const state = operationState(item.entry);
-      const summary = operationSummary(item.entry);
-      return (
-        (filter === 'all' ||
-          (filter === 'failure' && state.tone === 'error') ||
-          item.entry.effectType === filter) &&
-        (!query.trim() ||
-          `${summary.title} ${summary.target} ${JSON.stringify(item.entry.effect ?? {})}`
-            .toLowerCase()
-            .includes(query.toLowerCase()))
-      );
-    });
     // 选择绑定稳定调用身份；后台追加或筛选变化不会替用户选择另一条记录。
     const selected = calls.find((item) => item.key === selectedId);
     useEffect(() => {
@@ -165,26 +250,6 @@ const InvocationPanel = memo(
     if (!visible) return null;
     return (
       <div className="event-panel">
-        <div className="event-view-toolbar invocation-toolbar">
-          <SegmentedControl
-            label="筛选调用"
-            className="invocation-filters"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: 'all', label: '全部' },
-              { value: 'INFER', label: '模型' },
-              { value: 'CALL', label: '工具' },
-              { value: 'failure', label: '失败' },
-            ]}
-          />
-          <p className="event-range">
-            {matching.length !== calls.length
-              ? `${matching.length} / ${calls.length} 次调用`
-              : `已加载 ${calls.length} 次调用`}
-            {hasEarlier ? ' · 更早记录尚未加载' : ''}
-          </p>
-        </div>
         <div className={`activity-browser${selected ? ' has-selection' : ''}`}>
           <div className="event-list invocation-list" ref={list}>
             <div className="invocation-row invocation-columns" aria-hidden="true">
@@ -315,36 +380,30 @@ const InvocationPanel = memo(
     return (
       previous.visible === next.visible &&
       previous.events === next.events &&
-      previous.hasEarlier === next.hasEarlier &&
-      previous.query === next.query &&
+      previous.calls === next.calls &&
+      previous.matching === next.matching &&
       previous.selectedId === next.selectedId &&
       previous.onSelect === next.onSelect
     );
   },
 );
 
+type EventNavigationResult = ReturnType<typeof eventNavigation>;
+
 const EventFactsPanel = memo(
   function EventFactsPanel({
-    events,
-    hasEarlier = false,
-    query,
+    eventCount,
+    filter,
+    rows,
+    groups,
     visible,
   }: {
-    events: readonly TimelineEvent[];
-    hasEarlier?: boolean;
-    query: string;
+    eventCount: number;
+    filter: EventFilter;
+    rows: EventNavigationResult['rows'];
+    groups: EventNavigationResult['groups'];
     visible: boolean;
   }) {
-    const [filter, setFilter] = useState<EventFilter>('all');
-    const [toolKey, setToolKey] = useState('');
-    const { rows, groups } = useMemo(() => {
-      if (!visible) return { rows: [], groups: [] };
-      const term = query.toLowerCase();
-      const matching = query
-        ? events.filter((event) => JSON.stringify(event).toLowerCase().includes(term))
-        : events;
-      return eventNavigation(matching, filter, toolKey);
-    }, [events, filter, toolKey, query, visible]);
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const selected = groups
       .flatMap((group) => group.rows)
@@ -383,49 +442,10 @@ const EventFactsPanel = memo(
     if (!visible) return null;
     return (
       <div className="event-panel">
-        <div
-          className="event-view-toolbar invocation-toolbar"
-          role="group"
-          aria-label="运行事件工具栏"
-        >
-          <SegmentedControl
-            label="筛选运行事件"
-            className="invocation-filters"
-            value={filter}
-            onChange={(value) => {
-              setFilter(value);
-              setToolKey('');
-            }}
-            options={FILTERS.map((item) => ({ value: item.key, label: item.label }))}
-          />
-          {filter === 'tools' && (
-            <label className="event-filter-select">
-              <NativeSelect
-                aria-label="按具体工具筛选"
-                value={toolKey}
-                onChange={(event) => setToolKey(event.target.value)}
-              >
-                <option value="">全部工具与能力</option>
-                {[
-                  ...new Map(
-                    rows.filter((row) => row.toolKey).map((row) => [row.toolKey!, row.toolLabel!]),
-                  ).entries(),
-                ].map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-          )}
-          <p className="event-range">
-            已加载 {events.length} 条记录{hasEarlier ? ' · 更早记录尚未加载' : ''}
-          </p>
-        </div>
         <div className={`activity-browser${selected ? ' has-selection' : ''}`}>
           {groups.length === 0 ? (
             <p className="event-empty">
-              {events.length === 0 ? '还没有已提交的事件。' : '没有符合当前筛选的事件。'}
+              {eventCount === 0 ? '还没有已提交的事件。' : '没有符合当前筛选的事件。'}
             </p>
           ) : (
             <div className="event-list">
@@ -506,9 +526,10 @@ const EventFactsPanel = memo(
     if (!next.visible) return true;
     return (
       previous.visible === next.visible &&
-      previous.events === next.events &&
-      previous.hasEarlier === next.hasEarlier &&
-      previous.query === next.query
+      previous.eventCount === next.eventCount &&
+      previous.filter === next.filter &&
+      previous.rows === next.rows &&
+      previous.groups === next.groups
     );
   },
 );

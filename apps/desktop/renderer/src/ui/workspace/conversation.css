@@ -159,8 +159,15 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  overflow-anchor: none;
   padding: var(--space-6) var(--workspace-inset) var(--space-10);
+}
+
+/* 留白只用于最新轮次顶部定位；补历史时滚动锚点应取真实正文。 */
+.chat-scroll::after {
+  content: "";
+  display: block;
+  block-size: var(--conversation-tail-space, 0px);
+  overflow-anchor: none;
 }
 
 .conversation-width {

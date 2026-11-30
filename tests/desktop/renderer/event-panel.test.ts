@@ -173,3 +173,18 @@ it('任务与交互可独立展开，选择原始记录后关闭详情归还焦�
   expect(container.querySelector('.activity-record-detail')).toBeNull();
   expect(document.activeElement).toBe(row);
 });
+
+it('视图切换、类型筛选、计数与搜索合并在单行工具栏内', () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  roots.push(root);
+  act(() => root.render(createElement(EventPanel, { events: [event(1, 'a:t1')] })));
+  const toolbars = container.querySelectorAll('.event-view-toolbar');
+  expect(toolbars).toHaveLength(1);
+  const toolbar = toolbars[0]!;
+  expect(toolbar.querySelector('[aria-label="活动视图"]')).not.toBeNull();
+  expect(toolbar.querySelector('[aria-label="筛选调用"]')).not.toBeNull();
+  expect(toolbar.querySelector('.event-range')).not.toBeNull();
+  expect(toolbar.querySelector('.invocation-search')).not.toBeNull();
+});

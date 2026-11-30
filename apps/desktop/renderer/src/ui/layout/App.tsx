@@ -24,22 +24,23 @@ export default function App() {
       if (!(target instanceof Element)) return false;
       if (
         target.closest(
-          'button, a, input, select, textarea, [role="button"], [contenteditable], [popover]',
+          'button, a, input, select, textarea, [role="button"], [contenteditable], [popover], [data-slot="resizable-handle"]',
         )
       )
         return false;
-      if (target.closest('.workspace-top, .settings-workspace-bar')) return true;
+      if (target.closest('.workspace-top, .settings-workspace-bar, .inspector-bar, .brand'))
+        return true;
       const sidebar = target.closest('.app-sidebar, .welcome');
-      if (sidebar && y - sidebar.getBoundingClientRect().top < 46) return true;
-      return Boolean(target.closest('.inspector.is-focused .inspector-bar'));
+      return Boolean(sidebar && y - sidebar.getBoundingClientRect().top < 46);
     };
     let pointer: number | undefined;
     let anchor: Element | undefined;
     const onDoubleClick = (event: MouseEvent) => {
-      if (isTitlebar(event.target, event.clientY)) window.archerDesktop?.toggleMaximize?.();
+      if (isTitlebar(event.target, event.clientY)) window.archerDesktop?.titlebarDoubleClick?.();
     };
     const onDown = (event: PointerEvent) => {
-      if (event.button !== 0 || !isTitlebar(event.target, event.clientY)) return;
+      if (pointer !== undefined || event.button !== 0 || !isTitlebar(event.target, event.clientY))
+        return;
       pointer = event.pointerId;
       anchor = event.target as Element;
       anchor.setPointerCapture(pointer);
@@ -61,6 +62,7 @@ export default function App() {
     document.addEventListener('pointermove', onMove);
     document.addEventListener('pointerup', onEnd);
     document.addEventListener('pointercancel', onEnd);
+    document.addEventListener('lostpointercapture', onEnd);
     window.addEventListener('blur', onEnd);
     return () => {
       onEnd();
@@ -69,6 +71,7 @@ export default function App() {
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onEnd);
       document.removeEventListener('pointercancel', onEnd);
+      document.removeEventListener('lostpointercapture', onEnd);
       window.removeEventListener('blur', onEnd);
     };
   }, []);

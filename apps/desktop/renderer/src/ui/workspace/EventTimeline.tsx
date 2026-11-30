@@ -138,6 +138,7 @@ export function EventTimeline({
   progress,
   onInspectChanges,
   onOpenWorkspaceFile,
+  onOpenDocument,
   onDownloadFile,
   cancellingTurnId,
   executionPaused = false,
@@ -155,6 +156,7 @@ export function EventTimeline({
   executionPaused?: boolean;
   onInspectChanges?(turnId: string, path?: string): void;
   onOpenWorkspaceFile?(path: string, startLine?: number, endLine?: number): void;
+  onOpenDocument?(path: string): Promise<void>;
   onDownloadFile?(path: string): Promise<Blob>;
   events: readonly TimelineEvent[];
   active: boolean;
@@ -329,6 +331,7 @@ export function EventTimeline({
                 group.items.some((item) => item.kind !== 'user' && item.kind !== 'notice');
               return (
                 <AgentTurn
+                  id={compact && group.items[0]?.kind === 'user' ? group.id : undefined}
                   className={`workspace-turn-group${onlyStopped ? ' workspace-stop-group' : ''}`}
                   aria-label={hasAgentWork ? `工作记录 ${index + 1}` : '用户输入'}
                   key={`${group.id}-${group.items[0]?.seq}`}
@@ -478,6 +481,7 @@ export function EventTimeline({
                             errorMessage={errorMessage}
                             cancelReason={cancelReason}
                             onInspectActivity={onInspectActivity}
+                            onOpenDocument={onOpenDocument}
                             onDownloadFile={onDownloadFile}
                           />
                         );
@@ -497,6 +501,7 @@ export function EventTimeline({
                           {item.fact.type === 'turn.completed' ? (
                             <FinalAnswer
                               text={answer}
+                              onOpenDocument={onOpenDocument}
                               onDownloadFile={onDownloadFile}
                               actions={<CopyMessageButton text={answer} label="答复" />}
                               results={stats}
@@ -1157,6 +1162,7 @@ function CompactTurnOutcome({
   errorMessage,
   cancelReason,
   onInspectActivity,
+  onOpenDocument,
   onDownloadFile,
 }: {
   outcome: 'completed' | 'failed' | 'cancelled';
@@ -1168,6 +1174,7 @@ function CompactTurnOutcome({
   errorMessage: string;
   cancelReason?: string;
   onInspectActivity?(): void;
+  onOpenDocument?(path: string): Promise<void>;
   onDownloadFile?(path: string): Promise<Blob>;
 }) {
   const [openSection, setOpenSection] = useState<'interactions' | 'plan' | 'records' | null>(null);
@@ -1394,6 +1401,7 @@ function CompactTurnOutcome({
         {outcome === 'completed' ? (
           <FinalAnswer
             text={answer}
+            onOpenDocument={onOpenDocument}
             onDownloadFile={onDownloadFile}
             results={changes}
             actions={<OutcomeActions text={copyText} label="答复" endedAt={turn.endedAt} />}
@@ -1414,7 +1422,6 @@ function CompactTurnOutcome({
           </div>
         )}
       </div>
-
     </div>
   );
 }

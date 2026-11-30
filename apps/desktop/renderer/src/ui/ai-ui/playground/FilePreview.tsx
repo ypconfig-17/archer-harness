@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Button, CodeSnippet, FileTree, type FileTreeNode, type CodeLine } from '@archer/ui';
+import { useId, useState } from 'react';
+import { CodeSnippet, FileTree, type FileTreeNode, type CodeLine } from '@archer/ui';
+import { FileTreeToggle } from '../../panels/FileTreeToggle';
 
 const nodes: readonly FileTreeNode[] = [
   {
@@ -29,18 +30,25 @@ const samples: Record<string, readonly CodeLine[]> = {
 /** 固定片段只验收文件树和差异排版，不读取磁盘或模拟真实工具结果。 */
 export function FilePreview() {
   const [path, setPath] = useState('src/conversation.ts');
-  const [wrap, setWrap] = useState(false);
+  const [treeOpen, setTreeOpen] = useState(true);
+  const treeId = useId();
   return (
     <section aria-label="文件阅读演示">
       <h2>文件与代码阅读</h2>
       <p>固定演示片段 · 展示增删行，不执行差异计算或文件写入。</p>
       <div className="demo-file-workspace">
-        <FileTree nodes={nodes} selectedPath={path} onSelect={setPath} />
+        <FileTreeToggle
+          expanded={treeOpen}
+          treeId={treeId}
+          onToggle={() => setTreeOpen((open) => !open)}
+        />
+        {treeOpen && (
+          <div id={treeId}>
+            <FileTree nodes={nodes} selectedPath={path} onSelect={setPath} />
+          </div>
+        )}
         <div>
-          <Button variant="secondary" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
-            自动换行
-          </Button>
-          <CodeSnippet title={path} lines={samples[path]!} lineNumbers wrap={wrap} />
+          <CodeSnippet title={path} lines={samples[path]!} lineNumbers />
         </div>
       </div>
     </section>

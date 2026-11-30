@@ -1,12 +1,21 @@
 /** 工作区视图只读本地 Git 的 HEAD 与当前文件差异，和任务审阅的历史事实分开。 */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { diffLines } from 'diff';
-import { Button, HistoricalDiff, Icon, SearchInput, SegmentedControl } from '@archer/ui';
+import {
+  Button,
+  CodeBlockCopyButton,
+  HistoricalDiff,
+  Icon,
+  SearchInput,
+  SegmentedControl,
+} from '@archer/ui';
 import type { WorkspaceGitFile } from '@archer/contracts';
 import { useReviewScroll } from '../../hooks/use-review-scroll';
 import { changeTree } from '../../lib/change-tree';
 import { useWorkspaceGitChanges } from '../../hooks/use-workspace-git';
 import { ChangeFileTree } from './ChangeFileTree';
+import { FileTreeToggle } from './FileTreeToggle';
+import { FileBreadcrumb, FileReaderLayout } from './FileReaderLayout';
 
 const STATUS_LABELS: Record<WorkspaceGitFile['status'], string> = {
   modified: '已修改',
@@ -45,6 +54,7 @@ export function WorkspaceGitPanel({
   const [scope, setScope] = useState<'all' | 'staged' | 'unstaged'>('all');
   const query = useWorkspaceGitChanges(agentId, scope);
   const [treeOpen, setTreeOpen] = useState(true);
+  const treeId = useId();
   const [filter, setFilter] = useState('');
   const [selection, setSelection] = useState<string | null>(null);
   const changes = query.data;
@@ -134,22 +144,27 @@ export function WorkspaceGitPanel({
       />
     );
   }
+  const readable =
+    !detail.isFetching &&
+    !detail.isError &&
+    detailedFile &&
+    !detailedFile.binary &&
+    !detailedFile.truncated
+      ? detailedFile.after
+      : undefined;
   return (
-    <section
-      className={`changes-workspace ${treeOpen ? '' : 'tree-hidden'}`}
-      aria-label="工作区 Git 变更"
-    >
+    <section className="changes-workspace" aria-label="工作区 Git 变更">
       <header className="changes-toolbar">
-        <span className="git-scope" title={changes.root}>
-          <Icon name="git-branch" size="sm" />
-          <strong>{changes.branch ?? '分离 HEAD'}</strong>
-          <span>
-            {changes.files.length} 个文件
-            {changes.omitted ? ` · 另有 ${changes.omitted} 个未列出` : ''}
-          </span>
-        </span>
+        <FileBreadcrumb path={selected?.file.path} placeholder="Git 变更" />
+        {readable !== undefined && (
+          <CodeBlockCopyButton
+            key={selected?.file.path}
+            value={readable}
+            size="icon-sm"
+            title="复制文件内容"
+          />
+        )}
         <Button
-          className="changes-refresh"
           variant="ghost"
           size="icon-sm"
           aria-label="刷新工作区变更"
@@ -159,55 +174,61 @@ export function WorkspaceGitPanel({
         >
           <Icon name="refresh" size="sm" />
         </Button>
-        <Button
-          className="changes-tree-toggle"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={treeOpen ? '收起文件树' : '展开文件树'}
-          title={treeOpen ? '收起文件树' : '展开文件树'}
-          aria-expanded={treeOpen}
-          aria-pressed={treeOpen}
-          onClick={() => setTreeOpen(!treeOpen)}
-        >
-          <Icon name="folder" size="sm" />
-        </Button>
+        <FileTreeToggle
+          expanded={treeOpen}
+          treeId={treeId}
+          onToggle={() => setTreeOpen((open) => !open)}
+        />
       </header>
-      <SegmentedControl
-        label="Git 比较范围"
-        value={scope}
-        options={[
-          { value: 'all', label: '全部未提交' },
-          { value: 'staged', label: '已暂存' },
-          { value: 'unstaged', label: '未暂存' },
-        ]}
-        onChange={setScope}
-      />
-      <div className="changes-body">
-        {treeOpen && (
-          <aside className="changes-outline" aria-label="工作区文件导航">
-            <SearchInput
-              className="changes-search"
-              aria-label="筛选工作区文件"
-              placeholder="筛选文件…"
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-            />
-            <div className="changes-scope">
-              <span>Git 未提交改动</span>
-              <span>{changes.files.length} 个文件</span>
-            </div>
-            <nav className="changes-files" aria-label="工作区已修改文件">
-              <ChangeFileTree
-                nodes={tree}
-                selected={selected?.file.path}
-                onSelect={(path) => {
-                  setSelection(path);
-                }}
+      <div className="git-comparison-bar">
+        <span className="git-scope" title={changes.root}>
+          <Icon name="git-branch" size="sm" />
+          <strong>{changes.branch ?? '分离 HEAD'}</strong>
+          <span>
+            {changes.files.length} 个文件
+            {changes.omitted ? ` · 另有 ${changes.omitted} 个未列出` : ''}
+          </span>
+        </span>
+        <SegmentedControl
+          label="Git 比较范围"
+          value={scope}
+          options={[
+            { value: 'all', label: '全部未提交' },
+            { value: 'staged', label: '已暂存' },
+            { value: 'unstaged', label: '未暂存' },
+          ]}
+          onChange={setScope}
+        />
+      </div>
+      <FileReaderLayout
+        tree={
+          treeOpen && (
+            <aside id={treeId} className="changes-outline" aria-label="工作区文件导航">
+              <SearchInput
+                className="changes-search"
+                aria-label="筛选工作区文件"
+                placeholder="筛选文件…"
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
               />
-              {!visible.length && <p className="changes-empty">没有匹配的文件</p>}
-            </nav>
-          </aside>
-        )}
+              <div className="changes-scope">
+                <span>Git 未提交改动</span>
+                <span>{changes.files.length} 个文件</span>
+              </div>
+              <nav className="changes-files" aria-label="工作区已修改文件">
+                <ChangeFileTree
+                  nodes={tree}
+                  selected={selected?.file.path}
+                  onSelect={(path) => {
+                    setSelection(path);
+                  }}
+                />
+                {!visible.length && <p className="changes-empty">没有匹配的文件</p>}
+              </nav>
+            </aside>
+          )
+        }
+      >
         <div ref={reader} className="changes-reader" key={`${selected?.file.path}`}>
           {selected ? (
             detail.isPending || detail.isFetching ? (
@@ -221,7 +242,7 @@ export function WorkspaceGitPanel({
             <p className="changes-empty">工作区没有未提交改动</p>
           )}
         </div>
-      </div>
+      </FileReaderLayout>
       <footer>
         本地 Git 工作区（包含其他来源的改动） ·{' '}
         {scope === 'staged'
@@ -246,9 +267,8 @@ function GitFileReader({ item }: { item: ListedFile }) {
     .join(' · ');
   return (
     <>
-      <header>
-        <strong>{file.path.split(/[\\/]/).at(-1) ?? file.path}</strong>
-        <span title={file.path}>{flags}</span>
+      <div className="changes-segment changes-file-meta">
+        <span>{flags}</span>
         {item.known && (
           <span className="changes-count">
             <span className="change-added">+{item.added}</span>
@@ -256,26 +276,31 @@ function GitFileReader({ item }: { item: ListedFile }) {
           </span>
         )}
         {!item.known && !file.binary && !file.truncated && <small>行数未知</small>}
-      </header>
-      {file.previousPath && <p className="changes-segment">原路径 {file.previousPath}</p>}
-      <div className="git-file-body">
-        {file.binary ? (
-          <p className="changes-empty">二进制文件，不展示内容</p>
-        ) : file.truncated ? (
-          <p className="changes-empty">文件超过读取上限，未加载内容</p>
-        ) : !item.known ? (
-          <>
-            <p className="changes-segment">
-              {file.status === 'untracked' && file.after === undefined
-                ? '未跟踪的目录，不展开内部文件'
-                : `无法读取${file.before === undefined ? '修改前' : '修改后'}内容，不推断差异`}
-            </p>
-            {file.after !== undefined && <HistoricalDiff path={file.path} after={file.after} />}
-          </>
-        ) : (
-          <HistoricalDiff path={file.path} before={file.before!} after={file.after!} />
-        )}
       </div>
+      {file.previousPath && <p className="changes-segment">原路径 {file.previousPath}</p>}
+      {file.binary ? (
+        <p className="changes-empty">二进制文件，不展示内容</p>
+      ) : file.truncated ? (
+        <p className="changes-empty">文件超过读取上限，未加载内容</p>
+      ) : !item.known ? (
+        <>
+          <p className="changes-segment">
+            {file.status === 'untracked' && file.after === undefined
+              ? '未跟踪的目录，不展开内部文件'
+              : `无法读取${file.before === undefined ? '修改前' : '修改后'}内容，不推断差异`}
+          </p>
+          {file.after !== undefined && (
+            <HistoricalDiff path={file.path} after={file.after} presentation="file" />
+          )}
+        </>
+      ) : (
+        <HistoricalDiff
+          path={file.path}
+          before={file.before!}
+          after={file.after!}
+          presentation="file"
+        />
+      )}
     </>
   );
 }

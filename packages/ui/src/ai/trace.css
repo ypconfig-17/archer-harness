@@ -316,6 +316,21 @@
   white-space: normal;
 }
 
+/* 工具行优先保留动作名与状态，长目标使用剩余空间。任意长标题仍由阅读宽度约束。 */
+.ui-tool-line > .ui-trace-title {
+  flex: none;
+  max-width: calc(100% - var(--icon-small) - var(--space-2));
+}
+
+.ui-tool-line > .ui-trace-description {
+  margin-left: 0;
+  max-width: none;
+}
+
+.ui-tool-line > .ui-trace-description[data-tone] {
+  flex: none;
+}
+
 /* 工具调用行内的源文件按钮：白底/抬升表面配明确 1px 实线边框，点击直接打开右侧源码阅读器。 */
 .ui-trace-file-pill {
   display: inline-flex;
