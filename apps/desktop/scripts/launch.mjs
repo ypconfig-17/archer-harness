@@ -19,11 +19,16 @@ try {
     rendererServer = await createServer({ configFile: path.join(appRoot, 'vite.config.ts') });
     await rendererServer.listen();
   }
+  // Electron 在部分平台检查环境变量是否存在而非是否为空，必须彻底删除而非设为空字符串。
+  const childEnv = { ...process.env };
+  for (const key of Object.keys(childEnv)) {
+    if (key.toUpperCase() === 'ELECTRON_RUN_AS_NODE') delete childEnv[key];
+  }
   child = spawn(electron, [appRoot, ...args], {
     // 独立进程组避免终端把退出信号同时送给后端；由 IPC 请求主进程正常退出。
     detached: true,
     stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '' },
+    env: childEnv,
   });
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.on(signal, () => {
