@@ -140,7 +140,8 @@ pnpm dev:desktop
 ```
 
 - 桌面开发模式会热更新渲染进程。修改桌面主进程、preload 或内置 Server 接口后，完全退出 Archer 并重新运行 `pnpm dev:desktop`；内置服务目录由后端接口返回，未重启时「添加模型服务」里不会出现内置服务。
-- 首次启动若未配置模型服务，可在「设置 → 模型设置」点击「添加模型服务」，选择内置服务（协议与地址由目录提供，只需保存 API Key）或自定义服务（自行填写协议、地址和模型 ID，再保存 API Key；通过系统加密保存）。
+- 首次启动若未配置模型服务，可在「设置 → 模型设置」点击「添加模型服务」，选择内置服务（协议与地址由目录提供）或自定义服务（自行填写协议、地址和模型 ID）。使用桌面内置服务时可将 API Key 存入本机系统加密存储；连接独立服务时填写服务端的密钥环境变量名。添加只创建草稿，仍需保存模型设置后生效。
+- 内置目录支持搜索，已添加的服务不再出现；全部添加与搜索无匹配分别提示。弹窗仅正文滚动，切换到目录时聚焦搜索，返回时聚焦服务选项；服务列表与详情切换时回到正文顶部。
 - 保存模型设置后，新 Turn 使用新配置，进行中的 Turn 保持原版本；进程内通过 `camp.resolve(ref, contract)` 固定同一版本的引用、元数据与实现。
 
 ### 2. 启动独立服务（HTTP/SSE Server）
@@ -165,6 +166,8 @@ pnpm cli agents --remote http://127.0.0.1:3000
 
 还提供 `send <agentId> [task...]`、`turns <agentId>`、`show <agentId>`、`follow <agentId> <turnId>`、`abort <agentId> [turnId]` 与 `providers` 等子命令，与桌面端共享同一套 Agent / Turn 协议与 SSE 事件流。
 
+对话中的工具波标题（例如「修改文件」）表示调用动作；是否成功以具体调用结果为准。失败与结果未知保留独立提示，不由动作标题推断外部副作用已完成。
+
 ## 打包 macOS 桌面端
 
 没有 Apple 开发者账号或签名证书时，可以生成临时签名的 DMG。在仓库根目录运行：
@@ -178,7 +181,7 @@ DMG 位于 `apps/desktop/release-local/Archer-<version>-<arch>-local.dmg`。打�
 
 命令复用工作区的 Electron，首次使用时会准备二进制。应用按当前 Node.js 架构生成，先验证临时签名，再创建和校验镜像。产物使用独立输出目录，并保留原始 `.app`。临时签名的包未通过 Apple 公证，接收者下载后可能被 Gatekeeper 拦截，需要在「系统设置 → 隐私与安全性」中按系统提示允许打开。希望使用 Developer ID 签名和公证时，请使用下方正式发布流程。
 
-桌面包按工作区锁文件部署内置服务的生产依赖，并将依赖目录单独复制，避免打包器过滤目录。部署时移除指向打包目录之外的服务自身链接，避免 macOS 签名校验失败。验证时从 Finder 打开成品，确认能进入主界面并连接内置服务。
+桌面包按工作区锁文件部署内置服务的生产依赖，并将依赖目录单独复制，避免打包器过滤目录。部署后的依赖会展开成不含符号链接的真实目录，每个包都落在 Node 从该包文件向上能找到的 `node_modules` 中。Windows 安装包不保留目录符号链接，传递依赖不能只留在 pnpm 虚拟仓库里。指向打包目录之外的链接不进入产物，避免 macOS 签名校验失败。验证时从 Finder 打开成品，确认能进入主界面并连接内置服务。
 
 生产依赖部署会保留源码工作区原有的 pnpm 依赖状态，避免后续启动自动删除开发依赖。验证时比较部署前后的 `node_modules/.pnpm-workspace-state-v1.json`，并确认开发环境仍能运行 `tsc`。若本机已出现 `tsc: command not found`，先运行 `pnpm install --prod=false --frozen-lockfile` 恢复开发依赖，再启动桌面端。
 
@@ -203,6 +206,8 @@ bash apps/desktop/scripts/verify-mac-package.sh \
 从源码调试桌面端使用 `pnpm dev:desktop`，无需发布凭据。
 
 ## 开发与验证
+
+桌面对话回归可运行 `pnpm exec vitest run tests/desktop/renderer/execution-timeline.test.ts tests/desktop/renderer/model-service-add.test.ts tests/desktop/renderer/diff-layout.test.ts --maxWorkers=2`。时间线测试保留真实代码预览渲染，并检查展开后的正文；JSDOM 中的 `ResizeObserver` 与 `getAnimations` 仅补齐接口，不代表真实布局验证。
 
 ```bash
 pnpm typecheck

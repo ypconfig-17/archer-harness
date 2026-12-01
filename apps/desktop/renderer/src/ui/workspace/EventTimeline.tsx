@@ -384,7 +384,6 @@ export function EventTimeline({
                           settled={settled}
                           current={!settled && group === currentGroup && item === last}
                           active={active}
-                          waitingCard={Boolean(pendingInteraction)}
                           finalEffectId={turn?.finalEffectId}
                           agentId={agentId}
                           progress={progress}
@@ -796,9 +795,9 @@ function effectItems(entries: readonly EffectEntry[]): ActivityItem[] {
 }
 
 const WAVE_PHRASES: readonly { ids: readonly string[]; phrase: string }[] = [
-  { ids: ['read', 'list', 'glob', 'grep', 'search', 'read-resource'], phrase: '查看了文件' },
-  { ids: ['shell'], phrase: '执行了命令' },
-  { ids: ['edit', 'write'], phrase: '修改了文件' },
+  { ids: ['read', 'list', 'glob', 'grep', 'search', 'read-resource'], phrase: '查看文件' },
+  { ids: ['shell'], phrase: '执行命令' },
+  { ids: ['edit', 'write'], phrase: '修改文件' },
 ];
 
 function waveCalls(entries: readonly EffectEntry[]): EffectEntry[] {
@@ -807,7 +806,7 @@ function waveCalls(entries: readonly EffectEntry[]): EffectEntry[] {
   );
 }
 
-/** 一波工具收成一句动作短语，同类只出现一次，顺序跟实际调用。 */
+/** 标题只概括调用意图，不能把失败或未知结果写成成功；状态由需关注文案独立表达。 */
 function waveLabel(entries: readonly EffectEntry[]): string {
   const phrases: string[] = [];
   for (const entry of waveCalls(entries)) {
@@ -869,7 +868,6 @@ function LiveActivity({
   settled = false,
   current,
   active,
-  waitingCard,
   finalEffectId,
   agentId,
   progress,
@@ -883,8 +881,6 @@ function LiveActivity({
   settled?: boolean;
   current: boolean;
   active: boolean;
-  /** 行外已有等待卡片时，行内不再重复暂停提示。 */
-  waitingCard: boolean;
   finalEffectId?: string;
   agentId?: string;
   progress?: Record<string, Snapshot<InferenceProgress>>;

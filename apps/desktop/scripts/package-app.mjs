@@ -16,6 +16,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { materializeProductionModules } from './materialize-modules.mjs';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(currentDir, '..');
@@ -136,6 +137,8 @@ try {
   if (lstatSync(serverSelfLink, { throwIfNoEntry: false })?.isSymbolicLink()) {
     unlinkSync(serverSelfLink);
   }
+  // Windows 安装包不保留目录符号链接，传递依赖必须展开到 Node 能向上找到的真实目录。
+  materializeProductionModules(path.join(serverTarget, 'node_modules'));
 
   // 3. 桌面主进程仅在运行时引用 @archer/client -> @archer/contracts -> zod；扁平复制避免 pnpm 软链接并确保被 electron-builder 收录
   const stagingModules = path.join(stagingDir, 'node_modules');

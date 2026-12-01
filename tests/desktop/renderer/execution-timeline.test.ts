@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
-import { expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { EventTimeline } from '../../../apps/desktop/renderer/src/ui/workspace/EventTimeline';
 import { useProgress } from '../../../apps/desktop/renderer/src/store/progress';
 import { CurrentPlan } from '../../../apps/desktop/renderer/src/ui/workspace/CurrentPlan';
@@ -334,7 +334,35 @@ function renderCompact(facts: TimelineEvent[], active = false) {
   );
 }
 
-vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+const originalGetAnimations = Object.getOwnPropertyDescriptor(Element.prototype, 'getAnimations');
+
+beforeAll(() => {
+  // JSDOM 没有动画引擎；滚动原语查询时返回空列表，保持没有在途动画的语义。
+  Object.defineProperty(Element.prototype, 'getAnimations', {
+    configurable: true,
+    value: () => [],
+  });
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // JSDOM 不执行布局；此处只补齐代码预览依赖的浏览器接口，不模拟尺寸回调。
+  // 保留真实 Pierre 渲染，才能发现展开历史时的组件异常。
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+  if (originalGetAnimations) {
+    Object.defineProperty(Element.prototype, 'getAnimations', originalGetAnimations);
+  } else {
+    Reflect.deleteProperty(Element.prototype, 'getAnimations');
+  }
+});
 
 /** 经真实点击展开过程，覆盖关闭时未挂载、展开时保留记录顺序两个边界。 */
 async function expandedHistory(
@@ -367,6 +395,10 @@ async function expandedHistory(
     expect(trigger?.getAttribute('aria-expanded')).toBe('false');
     await act(async () => trigger!.click());
     expect(trigger?.getAttribute('aria-expanded')).toBe('true');
+    // 只检查外层摘要会漏掉代码组件崩溃；已挂载预览必须产生实际阅读内容。
+    for (const preview of host.querySelectorAll('diffs-container')) {
+      expect(preview.shadowRoot?.querySelector('pre[data-file], pre[data-diff]')).toBeTruthy();
+    }
     return host.innerHTML;
   } finally {
     await act(async () => root.unmount());
@@ -716,7 +748,7 @@ it('结束后过程归档进横向摘要，普通计划更新不切分活动，�
     expect(html.indexOf('发现重复渲染。')).toBeLessThan(html.indexOf('开始验证。'));
     expect(html.indexOf('开始验证。')).toBeLessThan(html.indexOf('补修验证中发现的问题。'));
     expect(html).not.toContain('计划 ·');
-    expect(html).toContain('查看了文件');
+    expect(html).toContain('查看文件');
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -1029,6 +1061,7 @@ it('调用短行展示操作与目标，异常或活动分组保留真实次数'
     ]),
   );
   expect(markup).toContain('编辑文件');
+  expect(markup).toContain('<diffs-container');
   expect(markup).toContain('/src/a.ts');
   expect(markup).not.toContain('已完成');
 });
@@ -1204,7 +1237,7 @@ it('运行中的两段说明中间夹着折叠的工具', () => {
   );
   expect(prose[0]).toContain('先看三份 PPT。');
   expect(prose[1]).toContain('隔离标记导致打不开。');
-  expect(live.querySelector('.activity-wave-trigger')?.textContent).toContain('查看了文件');
+  expect(live.querySelector('.activity-wave-trigger')?.textContent).toContain('查看文件');
   expect(markup.indexOf('先看三份 PPT。')).toBeLessThan(markup.indexOf('activity-wave'));
   expect(markup.indexOf('activity-wave')).toBeLessThan(markup.indexOf('隔离标记导致打不开。'));
   expect(markup.indexOf('隔离标记导致打不开。')).toBeLessThan(markup.indexOf('等待模型响应'));
@@ -1885,7 +1918,7 @@ it('终态操作数覆盖补充消息两侧，展开后按顺序列出全部五�
     expect(trigger.getAttribute('aria-label')).toContain('5 项操作');
     await act(async () => trigger.click());
     const drawer = host.querySelector('.turn-outcome-drawer')!;
-    expect(drawer.textContent).toContain('查看了文件');
+    expect(drawer.textContent).toContain('查看文件');
     expect(drawer.textContent).not.toContain('first.ts');
     const waves = [...drawer.querySelectorAll<HTMLButtonElement>('.activity-wave-trigger')];
     for (const wave of waves) await act(async () => wave.click());
@@ -1942,12 +1975,12 @@ it('手动展开后终态不收走历史，手动关闭后可从最终回执重�
     expect(recordsTrigger.textContent).not.toContain('项操作');
     expect(recordsTrigger.getAttribute('aria-label')).toContain('1 项操作');
     await act(async () => recordsTrigger.click());
-    expect(host.textContent).toContain('查看了文件');
+    expect(host.textContent).toContain('查看文件');
     const drawer = host.querySelector('.turn-outcome-drawer')!;
     expect(host.innerHTML.indexOf('turn-outcome-drawer')).toBeLessThan(
       host.innerHTML.indexOf('turn-outcome-body'),
     );
-    expect(drawer.textContent).toContain('查看了文件');
+    expect(drawer.textContent).toContain('查看文件');
     expect(drawer.textContent).toContain('先检查目录');
     expect(drawer.textContent).toContain('开始验证');
     expect(drawer.textContent).not.toContain('验证完毕');
@@ -2143,4 +2176,29 @@ it('失败终态存在未知结果操作时，明确提示原操作是否生效�
   expect(html).toContain('执行超时');
   expect(html).toContain('已读取规范并开始检查。');
   expect(html).toContain('原操作是否生效仍需核实');
+});
+
+it.each(['edit', 'write'])('%s 失败的文件调用标题只表达动作，不声称已修改文件', (capability) => {
+  const markup = renderStreaming(
+    events([
+      callTool('edit-file', capability, { path: '/src/a.ts' }),
+      {
+        type: 'effect.failed',
+        data: {
+          effectId: 'edit-file',
+          effectType: 'CALL',
+          error: { message: '需要确认' },
+          reason: '需要确认',
+          finishedAt: 2,
+        },
+      },
+      ...inferOpen('live'),
+    ]),
+    {},
+  );
+  const document = new DOMParser().parseFromString(markup, 'text/html');
+  const wave = document.querySelector('.activity-wave-trigger');
+  expect(wave?.textContent).toContain('修改文件');
+  expect(wave?.textContent).not.toContain('修改了文件');
+  expect(wave?.textContent).toContain('调用需关注');
 });

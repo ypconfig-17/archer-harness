@@ -8,7 +8,7 @@ import {
   Input,
   NativeSelect,
 } from '@archer/ui';
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { JsonObject, ModelSettings } from '@archer/contracts';
 import { client } from '../../lib/api';
@@ -57,6 +57,12 @@ export function ModelSettingsEditor({
   const [expanded, setExpanded] = useState<number | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
+  const content = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    // 列表与详情共用滚动视口；切换时回到顶部，避免沿用长列表位置而藏住返回入口。
+    if (content.current) content.current.scrollTop = 0;
+  }, [expanded]);
   const dirty = modelDraftDirty(state);
 
   useEffect(() => {
@@ -150,7 +156,7 @@ export function ModelSettingsEditor({
 
   if (!state) {
     return (
-      <div className="settings-scroll">
+      <div className="settings-scroll" ref={content}>
         {query.isError ? (
           <div className="error-banner" role="alert">
             <p>无法读取模型设置：{query.error.message}</p>
@@ -171,7 +177,7 @@ export function ModelSettingsEditor({
   const conflict = query.data && query.data.revision !== base.revision;
   return (
     <>
-      <div className="settings-scroll">
+      <div className="settings-scroll" ref={content}>
         {expanded !== null && (
           <Button
             variant="link"
@@ -223,7 +229,7 @@ export function ModelSettingsEditor({
               <div>
                 <h4>模型服务</h4>
                 <p className="settings-note">
-                  内置服务由目录提供连接信息，只需填写 API Key；自定义服务自行填写协议、地址和模型。
+                  内置服务由目录提供连接信息；自定义服务自行填写协议、地址和模型。凭据在服务详情中配置。
                 </p>
               </div>
               <span className="management-count">{draft.providers.length} 个服务</span>
@@ -624,8 +630,7 @@ function ModelEntries({
     <div className="model-entries">
       {models.length === 0 && (
         <p className="settings-notice" role="status">
-          此服务还没有可用模型。使用内置服务标识会自动继承目录模型；自定义服务需要添加模型并填写模型
-          ID。
+          此自定义服务还没有可用模型，请添加模型并填写模型 ID。
         </p>
       )}
       {models.map((model, index) => {

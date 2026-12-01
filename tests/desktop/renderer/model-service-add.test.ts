@@ -60,7 +60,7 @@ it('添加弹窗先选择内置或自定义，内置目录排除已添加服务�
   );
 
   expect(options().map((button) => button.textContent)).toEqual([
-    '内置服务使用内置模型目录，协议与 API 地址无需填写，只需 API Key。',
+    '内置服务使用内置模型目录，协议与 API 地址无需填写。',
     '自定义服务自行填写协议、API 地址与模型 ID，可选择服务端的密钥环境变量。',
   ]);
 
@@ -68,6 +68,7 @@ it('添加弹窗先选择内置或自定义，内置目录排除已添加服务�
   await click(options()[0]);
   expect(services().map((button) => button.textContent)).toEqual(['OpenAIopenai']);
   const search = document.querySelector<HTMLInputElement>('input[aria-label="搜索内置服务"]')!;
+  expect(document.activeElement).toBe(search);
   await type(search, 'deep');
   expect(services()).toHaveLength(0);
   expect(document.querySelector('[role="status"]')?.textContent).toContain('没有匹配的内置服务');
@@ -78,6 +79,7 @@ it('添加弹窗先选择内置或自定义，内置目录排除已添加服务�
 
   // 返回选择方式后可以改走自定义，两条路径互不影响。
   await click(document.querySelector('.model-add-back'));
+  expect(document.activeElement).toBe(options()[0]);
   await click(options()[1]);
   expect(custom).toHaveBeenCalledTimes(1);
 });
@@ -166,11 +168,33 @@ it('自定义服务保留协议、地址与模型入口，不出现内置目录�
       button.textContent?.includes('添加模型服务'),
     ),
   );
+  const scroll = document.querySelector<HTMLElement>('.settings-scroll')!;
+  scroll.scrollTop = 400;
   await click(options()[1]);
+  expect(scroll.scrollTop).toBe(0);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(document.querySelector('input[placeholder="例如 my-service"]')).not.toBeNull();
   expect(document.querySelector('input[placeholder="https://example.test/v1"]')).not.toBeNull();
   expect(document.body.textContent).toContain('添加模型');
   expect(document.body.textContent).not.toContain('协议与 API 地址由内置目录提供');
   client.clear();
+});
+
+it('目录全部添加后明确说明原因，仍可返回选择自定义服务', async () => {
+  const custom = vi.fn();
+  await mount(
+    createElement(AddModelServiceDialog, {
+      catalog: [{ id: 'openai', name: 'OpenAI' }],
+      added: new Set(['openai']),
+      onSelectCatalog() {},
+      onCreateCustom: custom,
+      onClose() {},
+    }),
+  );
+  await click(options()[0]);
+  expect(document.querySelector('[role="status"]')?.textContent).toContain('所有内置服务均已添加');
+  expect(services()).toHaveLength(0);
+  await click(document.querySelector('.model-add-back'));
+  await click(options()[1]);
+  expect(custom).toHaveBeenCalledTimes(1);
 });

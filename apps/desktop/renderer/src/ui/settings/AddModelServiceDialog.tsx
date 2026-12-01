@@ -1,6 +1,6 @@
-/** 添加模型服务：先选择内置目录或自定义连接，内置服务只需要用户填写 API Key。 */
+/** 添加模型服务：先选择内置目录或自定义连接，连接凭据在服务详情中配置。 */
 import { Button, Dialog, Icon, SearchInput } from '@archer/ui';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { ModelSettings } from '@archer/contracts';
 import { catalogChoices } from '../../lib/model-settings-draft';
 
@@ -27,8 +27,16 @@ export function AddModelServiceDialog({
 }) {
   const [mode, setMode] = useState<'choose' | 'catalog'>('choose');
   const [query, setQuery] = useState('');
+  const catalogOption = useRef<HTMLButtonElement>(null);
+  const customOption = useRef<HTMLButtonElement>(null);
   const choices = catalogChoices(catalog, added, query);
   const hasCatalog = catalog.length > 0;
+  const allAdded = hasCatalog && catalogChoices(catalog, added, '').length === 0;
+
+  useLayoutEffect(() => {
+    // 返回时原搜索框已卸载，显式接回选项焦点，避免键盘导航退回页面正文。
+    if (mode === 'choose') (hasCatalog ? catalogOption : customOption).current?.focus();
+  }, [mode, hasCatalog]);
 
   return (
     <Dialog
@@ -39,10 +47,11 @@ export function AddModelServiceDialog({
       title="添加模型服务"
       description={
         mode === 'choose'
-          ? '内置服务由目录提供协议与 API 地址，只需填写 API Key；自定义服务自行填写连接信息。'
-          : '选择内置服务后，在服务详情中填写它的 API Key。'
+          ? '内置服务由目录提供协议与 API 地址；自定义服务自行填写连接信息。连接凭据在服务详情中配置。'
+          : '选择内置服务后，在服务详情中配置连接凭据。'
       }
       size="medium"
+      initialFocus={hasCatalog ? catalogOption : customOption}
       actions={
         <Button variant="secondary" onClick={onClose}>
           取消
@@ -54,6 +63,7 @@ export function AddModelServiceDialog({
           <Button
             variant="ghost"
             className="model-add-option"
+            ref={catalogOption}
             disabled={!hasCatalog}
             onClick={() => setMode('catalog')}
           >
@@ -62,13 +72,18 @@ export function AddModelServiceDialog({
               <strong>内置服务</strong>
               <small>
                 {hasCatalog
-                  ? '使用内置模型目录，协议与 API 地址无需填写，只需 API Key。'
+                  ? '使用内置模型目录，协议与 API 地址无需填写。'
                   : '当前连接没有返回内置服务目录，请重启桌面端后重试；也可以先添加自定义服务。'}
               </small>
             </span>
             <Icon name="chevron-right" size="sm" />
           </Button>
-          <Button variant="ghost" className="model-add-option" onClick={onCreateCustom}>
+          <Button
+            ref={customOption}
+            variant="ghost"
+            className="model-add-option"
+            onClick={onCreateCustom}
+          >
             <Icon name="link" size="md" />
             <span>
               <strong>自定义服务</strong>
@@ -88,7 +103,9 @@ export function AddModelServiceDialog({
             <Icon name="arrow-left" size="sm" />
             返回选择方式
           </Button>
+          {/* 切换后原入口已卸载，搜索接续键盘焦点，返回时由选项接回。 */}
           <SearchInput
+            autoFocus
             aria-label="搜索内置服务"
             placeholder="搜索服务名称或标识"
             value={query}
@@ -114,7 +131,9 @@ export function AddModelServiceDialog({
             </div>
           ) : (
             <p className="settings-note" role="status">
-              没有匹配的内置服务。已添加的服务不会重复出现。
+              {allAdded
+                ? '所有内置服务均已添加，可返回服务列表编辑，或返回选择方式添加自定义服务。'
+                : '没有匹配的内置服务。请尝试其他关键词；已添加的服务不会重复出现。'}
             </p>
           )}
         </div>

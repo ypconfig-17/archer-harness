@@ -522,6 +522,7 @@
   flex-direction: column;
   min-width: 0;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .model-add-option strong {
@@ -533,7 +534,7 @@
   font: var(--type-caption);
 }
 
-/* 内置目录只承担选择，搜索与列表共用弹窗正文的滚动区域。 */
+/* 目录仅由公共弹窗正文滚动，列表不再嵌套第二个滚动区。 */
 .model-add-catalog {
   display: flex;
   flex-direction: column;
@@ -547,9 +548,6 @@
 .model-add-list {
   display: flex;
   flex-direction: column;
-  max-height: 320px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   border-top: 1px solid var(--border-soft);
 }
 
@@ -573,6 +571,7 @@
   flex-direction: column;
   min-width: 0;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .model-add-service strong {
