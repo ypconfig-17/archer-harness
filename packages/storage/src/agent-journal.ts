@@ -1,12 +1,12 @@
 /**
  * Archer Harness — AgentJournal 实现
  *
- * 每个 Agent 一个 append-only JSONL 日志；一批事件占一行。
+ * 每个 Agent 一个 append-only JSONL 日志；事件与内容引用按完整批次占一行。
  * 写入方负责 id / seq / turnSeq / ts，expectedSeq 提供 CAS 基线。
  */
 
 import { constants } from 'node:fs';
-import { mkdir, open, readFile, readdir, stat, unlink, type FileHandle } from 'node:fs/promises';
+import { mkdir, open, readdir, stat, unlink, type FileHandle } from 'node:fs/promises';
 import type { BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
@@ -18,6 +18,7 @@ import type {
   ErrorData,
 } from '@archer/contracts';
 import { AgentEventSchema, ArcherError } from '@archer/contracts';
+import { encodeBatch, JournalDecoder, type ContentIndex } from './journal-codec.js';
 
 const AGENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
@@ -76,59 +77,100 @@ interface SequenceState {
   turnSeq: TurnSeqMap;
 }
 
-function parseBatches(
-  raw: string,
+/**
+ * 按字节块读取，只有遇到换行才解码单个批次；整份日志永远不转为字符串。
+ * 已确认前缀仍逐字节摘要，增量内容仍逐事件校验，未完成尾行不进入事实。
+ */
+async function scanJournal(
+  handle: FileHandle,
   agentId: string,
-  base?: SequenceState,
-): { events: AgentEvent[]; lines: number } {
+  base?: ConfirmedTail,
+  afterSeq = 0,
+) {
   const events: AgentEvent[] = [];
   const turnSeq: TurnSeqMap = new Map();
-  let expectedSeq = (base?.seq ?? 0) + 1;
-  let lastTs = base?.ts ?? 0;
-  const lines = raw.split('\n');
-
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index];
-    const lineNumber = (base?.lines ?? 0) + index + 1;
-    if (line.trim().length === 0) continue;
-    if (index === lines.length - 1 && !raw.endsWith('\n')) break;
-
-    let rawBatch: unknown;
-    try {
-      rawBatch = JSON.parse(line);
-    } catch {
-      corrupt(`Agent 日志损坏：第 ${lineNumber} 行无法解析 JSON 行`);
-    }
-    if (!Array.isArray(rawBatch) || rawBatch.length === 0) {
-      corrupt(`Agent 日志损坏：第 ${lineNumber} 行必须是非空事件批次`);
-    }
-
-    for (const rawEvent of rawBatch) {
-      const parsed = AgentEventSchema.safeParse(rawEvent);
-      if (!parsed.success) {
-        const issues = parsed.error.issues
-          .slice(0, 5)
-          .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
-          .join('; ');
-        corrupt(`Agent 日志损坏：第 ${lineNumber} 行不符合 Agent 事件协议（${issues}）`);
-      }
-      const event = parsed.data;
-      if (event.agentId !== agentId) corrupt('Agent 日志损坏：agentId 不匹配');
-      if (event.seq !== expectedSeq) corrupt('Agent 日志损坏：Agent 序号不连续');
-      if (event.id !== `${agentId}:${event.seq}`) corrupt('Agent 日志损坏：事件 id 非法');
-      if (event.ts < lastTs) corrupt('Agent 日志损坏：时间戳倒退');
-      if (event.fact.scope === 'turn') {
-        const next =
-          (turnSeq.get(event.fact.turnId) ?? base?.turnSeq.get(event.fact.turnId) ?? 0) + 1;
-        if (event.fact.turnSeq !== next) corrupt('Agent 日志损坏：Turn 序号不连续');
-        turnSeq.set(event.fact.turnId, next);
-      }
-      events.push(event);
-      expectedSeq += 1;
-      lastTs = event.ts;
-    }
+  const index: ContentIndex = new Map(base?.index);
+  const decoder = new JournalDecoder(handle, index);
+  const hash = createHash('sha256');
+  let seq = base?.seq ?? 0;
+  let ts = base?.ts ?? 0;
+  let lines = base?.lines ?? 0;
+  let position = 0;
+  const prefixBytes = base?.bytes ?? 0;
+  const buffer = Buffer.alloc(64 * 1024);
+  while (position < prefixBytes) {
+    const { bytesRead } = await handle.read(
+      buffer,
+      0,
+      Math.min(buffer.length, prefixBytes - position),
+      position,
+    );
+    if (bytesRead === 0) corrupt('Agent 日志已确认的历史被截断');
+    hash.update(buffer.subarray(0, bytesRead));
+    position += bytesRead;
   }
-  return { events, lines: (base?.lines ?? 0) + lines.length - 1 };
+  if (base && hash.copy().digest('hex') !== base.digest) {
+    corrupt('Agent 日志已确认的历史内容发生变化');
+  }
+  let completeBytes = position;
+  let pending: Buffer[] = [];
+  while (true) {
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, position);
+    if (bytesRead === 0) break;
+    let start = 0;
+    for (
+      let end = buffer.indexOf(10, start);
+      end >= 0 && end < bytesRead;
+      end = buffer.indexOf(10, start)
+    ) {
+      pending.push(Buffer.from(buffer.subarray(start, end + 1)));
+      const lineBytes = Buffer.concat(pending);
+      pending = [];
+      hash.update(lineBytes);
+      const offset = completeBytes;
+      completeBytes += lineBytes.length;
+      lines += 1;
+      const line = lineBytes.subarray(0, -1).toString('utf8');
+      start = end + 1;
+      if (line.trim().length === 0) continue;
+      let batch: unknown[];
+      try {
+        batch = await decoder.decode(line, offset);
+      } catch (error) {
+        corrupt(
+          `Agent 日志损坏：第 ${lines} 行 ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      if (batch.length === 0) corrupt(`Agent 日志损坏：第 ${lines} 行必须是非空事件批次`);
+      for (const rawEvent of batch) {
+        const parsed = AgentEventSchema.safeParse(rawEvent);
+        if (!parsed.success) {
+          const issues = parsed.error.issues
+            .slice(0, 5)
+            .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+            .join('; ');
+          corrupt(`Agent 日志损坏：第 ${lines} 行不符合 Agent 事件协议（${issues}）`);
+        }
+        const event = decoder.share(parsed.data);
+        if (event.agentId !== agentId) corrupt('Agent 日志损坏：agentId 不匹配');
+        if (event.seq !== seq + 1) corrupt('Agent 日志损坏：Agent 序号不连续');
+        if (event.id !== `${agentId}:${event.seq}`) corrupt('Agent 日志损坏：事件 id 非法');
+        if (event.ts < ts) corrupt('Agent 日志损坏：时间戳倒退');
+        if (event.fact.scope === 'turn') {
+          const next =
+            (turnSeq.get(event.fact.turnId) ?? base?.turnSeq.get(event.fact.turnId) ?? 0) + 1;
+          if (event.fact.turnSeq !== next) corrupt('Agent 日志损坏：Turn 序号不连续');
+          turnSeq.set(event.fact.turnId, next);
+        }
+        seq = event.seq;
+        ts = event.ts;
+        if (seq > afterSeq) events.push(event);
+      }
+    }
+    if (start < bytesRead) pending.push(Buffer.from(buffer.subarray(start, bytesRead)));
+    position += bytesRead;
+  }
+  return { events, seq, ts, lines, turnSeq, index, hash, completeBytes, bytes: position };
 }
 
 function dataOf(error: unknown): ErrorData {
@@ -209,6 +251,7 @@ export class MemoryAgentJournal implements AgentJournal {
 }
 
 interface ConfirmedTail extends SequenceState {
+  index: ContentIndex;
   bytes: number;
   digest: string;
   dev: bigint;
@@ -246,7 +289,12 @@ async function syncDirectory(directoryPath: string): Promise<void> {
 async function writeAllAt(handle: FileHandle, data: Buffer, position: number): Promise<void> {
   let offset = 0;
   while (offset < data.length) {
-    const { bytesWritten } = await handle.write(data, offset, data.length - offset, position + offset);
+    const { bytesWritten } = await handle.write(
+      data,
+      offset,
+      data.length - offset,
+      position + offset,
+    );
     if (bytesWritten === 0) throw new Error('写入字节数为 0');
     offset += bytesWritten;
   }
@@ -305,15 +353,30 @@ export class JsonlAgentJournal implements AgentJournal {
   }
 
   async read(agentId: string, afterSeq = 0): Promise<readonly AgentEvent[]> {
-    let raw: string;
+    let handle: FileHandle;
     try {
-      raw = await readFile(this.fileFor(agentId), 'utf-8');
+      handle = await open(this.fileFor(agentId), 'r');
     } catch (error: unknown) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw error;
     }
-    // 恢复始终逐条校验全部完整批次；不以缓存替代事实，也不自动解除未知提交隔离。
-    return parseBatches(raw, agentId).events.filter((event) => event.seq > afterSeq);
+    try {
+      const before = await handle.stat({ bigint: true });
+      // 恢复不使用追加缓存，不修复原文件，也不自动解除未知提交隔离。
+      const parsed = await scanJournal(handle, agentId, undefined, afterSeq);
+      const after = await handle.stat({ bigint: true });
+      const published = await stat(this.fileFor(agentId), { bigint: true });
+      if (
+        !sameFileVersion(before, after) ||
+        !sameFileVersion(after, published) ||
+        BigInt(parsed.bytes) !== before.size
+      ) {
+        corrupt('Agent 日志在读取期间发生变化');
+      }
+      return parsed.events;
+    } finally {
+      await handle.close();
+    }
   }
 
   async append(input: AgentAppendInput): Promise<readonly AgentEvent[]> {
@@ -360,32 +423,22 @@ export class JsonlAgentJournal implements AgentJournal {
       await writer.writeFile(`${JSON.stringify({ pid: process.pid })}\n`, 'utf-8');
       handle = await open(file, constants.O_RDWR | constants.O_CREAT);
       const before = await handle.stat({ bigint: true });
-      const raw = await handle.readFile();
-      const afterRead = await handle.stat({ bigint: true });
-      if (!sameFileVersion(before, afterRead) || BigInt(raw.length) !== before.size) {
-        corrupt('Agent 日志在读取期间发生变化');
-      }
       const cached = this.tails.get(agentId);
       if (
         cached &&
-        (cached.dev !== before.dev || cached.ino !== before.ino || raw.length < cached.bytes)
+        (cached.dev !== before.dev ||
+          cached.ino !== before.ino ||
+          before.size < BigInt(cached.bytes))
       ) {
         corrupt('Agent 日志已被替换或截断，必须重新打开并完整恢复');
       }
-      // 每次读取并摘要完整已确认前缀，检测同尺寸改写与恢复 mtime 的外部修改。
-      // 只缓存摘要和序号，不保留日志正文，也不信任 stat 命中即可跳过内容检查。
-      const prefixBytes = cached?.bytes ?? 0;
-      const hash = createHash('sha256').update(raw.subarray(0, prefixBytes));
-      if (cached && hash.copy().digest('hex') !== cached.digest) {
-        corrupt('Agent 日志已确认的历史内容发生变化');
+      const parsed = await scanJournal(handle, agentId, cached);
+      const afterRead = await handle.stat({ bigint: true });
+      if (!sameFileVersion(before, afterRead) || BigInt(parsed.bytes) !== before.size) {
+        corrupt('Agent 日志在读取期间发生变化');
       }
-      const completeBytes = raw.lastIndexOf(10) + 1;
-      if (completeBytes < prefixBytes) corrupt('Agent 日志已确认的批次边界发生变化');
-      const suffix = raw.subarray(prefixBytes, completeBytes);
-      const parsed = parseBatches(suffix.toString('utf-8'), agentId, cached);
-      const events = parsed.events;
+      const { events, seq, hash, completeBytes } = parsed;
       const last = events.at(-1);
-      const seq = last?.seq ?? cached?.seq ?? 0;
       if (seq !== input.expectedSeq) {
         throw new ArcherError('CONFLICT', 'Agent 日志基线已变化', {
           expectedSeq: input.expectedSeq,
@@ -416,8 +469,7 @@ export class JsonlAgentJournal implements AgentJournal {
           throw new ArcherError('INVALID_ARGUMENT', '事件草稿不符合 Agent 事件协议');
         }
       }
-      const payload = Buffer.from(`${JSON.stringify(committed)}\n`, 'utf-8');
-      hash.update(suffix);
+      const { payload, additions } = encodeBatch(committed, parsed.index, completeBytes);
       const digest = hash.update(payload).digest('hex');
       const current = await stat(file, { bigint: true });
       const currentLock = await stat(lockFile, { bigint: true });
@@ -430,7 +482,7 @@ export class JsonlAgentJournal implements AgentJournal {
       }
       // 完整批次先全部校验，再修复未完成尾行；损坏的完整历史不能被修复动作掩盖。
       writeStarted = true;
-      if (completeBytes !== raw.length) await handle.truncate(completeBytes);
+      if (completeBytes !== parsed.bytes) await handle.truncate(completeBytes);
       await writeAllAt(handle, payload, completeBytes);
       await handle.sync();
       await syncDirectory(this.directory);
@@ -456,7 +508,9 @@ export class JsonlAgentJournal implements AgentJournal {
       // 写入、双重同步、句柄关闭及解锁全部确认后，才推进摘要与序号缓存。
       const turnSeq = cached?.turnSeq ?? new Map<string, number>();
       for (const [turnId, value] of changedTurns) turnSeq.set(turnId, value);
+      for (const [key, location] of additions) parsed.index.set(key, location);
       this.tails.set(agentId, {
+        index: parsed.index,
         bytes: completeBytes + payload.length,
         digest,
         dev: confirmed.dev,

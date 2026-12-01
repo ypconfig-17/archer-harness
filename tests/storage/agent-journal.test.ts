@@ -10,13 +10,19 @@ import {
   unlink,
   utimes,
   stat,
+  open,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { fork } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AgentEventSchema, type AgentDraft } from '@archer/contracts';
+import {
+  AgentEventSchema,
+  type AgentDraft,
+  type InferEffect,
+  type Message,
+} from '@archer/contracts';
 import { JsonlAgentJournal } from '@archer/storage';
 
 const fault = vi.hoisted(() => ({
@@ -55,13 +61,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         }
       }
       if (log) {
-        const read = handle.readFile.bind(handle);
-        handle.readFile = async () => {
-          const buffer = await read();
-          fault.bytes += buffer.length;
-          await fault.readHook?.();
-          return buffer;
-        };
+        const read = handle.read.bind(handle);
+        handle.read = (async (...readArgs: Parameters<typeof handle.read>) => {
+          const result = await read(...readArgs);
+          fault.bytes += result.bytesRead;
+          // 扫描结束才注入并发修改，避免测试在每个分块后持续制造新尾部。
+          if (result.bytesRead === 0) await fault.readHook?.();
+          return result;
+        }) as typeof handle.read;
         const write = handle.write.bind(handle);
         let writingFault = false;
         handle.write = (async (...writeArgs: Parameters<typeof handle.write>) => {
@@ -284,19 +291,22 @@ it('解锁失败不能发布成功或推进已确认状态', async () => {
   expect((await append(new JsonlAgentJournal(directory), 2))[0]!.seq).toBe(3);
 });
 
-it.skipIf(process.platform === 'win32')('写入期间文件替换视为未知提交，不向替换文件补写', async () => {
-  const { journal, file } = await setup();
-  await append(journal, 0);
-  const original = await readFile(file);
-  fault.writeHook = async () => {
-    await writeFile(`${file}.new`, original);
-    await rename(`${file}.new`, file);
-  };
-  await expect(append(journal, 1)).rejects.toMatchObject({ code: 'COMMIT_UNKNOWN' });
-  fault.writeHook = undefined;
-  expect(await readFile(file)).toEqual(original);
-  await expect(append(journal, 1)).rejects.toMatchObject({ code: 'COMMIT_UNKNOWN' });
-});
+it.skipIf(process.platform === 'win32')(
+  '写入期间文件替换视为未知提交，不向替换文件补写',
+  async () => {
+    const { journal, file } = await setup();
+    await append(journal, 0);
+    const original = await readFile(file);
+    fault.writeHook = async () => {
+      await writeFile(`${file}.new`, original);
+      await rename(`${file}.new`, file);
+    };
+    await expect(append(journal, 1)).rejects.toMatchObject({ code: 'COMMIT_UNKNOWN' });
+    fault.writeHook = undefined;
+    expect(await readFile(file)).toEqual(original);
+    await expect(append(journal, 1)).rejects.toMatchObject({ code: 'COMMIT_UNKNOWN' });
+  },
+);
 
 it('提交锁被替换后拒绝写入，也不会删除其他持有者的锁', async () => {
   const { journal, file } = await setup();
@@ -394,4 +404,183 @@ describe('跨进程提交锁', () => {
       code: 'COMMIT_UNKNOWN',
     });
   });
+});
+
+/** 模拟工具循环中的累计历史；每次都必须精确保留当次输入与消息顺序。 */
+function inferDrafts(messages: Message[], step: number): AgentDraft[] {
+  const request: InferEffect = {
+    type: 'INFER',
+    target: { providerId: 'model', capabilityId: 'infer', contractId: 'inference', revision: 'v1' },
+    messages,
+    promptPrefixCount: 1,
+    tools: [
+      {
+        name: 'read',
+        target: { providerId: 'files', capabilityId: 'read', contractId: 'tool', revision: 'v1' },
+        description: '读取文件',
+        parameters: { type: 'object' },
+      },
+    ],
+    config: { model: 'test', temperature: 0 },
+  };
+  return [
+    {
+      scope: 'turn',
+      turnId: 't1',
+      event: {
+        type: 'effect.created',
+        data: {
+          effectId: `e${step}`,
+          effect: request,
+          idempotencyKey: `e${step}`,
+          createdAt: 100,
+        },
+      },
+    },
+    {
+      scope: 'turn',
+      turnId: 't1',
+      event: {
+        type: 'inference.requested',
+        data: {
+          effectId: `e${step}`,
+          requestId: `r${step}`,
+          purpose: 'agent',
+          request,
+          requestedAt: 100,
+        },
+      },
+    },
+  ];
+}
+
+it('累计历史只保存一次正文，精确恢复意图和实际请求，重开后继续复用内容', async () => {
+  const { journal, directory, file } = await setup();
+  const expected = [];
+  const messages: Message[] = [{ role: 'system', content: '规则\n'.repeat(2000) }];
+  const sizes = [];
+  for (let step = 1; step <= 34; step++) {
+    messages.push({ role: 'user', content: `${step}:中文\n${'x'.repeat(8192)}` });
+    // 重启后及另一个实例追加都必须从文件重建引用索引，不能依赖进程内正文缓存。
+    const writer = step < 17 ? journal : new JsonlAgentJournal(directory);
+    expected.push(...(await append(writer, expected.length, inferDrafts([...messages], step))));
+    sizes.push((await stat(file)).size);
+  }
+  const recovered = await new JsonlAgentJournal(directory).read('a');
+  expect(recovered).toEqual(expected);
+  const expandedBytes = Buffer.byteLength(JSON.stringify(expected));
+  expect(sizes.at(-1)!).toBeLessThan(expandedBytes / 8);
+  // 后半段只有新增消息正文和有序引用列表，不再重复写前半段全部正文。
+  expect(sizes[33]! - sizes[16]!).toBeLessThan(sizes[16]! * 1.5);
+  const raw = await readFile(file, 'utf8');
+  expect(raw.split('规则').length - 1).toBe(2000);
+  expect(await journal.read('a', 66)).toEqual(expected.slice(66));
+});
+
+it.each(['missing', 'digest', 'format', 'position'] as const)(
+  '内容引用的 %s 损坏必须隔离，afterSeq 也不能绕过完整验证',
+  async (mode) => {
+    const { journal, directory, file } = await setup();
+    await append(journal, 0, inferDrafts([{ role: 'system', content: '事实正文' }], 1));
+    const batch = JSON.parse((await readFile(file, 'utf8')).trim());
+    if (mode === 'missing') batch.values = [];
+    if (mode === 'digest')
+      batch.values[0].json = JSON.stringify({ role: 'system', content: '被改写' });
+    if (mode === 'format') batch.format = 'unknown';
+    const raw =
+      mode === 'position'
+        ? JSON.stringify({ events: batch.events, format: batch.format, values: batch.values })
+        : JSON.stringify(batch);
+    await writeFile(file, `${raw}\n[partial`);
+    await expect(new JsonlAgentJournal(directory).read('a', 100)).rejects.toMatchObject({
+      code: 'EVENT_LOG_CORRUPT',
+    });
+    await expect(append(new JsonlAgentJournal(directory), 2)).rejects.toMatchObject({
+      code: 'EVENT_LOG_CORRUPT',
+    });
+    expect(await readFile(file, 'utf8')).toBe(`${raw}\n[partial`);
+  },
+);
+
+it('带引用的外部增量仍校验历史摘要、Turn 序号和 CAS', async () => {
+  const { journal, directory, file } = await setup();
+  const messages: Message[] = [{ role: 'system', content: '不变的规则'.repeat(1000) }];
+  await append(journal, 0, inferDrafts(messages, 1));
+  await append(new JsonlAgentJournal(directory), 2, inferDrafts(messages, 2));
+  const added = await append(journal, 4, inferDrafts(messages, 3));
+  expect(added[0]).toMatchObject({ seq: 5, fact: { turnSeq: 5 } });
+  expect(await journal.read('a')).toHaveLength(6);
+  const raw = await readFile(file, 'utf8');
+  await writeFile(file, raw.replace('不变的规则', '修改的规则'));
+  await expect(append(journal, 6, inferDrafts(messages, 4))).rejects.toMatchObject({
+    code: 'EVENT_LOG_CORRUPT',
+  });
+});
+
+it('大于单字符串上限的日志仍能完整读取及冷、热缓存追加', async () => {
+  const { journal, directory, file } = await setup();
+  // 使用合法空白行形成真实的 513 MiB 文件，测试不会创建同等大小的 JS 字符串。
+  const chunk = Buffer.alloc(1024 * 1024, 32);
+  chunk[chunk.length - 1] = 10;
+  const handle = await open(file, 'w');
+  try {
+    for (let n = 0; n < 513; n++) await handle.write(chunk);
+  } finally {
+    await handle.close();
+  }
+  await append(journal, 0, [draft('大文件之后的事实')]);
+  await append(journal, 1, [draft('热缓存追加')]);
+  const reopened = new JsonlAgentJournal(directory);
+  expect((await reopened.read('a')).map((event) => event.seq)).toEqual([1, 2]);
+  await append(reopened, 2, [draft('冷缓存追加')]);
+  expect(await reopened.read('a', 2)).toHaveLength(1);
+}, 60_000);
+
+it('内容批次提交未知时冻结写入，部分尾行不能泄漏内容声明', async () => {
+  const { journal, directory, file } = await setup();
+  const first: Message[] = [{ role: 'system', content: '已提交内容' }];
+  await append(journal, 0, inferDrafts(first, 1));
+  fault.partial = true;
+  const next: Message[] = [...first, { role: 'user', content: '本次新增内容'.repeat(1000) }];
+  await expect(append(journal, 2, inferDrafts(next, 2))).rejects.toMatchObject({
+    code: 'COMMIT_UNKNOWN',
+  });
+  fault.partial = false;
+  await expect(append(journal, 2, inferDrafts(next, 2))).rejects.toMatchObject({
+    code: 'COMMIT_UNKNOWN',
+  });
+  const reopened = new JsonlAgentJournal(directory);
+  expect(await reopened.read('a')).toHaveLength(2);
+  await expect(append(reopened, 2, inferDrafts(next, 2))).rejects.toMatchObject({
+    code: 'CONFLICT',
+  });
+  // 全部写入已经结束，由测试显式完成运维解锁，再验证正文重新声明且能够恢复。
+  await unlink(`${file}.lock`);
+  await append(reopened, 2, inferDrafts(next, 2));
+  const events = await new JsonlAgentJournal(directory).read('a');
+  expect(events).toHaveLength(4);
+  expect(events[3]!.fact.event).toMatchObject({ data: { request: { messages: next } } });
+});
+
+it('UTF-8 字符跨读取块、签名和图片内容都能原样恢复，不解释正文内的引用', async () => {
+  const { journal, directory } = await setup();
+  const messages: Message[] = [
+    {
+      role: 'assistant',
+      content: `${'x'.repeat(65535)}中文😀`,
+      reasoning: '思考分块',
+      reasoningReplay: {
+        provider: 'p',
+        model: 'm',
+        api: 'a',
+        blocks: [{ start: 0, end: 4, signature: 'opaque' }],
+      },
+      images: [{ type: 'image', mediaType: 'image/png', data: 'YWJjZA==' }],
+      toolCalls: [
+        { id: 'call1', name: 'read', input: { ref: '普通工具参数' }, signature: 'signed' },
+      ],
+    },
+  ];
+  const expected = await append(journal, 0, inferDrafts(messages, 1));
+  expect(await new JsonlAgentJournal(directory).read('a')).toEqual(expected);
 });

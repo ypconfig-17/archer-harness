@@ -8,11 +8,14 @@ fs.open = async (...args) => {
   const handle = await originalOpen(...args);
   if (String(args[0]).endsWith('.jsonl')) {
     if (mode === 'pause') {
-      const read = handle.readFile.bind(handle);
-      handle.readFile = async () => {
+      const read = handle.read.bind(handle);
+      let paused = false;
+      handle.read = async (...readArgs) => {
+        if (paused) return read(...readArgs);
+        paused = true;
         process.send('locked');
         await new Promise((resolve) => process.once('message', resolve));
-        return read();
+        return read(...readArgs);
       };
     } else {
       const originalWrite = handle.write.bind(handle);

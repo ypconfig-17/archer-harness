@@ -111,11 +111,14 @@ it.each([
     // 只保留进程在确认响应后、收束 Effect 前已经提交的完整批次。
     const path = join(dir, 'agents', `${agent.id}.jsonl`);
     const lines = (await readFile(path, 'utf8')).trimEnd().split('\n');
-    const boundary = lines.findIndex((line) =>
-      (JSON.parse(line) as AgentEvent[]).some(
+    const boundary = lines.findIndex((line) => {
+      // 故障点按物理批次保留，内容引用包与直接事件数组都不拆开提交。
+      const batch = JSON.parse(line);
+      const events = (Array.isArray(batch) ? batch : batch.events) as AgentEvent[];
+      return events.some(
         ({ fact }) => fact.scope === 'turn' && fact.event.type === 'inference.responded',
-      ),
-    );
+      );
+    });
     expect(boundary).toBeGreaterThanOrEqual(0);
     await writeFile(path, `${lines.slice(0, boundary + 1).join('\n')}\n`);
   }

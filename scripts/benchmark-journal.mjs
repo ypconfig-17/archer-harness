@@ -36,6 +36,12 @@ fs.readFile = async (...args) => {
 fs.open = async (...args) => {
   const handle = await oldOpen(...args);
   if (String(args[0]).endsWith('.jsonl')) {
+    const readChunk = handle.read.bind(handle);
+    handle.read = async (...readArgs) => {
+      const result = await readChunk(...readArgs);
+      if (recording) readBytes += result.bytesRead;
+      return result;
+    };
     const read = handle.readFile.bind(handle);
     handle.readFile = async (...readArgs) => {
       const data = await read(...readArgs);

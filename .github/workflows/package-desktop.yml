@@ -36,11 +36,48 @@ jobs:
       - name: Package Windows installer & portable
         run: pnpm --filter @archer/desktop package:win
 
+      - name: Verify installed Windows application and portable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = Join-Path $PWD 'apps/desktop/release'
+          $setup = @(Get-ChildItem $release -Filter '*Setup*.exe')
+          $portable = @(Get-ChildItem $release -Filter '*.exe' | Where-Object { $_.Name -notlike '*Setup*' })
+          if ($setup.Count -ne 1 -or $portable.Count -ne 1) {
+            throw '必须各有一个安装包与便携版 EXE。'
+          }
+          # 路径包含空格和中文，防止仅在仓库路径下可用；读取安装后和便携版的真实资源。
+          $installDir = Join-Path $env:RUNNER_TEMP 'Archer 安装验收'
+          $installer = Start-Process -FilePath $setup[0].FullName -ArgumentList "/S /D=$installDir" -Wait -PassThru
+          if ($installer.ExitCode -ne 0) {
+            throw "安装失败：$($installer.ExitCode)"
+          }
+          $installedApp = Join-Path $installDir 'Archer.exe'
+          if (-not (Test-Path -LiteralPath $installedApp)) {
+            Get-ChildItem -LiteralPath $installDir -Recurse -ErrorAction Continue | Select-Object FullName
+            throw "安装程序返回成功，但安装目录缺少应用：$installedApp"
+          }
+          node apps/desktop/scripts/verify-desktop-startup.mjs $installedApp
+          if ($LASTEXITCODE -ne 0) { throw '安装后的应用启动失败。' }
+          node apps/desktop/scripts/verify-desktop-startup.mjs $portable[0].FullName
+          if ($LASTEXITCODE -ne 0) { throw '便携版应用启动失败。' }
+          $manifest = @{
+            commit = '${{ github.sha }}'
+            run = '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
+            files = @(Get-ChildItem $release -Filter '*.exe' | ForEach-Object {
+              @{ name = $_.Name; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
+            })
+          }
+          $manifest | ConvertTo-Json -Depth 4 | Set-Content "$release/build-info.json" -Encoding utf8
+
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
           name: archer-windows-x64
-          path: apps/desktop/release/*.exe
+          if-no-files-found: error
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/build-info.json
 
   package-macos:
     if: inputs.platform == 'both' || inputs.platform == 'macos'
