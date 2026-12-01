@@ -181,7 +181,9 @@ DMG 位于 `apps/desktop/release-local/Archer-<version>-<arch>-local.dmg`。打�
 
 命令复用工作区的 Electron，首次使用时会准备二进制。应用按当前 Node.js 架构生成，先验证临时签名，再创建和校验镜像。产物使用独立输出目录，并保留原始 `.app`。临时签名的包未通过 Apple 公证，接收者下载后可能被 Gatekeeper 拦截，需要在「系统设置 → 隐私与安全性」中按系统提示允许打开。希望使用 Developer ID 签名和公证时，请使用下方正式发布流程。
 
-桌面包按工作区锁文件部署内置服务的生产依赖，并将依赖目录单独复制，避免打包器过滤目录。部署后的依赖会展开成不含符号链接的真实目录，每个包都落在 Node 从该包文件向上能找到的 `node_modules` 中。Windows 安装包不保留目录符号链接，传递依赖不能只留在 pnpm 虚拟仓库里。指向打包目录之外的链接不进入产物，避免 macOS 签名校验失败。验证时从 Finder 打开成品，确认能进入主界面并连接内置服务。
+桌面包按工作区锁文件部署内置服务的生产依赖，并将依赖目录单独复制，避免打包器过滤目录。部署后的依赖会展开成不含符号链接的真实目录，每个包都落在 Node 从该包文件向上能找到的 `node_modules` 中。Windows 安装包不保留目录符号链接，传递依赖不能只留在 pnpm 虚拟仓库里。展开时按每层实际可见的依赖版本决定是否复制；父级的局部旧版本不能遮蔽子包需要的新版本，也不能只与顶层提升版本比较。指向打包目录之外的链接不进入产物，避免 macOS 签名校验失败。验证时从 Finder 打开成品，确认能进入主界面并连接内置服务。
+
+依赖展开回归运行 `pnpm exec vitest run tests/desktop/materialize-modules.test.ts tests/desktop/mac-packaging.test.ts --maxWorkers=2`，通过真实 ESM 导入验证顶层传递依赖、嵌套多版本与 scoped 包，不代替 Windows 成品启动验收。
 
 生产依赖部署会保留源码工作区原有的 pnpm 依赖状态，避免后续启动自动删除开发依赖。验证时比较部署前后的 `node_modules/.pnpm-workspace-state-v1.json`，并确认开发环境仍能运行 `tsc`。若本机已出现 `tsc: command not found`，先运行 `pnpm install --prod=false --frozen-lockfile` 恢复开发依赖，再启动桌面端。
 

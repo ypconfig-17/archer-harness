@@ -215,12 +215,13 @@ function compareVersion(left, right) {
 function writeFlat(staging, instances, hoisted) {
   mkdirSync(staging, { recursive: true });
   const placed = new Map();
+  const visible = new Map([...hoisted].map(([name, instance]) => [name, instance.realDir]));
   for (const instance of hoisted.values()) {
-    place(instance, packagePath(staging, instance.name), placed, instances, hoisted, []);
+    place(instance, packagePath(staging, instance.name), placed, instances, visible, []);
   }
 }
 
-function place(instance, destination, placed, instances, hoisted, ancestry) {
+function place(instance, destination, placed, instances, visible, ancestry) {
   const existing = placed.get(destination);
   if (existing === instance.realDir) return;
   if (existing) throw new Error(`目录 ${destination} 对应了两个不同的包。`);
@@ -238,9 +239,12 @@ function place(instance, destination, placed, instances, hoisted, ancestry) {
     },
   });
   const chain = [...ancestry, instance.realDir];
-  for (const [name, realDir] of instance.deps) {
-    const chosen = hoisted.get(name);
-    if (chosen?.realDir === realDir) continue;
+  const local = [...instance.deps].filter(([name, realDir]) => visible.get(name) !== realDir);
+  // Node 总是先命中最近一层 node_modules，不能只比较顶层提升版本。
+  // 先公布本层全部局部依赖，再递归复制，避免兄弟包的版本遮蔽受遍历顺序影响。
+  const nextVisible = new Map(visible);
+  for (const [name, realDir] of local) nextVisible.set(name, realDir);
+  for (const [name, realDir] of local) {
     const dependency = instances.get(realDir);
     if (!dependency) throw new Error(`缺少依赖 ${name} 的包目录。`);
     place(
@@ -248,7 +252,7 @@ function place(instance, destination, placed, instances, hoisted, ancestry) {
       packagePath(path.join(destination, 'node_modules'), name),
       placed,
       instances,
-      hoisted,
+      nextVisible,
       chain,
     );
   }

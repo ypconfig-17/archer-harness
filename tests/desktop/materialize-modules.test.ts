@@ -119,6 +119,62 @@ it('展开后能从顶层包解析传递依赖，另一版本留在引用它的�
   expect(hasSymlink(modules)).toBe(false);
 });
 
+it.each(['shared', '@demo/shared'])(
+  '嵌套包引用 %s 时保留自己的版本，不被父级局部版本遮蔽',
+  async (sharedName) => {
+    const root = await mkdtemp(path.join(tmpdir(), 'archer-nested-modules-'));
+    directories.push(root);
+    const modules = path.join(root, 'node_modules');
+    const virtual = path.join(modules, '.pnpm');
+    const packageDir = (name: string, version: string) =>
+      path.join(virtual, `${name.replace('/', '+')}@${version}`, 'node_modules', name);
+    const sharedV1 = packageDir(sharedName, '1.0.0');
+    const sharedV2 = packageDir(sharedName, '2.0.0');
+    const innerV1 = packageDir('inner', '1.0.0');
+    const innerV2 = packageDir('inner', '2.0.0');
+    const outerV1 = packageDir('outer', '1.0.0');
+    const outerV2 = packageDir('outer', '2.0.0');
+    const entry = packageDir('entry', '1.0.0');
+    writePackage(sharedV1, { name: sharedName, version: '1.0.0' }, "export default 'v1';");
+    writePackage(sharedV2, { name: sharedName, version: '2.0.0' }, "export default 'v2';");
+    writePackage(
+      innerV1,
+      { name: 'inner', version: '1.0.0' },
+      `import value from '${sharedName}'; export default value;`,
+    );
+    writePackage(innerV2, { name: 'inner', version: '2.0.0' }, 'export default {};');
+    writePackage(
+      outerV1,
+      { name: 'outer', version: '1.0.0' },
+      `import own from '${sharedName}'; import inner from 'inner'; export default { own, inner };`,
+    );
+    writePackage(outerV2, { name: 'outer', version: '2.0.0' }, 'export default {};');
+    writePackage(entry, { name: 'entry', version: '1.0.0' }, "export { default } from 'outer';");
+
+    // 顶层固定 v2，entry 强制走嵌套的 outer v1；父子需要的 shared 版本相反。
+    // outer 内部的 inner 也必须嵌套，才能覆盖跨两层目录查找造成的遮蔽。
+    linkPackage(sharedV1, path.join(path.dirname(outerV1), sharedName));
+    linkPackage(sharedV2, path.join(path.dirname(innerV1), sharedName));
+    linkPackage(innerV1, path.join(path.dirname(outerV1), 'inner'));
+    linkPackage(outerV1, path.join(path.dirname(entry), 'outer'));
+    for (const [name, directory] of [
+      ['entry', entry],
+      ['outer', outerV2],
+      ['inner', innerV2],
+      [sharedName, sharedV2],
+    ]) {
+      linkPackage(directory!, path.join(modules, name!));
+    }
+
+    materializeProductionModules(modules);
+
+    // 读取真实展开产物，让 Node 的 ESM 解析结果证明父级和子级各自使用正确版本。
+    const loaded = await import(pathToFileURL(path.join(modules, 'entry/index.js')).href);
+    expect(loaded.default).toEqual({ own: 'v1', inner: 'v2' });
+    expect(hasSymlink(modules)).toBe(false);
+  },
+);
+
 function writePackage(
   directory: string,
   manifest: { name: string; version: string },
