@@ -133,6 +133,8 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
+先用 `node --version` 和 `pnpm --version` 确认当前终端版本符合要求。首次启动桌面时，Electron 可能下载对应平台的运行文件，需要能访问 Electron 下载源。安装、构建和启动不需要模型密钥；实际对话需要先配置可用模型服务。干净源码验证应在新目录重新安装与构建，不复制旧的 `node_modules`、`dist`、`.env` 或个人模型配置。全量验证使用 `pnpm test`，组件文档目录及各状态示例也属于检查范围。
+
 ### 1. 启动桌面应用（Desktop）
 
 ```bash

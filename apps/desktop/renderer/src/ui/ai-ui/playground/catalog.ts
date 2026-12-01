@@ -638,6 +638,17 @@ family(
 );
 family(
   'AI',
+  ['PlanSteps'],
+  'PlanSteps',
+  '独立计划步骤列表，只展示声明；停止执行不改写步骤完成状态。',
+  ['pending', 'running', 'completed', 'stopped'],
+  [
+    p('steps', 'readonly PlanStepView[]', '必需：id、text、status、icon?。'),
+    p('executionStopped', 'boolean?', '将运行中步骤展示为已停止，不补造完成事实。'),
+  ],
+);
+family(
+  'AI',
   ['Task'],
   'Task',
   '实际收到的动态活动步骤，不要求预先存在 Plan。',

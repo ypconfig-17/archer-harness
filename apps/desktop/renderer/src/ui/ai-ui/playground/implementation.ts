@@ -197,6 +197,7 @@ const groups = [
   ['ai/StackTrace.tsx', ['StackTrace']],
   ['ai/TestResults.tsx', ['TestResults']],
   ['ai/ExecutionPatterns.tsx', ['Task', 'Confirmation', 'Terminal']],
+  ['ai/Plan.tsx', ['PlanSteps']],
   ['ai/PlanHistory.tsx', ['PlanHistory']],
   ['primitives/RadioGroup.tsx', ['RadioGroup', 'RadioGroupItem']],
   ['primitives/Label.tsx', ['Label']],
