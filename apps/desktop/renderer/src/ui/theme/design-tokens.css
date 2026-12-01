@@ -72,7 +72,7 @@
   --size-answer: 14px;
   /* 对话列共用 1.65 行高：正式答复、过程说明与工具行同一字号，不靠字号分档。 */
   --line-answer: calc(var(--size-answer) * 1.65);
-  /* 与正式答复同一字号。过程说明、工具波和用时只靠颜色退后，行高倍率随字号偏好保持。 */
+  /* 与正式答复同一字号。过程说明、工具波和状态行只靠颜色退后，行高倍率随字号偏好保持。 */
   --size-process: var(--size-answer);
   --size-inline-code: 13px;
   --line-process: calc(var(--size-process) * 1.65);
@@ -100,7 +100,7 @@
   --type-answer: var(--weight-reading) var(--size-answer)/var(--line-answer) var(--font-family-ui);
   /* 用户消息与答复同字号，字重略沉、行高略收（1.7）：短句气泡不需要长段落的行距。 */
   --type-message-user: var(--weight-message) var(--size-answer)/1.7 var(--font-family-ui);
-  /* 过程说明、工具行和用时与正式答复同一字重，只靠颜色退后。 */
+  /* 过程说明、工具行和状态行与正式答复同一字重，只靠颜色退后。 */
   --type-process: var(--weight-reading) var(--size-process)/var(--line-process)
     var(--font-family-ui);
   --type-activity-title: var(--weight-activity) var(--size-process)/var(--line-process)

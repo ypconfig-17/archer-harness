@@ -385,6 +385,7 @@ export function EventTimeline({
                           settled={settled}
                           current={!settled && group === currentGroup && item === last}
                           active={active}
+                          turnStartedAt={turn?.startedAt}
                           finalEffectId={turn?.finalEffectId}
                           agentId={agentId}
                           progress={progress}
@@ -735,13 +736,61 @@ function processAttentionLabel(items: readonly ActivityItem[]): string | undefin
   return `${entries.length} 项调用需关注`;
 }
 
-/** 运行中的工具波只夹在已出现的说明之后。开头还没有说明时不单独占一行；失败或结果未知仍留在主列。终态过程不走这里。 */
+/** 运行中的工具波只夹在已出现的说明之后。开头还没有说明时收进「工作中」；失败或结果未知仍留在主列。终态过程不走这里。 */
 function liveToolWaves(segments: readonly ReadingSegment[]): ReadingSegment[] {
   return segments.filter((segment, index) => {
     if (segment.kind !== 'tools') return true;
     if (segments.slice(0, index).some((item) => item.kind === 'prose')) return true;
     return processAttentionLabel(effectItems(segment.entries)) !== undefined;
   });
+}
+
+/** 运行中的「工作中」固定在执行区最上。只有开头没收进主列的工具，或还没有任何工具时才可点开。 */
+function LiveWorkTime({
+  startedAt,
+  concealed,
+  hasTools,
+}: {
+  startedAt: number;
+  concealed: readonly ReadingSegment[];
+  hasTools: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const title = (
+    <TraceLine>
+      <TraceTitle>
+        工作中 <TimelineDuration startedAt={startedAt} />
+      </TraceTitle>
+    </TraceLine>
+  );
+  // 工具已经跟在说明后面时，点开没有新内容，不再展开占位句。
+  if (concealed.length === 0 && hasTools) {
+    return (
+      <Trace density="compact" className="activity-elapsed">
+        {title}
+      </Trace>
+    );
+  }
+  return (
+    <Trace density="compact" className="activity-elapsed">
+      <TraceCollapsible open={open} onOpenChange={setOpen}>
+        <TraceCollapsibleTrigger className="activity-elapsed-trigger">
+          {title}
+        </TraceCollapsibleTrigger>
+        {open && (
+          <TraceCollapsibleContent>
+            {concealed.length > 0 ? (
+              concealed.map((segment) => (
+                <ToolWave key={segment.entries[0]!.effectId} entries={segment.entries} />
+              ))
+            ) : (
+              <p className="activity-elapsed-empty">当前没有任何记录</p>
+            )}
+          </TraceCollapsibleContent>
+        )}
+      </TraceCollapsible>
+    </Trace>
+  );
 }
 
 /** 工具操作数按展开后的调用计，批次按子项数；推理与计划声明不是操作，不参与计数。 */
@@ -877,6 +926,7 @@ function LiveActivity({
   settled = false,
   current,
   active,
+  turnStartedAt,
   finalEffectId,
   agentId,
   progress,
@@ -890,6 +940,7 @@ function LiveActivity({
   settled?: boolean;
   current: boolean;
   active: boolean;
+  turnStartedAt?: number;
   finalEffectId?: string;
   agentId?: string;
   progress?: Record<string, Snapshot<InferenceProgress>>;
@@ -986,16 +1037,8 @@ function LiveActivity({
     settled && activity?.startedAt !== undefined && activity?.endedAt !== undefined
       ? durationText(Math.max(0, activity.endedAt - activity.startedAt))
       : undefined;
-  const elapsed =
-    !settled &&
-    live &&
-    !paused &&
-    !cancelling &&
-    stage.current?.startedAt !== undefined &&
-    !stage.current.end &&
-    !stage.current.suspendedReason
-      ? (activityStartedAt ?? stage.current.startedAt)
-      : undefined;
+  // 计时属于整轮，不跟随当前步骤。步骤结束到下一步开始的空隙里，这一行仍在。
+  const elapsed = live ? (turnStartedAt ?? activityStartedAt) : undefined;
 
   const headerRunning = advancing && !phase;
   if (live) {
@@ -1003,7 +1046,12 @@ function LiveActivity({
     if (stage.current && !stage.current.end && stage.current.effectType !== 'INFER') {
       omit.add(stage.current.effectId);
     }
-    const segments = liveToolWaves(readingSegments(bodyRows, { omitEffectIds: omit }));
+    const allSegments = readingSegments(bodyRows, { omitEffectIds: omit });
+    const segments = liveToolWaves(allSegments);
+    const concealed = allSegments.filter(
+      (segment) => segment.kind === 'tools' && !segments.includes(segment),
+    );
+    const hasTools = allSegments.some((segment) => segment.kind === 'tools');
     const toolStatus =
       stage.current &&
       !stage.current.end &&
@@ -1014,6 +1062,9 @@ function LiveActivity({
         : undefined;
     return (
       <Trace density="compact" className="activity-live">
+        {elapsed !== undefined && (
+          <LiveWorkTime startedAt={elapsed} concealed={concealed} hasTools={hasTools} />
+        )}
         {activity?.summary && <p className="activity-notice">{activity.summary}</p>}
         {segments.map((segment) =>
           segment.kind === 'prose' ? (
@@ -1044,11 +1095,6 @@ function LiveActivity({
           <div className="activity-phase" role="status">
             <TraceLine status={advancing ? 'running' : undefined}>
               <TraceTitle>{phase}</TraceTitle>
-              {elapsed !== undefined && (
-                <TraceDescription className="activity-live-elapsed">
-                  <TimelineDuration startedAt={elapsed} />
-                </TraceDescription>
-              )}
             </TraceLine>
           </div>
         )}
@@ -1061,11 +1107,6 @@ function LiveActivity({
                 </TraceIcon>
               )}
               <TraceTitle>{urgentStatus ? stage.text : (toolStatus ?? stage.text)}</TraceTitle>
-              {elapsed !== undefined && (
-                <TraceDescription className="activity-live-elapsed">
-                  <TimelineDuration startedAt={elapsed} />
-                </TraceDescription>
-              )}
             </TraceLine>
           </div>
         )}
@@ -1392,7 +1433,7 @@ function ProcessNarrative({
   );
 }
 
-/** 简版对话统一终态：用时在答复上方，点开的过程紧贴这一行。 */
+/** 简版对话统一终态：状态行在答复上方，点开的过程紧贴这一行。 */
 function CompactTurnOutcome({
   outcome,
   turn,
@@ -1497,8 +1538,10 @@ function CompactTurnOutcome({
     turn.startedAt !== undefined && turn.endedAt !== undefined
       ? durationText(turn.endedAt - turn.startedAt)
       : undefined;
-  // 耗时打开交错过程。次数只留在无障碍名称里，摘要不另放操作芯片。
-  const workLabel = duration ? `用时 ${duration}` : '操作';
+  // 状态打开交错过程。次数只留在无障碍名称里，摘要不另放操作芯片。
+  const statusWord =
+    outcome === 'failed' ? '已失败' : outcome === 'cancelled' ? '已停止' : '已完成';
+  const workLabel = duration ? `${statusWord} ${duration}` : statusWord;
   const showSummary =
     humanEntries.length > 0 || operationCount > 0 || Boolean(latestPlan) || Boolean(duration);
 
@@ -1509,7 +1552,7 @@ function CompactTurnOutcome({
   const changes = hasFileChanges && (
     <TaskInsights entries={entries} complete={turn.startedAt !== undefined} />
   );
-  // 用时在答复上方。点开的过程紧贴这一行，正式答复留在过程下面。
+  // 状态行在答复上方。点开的过程紧贴这一行，正式答复留在过程下面。
   const outcomeBody = (
     <div className="turn-outcome-body">
       {outcome === 'completed' ? (
@@ -1558,7 +1601,11 @@ function CompactTurnOutcome({
                 <Icon name="chevron-right" size="xs" className="turn-outcome-chip-chevron" />
               </button>
             ) : (
-              duration && <span className="turn-outcome-duration">用时 {duration}</span>
+              duration && (
+                <span className="turn-outcome-duration">
+                  {statusWord} {duration}
+                </span>
+              )
             )}
             {latestPlan && (
               <button

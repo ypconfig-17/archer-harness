@@ -212,6 +212,35 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 运行中的「工作中」在执行区最上，弱色可点；悬停才回到阅读墨色。秒数不跟在阶段文字上。 */
+.ui-trace.activity-elapsed[data-density="compact"]
+  > .ui-trace-collapsible
+  > .ui-trace-collapsible-trigger {
+  width: fit-content;
+  max-width: calc(100% + var(--space-2));
+  margin-inline-start: calc(var(--space-2) * -1);
+  padding-inline: var(--space-2);
+}
+
+.ui-trace.activity-elapsed[data-density="compact"] .ui-trace-title {
+  font: var(--type-process);
+  color: var(--muted);
+}
+
+.ui-trace.activity-elapsed[data-density="compact"]
+  > .ui-trace-collapsible
+  > .ui-trace-collapsible-trigger:is(:hover, :focus-visible, [data-panel-open], [aria-expanded='true'])
+  > .ui-trace-line
+  > .ui-trace-title {
+  color: var(--text-reading);
+}
+
+.activity-elapsed-empty {
+  margin: var(--space-1) 0 0;
+  font: var(--type-process);
+  color: var(--muted);
+}
+
 /* 总结行文字与说明、状态同一左缘；负左外边距抵消内距，悬停底色和焦点框不贴字边。 */
 .ui-trace.activity-wave[data-density="compact"]
   > .ui-trace-collapsible

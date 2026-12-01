@@ -963,7 +963,7 @@
   gap: var(--space-body-to-activity);
 }
 
-/* 用时和它点开的过程合成一块，列间距不会把下拉隔到正文后面。 */
+/* 状态行和它点开的过程合成一块，列间距不会把下拉隔到正文后面。 */
 .turn-outcome-summary {
   display: flex;
   flex-direction: column;

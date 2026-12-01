@@ -774,7 +774,7 @@ it('工具调用失败不把已结束轮次标成部分完成', () => {
     ]),
   );
   expect(markup).not.toContain('turn-outcome-status');
-  expect(markup).not.toContain('已完成');
+  expect(markup).toContain('已完成');
   expect(markup).not.toContain('部分完成');
   expect(markup).toContain('1/1');
 });
@@ -907,7 +907,11 @@ it('运行中首次 Activity 声明接管默认活动，同目标更新不拆分
     const lines = Array.from(host.querySelectorAll('.activity-live .ui-trace-title')).map(
       (node) => node.textContent,
     );
-    expect(lines).toEqual(['实现订单系统', '等待执行 · 读取文件']);
+    expect(lines.map((line) => (line?.startsWith('工作中') ? '工作中' : line))).toEqual([
+      '实现订单系统',
+      '工作中',
+      '等待执行 · 读取文件',
+    ]);
     expect(host.textContent).not.toContain('activity_update');
   } finally {
     await act(async () => root.unmount());
@@ -1240,9 +1244,92 @@ it('运行中开头还没有说明时不单独显示工具波', () => {
     },
   );
   expect(markup).toContain('正在思考…');
+  expect(markup).toContain('工作中');
   expect(markup).not.toContain('activity-wave');
   expect(markup).not.toContain('修改文件');
   expect(markup).not.toContain('执行命令');
+  const document = new DOMParser().parseFromString(markup, 'text/html');
+  expect(document.querySelector('.activity-phase .activity-live-elapsed')).toBeNull();
+  const elapsed = document.querySelector('.activity-elapsed');
+  const phase = document.querySelector('.activity-phase');
+  expect(elapsed).not.toBeNull();
+  expect(
+    elapsed!.compareDocumentPosition(phase!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+it('上一步已结束、下一步还没开始时，工作中仍留在这一轮上', () => {
+  const markup = renderStreaming(
+    events([
+      { type: 'turn.created', data: { createdAt: 1_000 } },
+      callTool('edit', 'edit', { path: '/src/a.ts' }),
+      done('edit', { output: 'ok' }),
+    ]),
+    {},
+  );
+  const document = new DOMParser().parseFromString(markup, 'text/html');
+  expect(document.querySelector('.activity-elapsed')?.textContent).toContain('工作中');
+  expect(markup).toContain('正在处理任务');
+});
+
+it('点开工作中才看到开头尚未说明的工具，没有工具时只说明还没有', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const withTools = events([
+    callTool('edit', 'edit', { path: '/src/a.ts' }),
+    done('edit', { output: 'ok' }),
+    callTool('sh', 'shell', { command: 'pnpm test' }),
+    done('sh', { output: 'ok' }),
+    ...inferOpen('live'),
+  ]);
+  const thinking = {
+    live: {
+      agentId: 'a',
+      turnId: 't',
+      effectId: 'live',
+      phase: 'generating',
+      content: '',
+      reasoning: '先看边界',
+    },
+  } as never;
+  try {
+    await act(async () =>
+      root.render(
+        createElement(EventTimeline, {
+          events: withTools,
+          active: true,
+          compact: true,
+          progress: thinking,
+        }),
+      ),
+    );
+    expect(host.textContent).not.toContain('修改文件');
+    const trigger = host.querySelector<HTMLButtonElement>('.activity-elapsed-trigger')!;
+    await act(async () => trigger.click());
+    expect(host.textContent).toContain('修改文件');
+    expect(host.textContent).toContain('执行命令');
+    expect(host.querySelector('.activity-phase')?.textContent).toBe('正在思考…');
+    await act(async () =>
+      root.render(
+        createElement(EventTimeline, {
+          events: events(inferOpen('live')),
+          active: true,
+          compact: true,
+          progress: {},
+        }),
+      ),
+    );
+    const emptyTrigger = host.querySelector<HTMLButtonElement>('.activity-elapsed-trigger')!;
+    if (emptyTrigger.getAttribute('aria-expanded') !== 'true') {
+      await act(async () => emptyTrigger.click());
+    }
+    expect(host.textContent).toContain('当前没有任何记录');
+    expect(host.querySelector('.activity-phase .activity-live-elapsed')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });
 
 it('开头的工具失败时运行中仍显示需关注', () => {
@@ -1286,6 +1373,8 @@ it('运行中的两段说明中间夹着折叠的工具', () => {
   expect(prose[0]).toContain('先看三份 PPT。');
   expect(prose[1]).toContain('隔离标记导致打不开。');
   expect(live.querySelector('.activity-wave-trigger')?.textContent).toContain('查看文件');
+  expect(live.querySelector('.activity-elapsed button')).toBeNull();
+  expect(markup).not.toContain('工具已经跟在说明后面');
   expect(markup.indexOf('先看三份 PPT。')).toBeLessThan(markup.indexOf('activity-wave'));
   expect(markup.indexOf('activity-wave')).toBeLessThan(markup.indexOf('隔离标记导致打不开。'));
   expect(markup.indexOf('隔离标记导致打不开。')).toBeLessThan(markup.indexOf('等待模型响应'));
@@ -1611,12 +1700,16 @@ it('运行中说明、工具和状态按发生顺序排列', () => {
   const document = new DOMParser().parseFromString(markup, 'text/html');
   const live = document.querySelector('.activity-live')!;
   const wave = live.querySelector('.activity-wave-trigger');
-  expect(live.querySelector('[data-slot="trace-collapsible-trigger"]')).toBe(wave);
+  expect(live.textContent).toContain('工作中');
+  expect(live.querySelector('.activity-elapsed button')).toBeNull();
+  expect(live.textContent).not.toContain('工具已经跟在说明后面');
+  expect(wave).not.toBeNull();
   expect(wave?.textContent).toContain('1 次命令失败');
   expect(live.querySelector('.ui-spinner')).toBeNull();
   const phase = live.querySelector('.activity-phase')!;
   expect(phase.textContent).toContain('等待模型响应…');
   expect(phase.querySelector('.ui-trace-description')?.textContent ?? '').not.toContain('命令失败');
+  expect(markup.indexOf('工作中')).toBeLessThan(markup.indexOf('先建立三页结构。'));
   expect(markup.indexOf('先建立三页结构。')).toBeLessThan(markup.indexOf('activity-wave'));
   expect(markup.indexOf('activity-wave')).toBeLessThan(markup.indexOf('activity-phase'));
   expect(markup.indexOf('activity-phase')).toBeLessThan(markup.indexOf('current-plan-dock'));
@@ -1677,8 +1770,12 @@ it('展开运行行后流式预览完整显示，不附加块状光标', async (
       ),
     );
     expect(host.querySelectorAll('.progress-paragraph')).toHaveLength(1);
-    // 纯推理没有可展开的工具，阶段行不是折叠按钮，预览只保留一份。
-    expect(host.querySelector('.activity-live button')).toBeNull();
+    // 阶段行本身不是按钮。纯推理时唯一可点的是工作中，点开也没有工具。
+    const buttons = [...host.querySelectorAll('.activity-live button')];
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      expect.stringContaining('工作中'),
+    ]);
+    expect(host.querySelector('.activity-phase button')).toBeNull();
     expect(host.querySelectorAll('.progress-paragraph')).toHaveLength(1);
     expect(host.querySelector('.progress-paragraph')?.textContent).toContain('正在核对读写的边界');
     expect(host.innerHTML).not.toContain('--streamdown-caret');
@@ -1703,9 +1800,9 @@ it('紧凑对话直接展示正式答复，操作统计归入唯一回执', asyn
   const document = new JSDOM(markup).window.document;
   expect(document.querySelector('.workspace-turn-heading')).toBeNull();
   expect(document.querySelectorAll('.turn-outcome-bar')).toHaveLength(1);
-  // 用时在正式答复上方，点开的过程紧贴这一行。
+  // 状态行在正式答复上方，点开的过程紧贴这一行。
   expect(markup.indexOf('1 项操作')).toBeLessThan(markup.indexOf('最终答复正文'));
-  expect(document.querySelector('.turn-outcome-bar')?.textContent).not.toContain('已完成');
+  expect(document.querySelector('.turn-outcome-bar')?.textContent).toContain('已完成');
 });
 
 it('四十次调用后标题只保留通用执行状态，正文与命令细节都不进运行行', () => {
