@@ -176,7 +176,7 @@ pnpm cli agents --remote http://127.0.0.1:3000
 
 GitHub Actions 的 **Package Desktop** 选择 `windows` 或 `both` 后，在 Windows Runner 中安装最终安装包，并分别启动安装后的应用与便携版。验收使用独立用户目录和数据目录，检查主窗口加载、预加载桥接、React 挂载，以及通过桌面鉴权访问内置服务 `/api/health`；任一检查失败都不上传产物。验收不会发送模型任务，也不代表所有桌面功能或 SmartScreen 信任已通过。下载附件中的 `build-info.json` 记录源码提交、构建链接与两个 EXE 的 SHA-256，用于确认实际运行的文件来源。
 
-本机可运行 `node apps/desktop/scripts/verify-desktop-startup.mjs "C:\\安装目录\\Archer.exe"` 检查已安装应用；也可传入便携版 EXE 的绝对路径。检查只开启本次进程的本机调试端口，结束后关闭本次进程树并清理测试数据。启动服务时出现 `ERR_MODULE_NOT_FOUND`（例如 `dotenv`）表示成品资源中的服务依赖无法解析，需要检查该 EXE 对应的构建与 `resources/server/node_modules`，不能通过在用户机器上安装 Node 或手动补包完成发布验收。
+本机可运行 `node apps/desktop/scripts/verify-desktop-startup.mjs "C:\安装目录\Archer.exe"` 检查已安装应用；也可传入便携版 EXE 的绝对路径。检查只开启本次进程的本机调试端口，结束后关闭本次进程树并清理测试数据。启动服务时出现 `ERR_MODULE_NOT_FOUND`（例如 `dotenv`）表示成品资源中的服务依赖无法解析，需要检查该 EXE 对应的构建与 `resources/server/node_modules`，不能通过在用户机器上安装 Node 或手动补包完成发布验收。
 
 ## 打包 macOS 桌面端
 
