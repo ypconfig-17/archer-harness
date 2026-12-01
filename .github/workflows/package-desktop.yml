@@ -52,7 +52,12 @@ jobs:
           if ($installer.ExitCode -ne 0) {
             throw "安装失败：$($installer.ExitCode)"
           }
-          node apps/desktop/scripts/verify-desktop-startup.mjs "$installDir/Archer.exe"
+          $installedApp = Join-Path $installDir 'Archer.exe'
+          if (-not (Test-Path -LiteralPath $installedApp)) {
+            Get-ChildItem -LiteralPath $installDir -Recurse -ErrorAction Continue | Select-Object FullName
+            throw "安装程序返回成功，但安装目录缺少应用：$installedApp"
+          }
+          node apps/desktop/scripts/verify-desktop-startup.mjs $installedApp
           if ($LASTEXITCODE -ne 0) { throw '安装后的应用启动失败。' }
           node apps/desktop/scripts/verify-desktop-startup.mjs $portable[0].FullName
           if ($LASTEXITCODE -ne 0) { throw '便携版应用启动失败。' }

@@ -7,7 +7,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { setTimeout } from 'node:timers/promises';
 
-const executable = process.argv[2];
+const executable = process.argv[2] ? path.normalize(process.argv[2]) : undefined;
 if (!executable || !path.isAbsolute(executable)) {
   throw new Error('请提供最终应用可执行文件的绝对路径。');
 }
