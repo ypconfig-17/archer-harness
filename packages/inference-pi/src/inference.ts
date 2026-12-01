@@ -160,6 +160,32 @@ function selectModel(route: ResolvedPiRoute, config: InferConfig | undefined): M
   );
 }
 
+/** OpenCode Go 缺少该头会返回 400，而不是进入模型。其他主机不附带会话标识。 */
+function openCodeTransport(
+  baseUrl: string,
+  sessionId: string | undefined,
+  routeHeaders: Readonly<Record<string, string>> | undefined,
+): { headers?: Record<string, string>; sessionId?: string } {
+  const headers = routeHeaders === undefined ? {} : { ...routeHeaders };
+  let openCode = false;
+  try {
+    const url = new URL(baseUrl);
+    openCode =
+      url.protocol === 'https:' &&
+      url.hostname === 'opencode.ai' &&
+      url.pathname.startsWith('/inference');
+  } catch {
+    openCode = false;
+  }
+  const named = sessionId !== undefined && sessionId.length > 0;
+  const present = Object.keys(headers).some((key) => key.toLowerCase() === 'x-opencode-session');
+  if (openCode && named && !present) headers['x-opencode-session'] = sessionId;
+  return {
+    ...(Object.keys(headers).length === 0 ? {} : { headers }),
+    ...(openCode && named ? { sessionId } : {}),
+  };
+}
+
 /** 解析路由的凭据引用；缺省引用的路由按无鉴权端点处理 */
 function resolveCredential(
   route: ResolvedPiRoute,
@@ -330,7 +356,12 @@ export function createPiInference(input: unknown, options: PiInferenceOptions = 
         ...(lowestReasoning ? { lowestReasoning } : {}),
       };
     },
-    async infer(effect: InferEffect, signal: AbortSignal, onProgress): Promise<InferResult> {
+    async infer(
+      effect: InferEffect,
+      signal: AbortSignal,
+      onProgress,
+      sessionId?: string,
+    ): Promise<InferResult> {
       if (signal.aborted) throw new PiInferenceError('ABORTED', '推理请求已取消');
 
       const route = selectRoute(effect.config, resolved, routes);
@@ -350,6 +381,7 @@ export function createPiInference(input: unknown, options: PiInferenceOptions = 
         description: tool.description,
         parameters: tool.parameters as Tool['parameters'],
       }));
+      const transport = openCodeTransport(model.baseUrl, sessionId, route.headers);
       const requestOptions: ModelsSimpleStreamOptions = {
         signal,
         // 重试由 Runtime 的 Effect 语义决定，provider SDK 不得自行重放请求。
@@ -360,7 +392,7 @@ export function createPiInference(input: unknown, options: PiInferenceOptions = 
           ? {}
           : { temperature: effect.config.temperature }),
         ...(effect.config?.maxTokens === undefined ? {} : { maxTokens: effect.config.maxTokens }),
-        ...(route.headers === undefined ? {} : { headers: route.headers }),
+        ...transport,
         ...(route.timeoutMs === undefined ? {} : { timeoutMs: route.timeoutMs }),
         ...(reasoning === 'off' ? {} : { reasoning }),
       };

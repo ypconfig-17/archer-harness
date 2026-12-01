@@ -5,6 +5,7 @@ import {
   declaredActivity,
   declaredPlan,
   isActivityDeclaration,
+  isPlanDeclaration,
   planRecords,
 } from './task-insights';
 import { assistantText } from './format';
@@ -314,4 +315,36 @@ export function readingWindow(
     rows.push(item);
   }
   return { rows, feedback };
+}
+
+export type ReadingSegment = {
+  kind: 'prose' | 'tools';
+  entries: EffectEntry[];
+};
+
+/** 按发生顺序切成公开说明和连续工具。声明、复核候选、未完成推理不进入片段。 */
+export function readingSegments(
+  items: readonly ActivityItem[],
+  options?: { omitEffectIds?: ReadonlySet<string> },
+): ReadingSegment[] {
+  const omit = options?.omitEffectIds;
+  const segments: ReadingSegment[] = [];
+  const push = (kind: ReadingSegment['kind'], entry: EffectEntry) => {
+    const last = segments.at(-1);
+    if (last?.kind === kind) last.entries.push(entry);
+    else segments.push({ kind, entries: [entry] });
+  };
+  for (const item of items) {
+    if (item.kind !== 'effect') continue;
+    const entry = item.entry;
+    if (omit?.has(entry.effectId)) continue;
+    if (isActivityDeclaration(entry) || isPlanDeclaration(entry)) continue;
+    if (entry.effectType === 'INFER') {
+      if (entry.reviewCandidate || !publicProgress(entry)) continue;
+      push('prose', entry);
+      continue;
+    }
+    push('tools', entry);
+  }
+  return segments;
 }

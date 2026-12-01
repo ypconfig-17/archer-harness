@@ -244,7 +244,7 @@
     padding: 56px 20px;
   }
 
-  .workspace-dialog-foot {
+  .workspace-dialog > .ui-dialog-actions {
     padding-bottom: calc(13px + env(safe-area-inset-bottom));
   }
 
@@ -279,12 +279,17 @@
     max-width: 160px;
   }
 
+  /* 窄窗口只改纵向节奏与横向内距变量：页签、正文与输入框仍然同一条竖线。 */
+  .conversation-column {
+    --conversation-inset: 20px;
+  }
+
   .chat-scroll {
-    padding: 24px 20px 28px;
+    padding-block: 24px 28px;
   }
 
   .composer-dock {
-    padding: 10px 12px max(18px, env(safe-area-inset-bottom));
+    padding-block: 10px max(18px, env(safe-area-inset-bottom));
   }
 
   .workspace-top {
@@ -317,8 +322,11 @@
 }
 
 .workspace-dialog {
-  padding: 0;
   overflow: hidden;
+}
+
+.workspace-dialog .ui-dialog-body {
+  padding: 0;
 }
 
 .workspace-dialog-body {
@@ -361,13 +369,13 @@
   overflow-wrap: anywhere;
 }
 
-.workspace-dialog-foot {
+.workspace-dialog > .ui-dialog-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 10px;
   flex-wrap: wrap;
   padding: var(--space-4) var(--surface-padding);
-  border-top: 1px solid var(--border-soft);
 }
 
 .workspace-dialog-hint {

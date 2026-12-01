@@ -203,11 +203,19 @@
   background: transparent;
 }
 
-/* 最终答复采用阅读字号与段落节奏，并与过程消息共用完整会话列宽度。 */
+/* 最终答复 15px / 1.75，段落 12px。过程说明降到执行刻度，块间距收成活动内部的 8px。 */
 .archer-assistant-answer .archer-markdown-typeset {
   --markdown-body-size: var(--size-answer);
   --typeset-leading: calc(var(--line-answer) / var(--size-answer));
   --typeset-flow: var(--space-prose-block);
+}
+.archer-progress-paragraph .archer-markdown-typeset {
+  --markdown-body-size: var(--size-process);
+  --typeset-leading: 1.65;
+  --typeset-flow: var(--space-2);
+}
+.archer-assistant-answer .archer-markdown-typeset,
+.archer-progress-paragraph .archer-markdown-typeset {
 
   /* 用同一组块间距覆盖上游的元素边距与 space-y，避免小标题后叠出空行。 */
   & > * {
@@ -215,7 +223,7 @@
   }
 
   & > * + * {
-    margin-block-start: var(--space-prose-block);
+    margin-block-start: var(--typeset-flow);
   }
 
   & > * + :is(h1, h2) {

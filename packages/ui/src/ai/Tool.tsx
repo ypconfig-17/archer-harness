@@ -34,12 +34,21 @@ export function Tool({
   /** 提供后整行成为打开外部详情的入口，行内不再展开。 */
   onSelect?(): void;
 }) {
-  const line = (
-    <TraceLine className="ui-tool-line" status={status}>
+  // null 明确不要前置图标。未传时，运行中保留转圈，其余调用仍用终端图标。
+  const leading =
+    icon === null ? null : (
       <TraceIcon>
         {icon ??
-          (status === 'running' ? <Spinner label="运行中" /> : <Icon name="terminal" size="sm" />)}
+          (status === 'running' ? (
+            <Spinner label="运行中" />
+          ) : (
+            <Icon name="terminal" size="sm" />
+          ))}
       </TraceIcon>
+    );
+  const line = (
+    <TraceLine className="ui-tool-line" status={status}>
+      {leading}
       <TraceTitle>{title}</TraceTitle>
       {description && (
         <TraceDescription title={typeof description === 'string' ? description : undefined}>

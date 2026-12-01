@@ -44,12 +44,12 @@
   flex: none;
 }
 
-.message-copy[data-status='idle'] [role='status'] {
+.message-copy[data-status="idle"] [role="status"] {
   display: none;
 }
 
-.message-copy[data-status='copied'],
-.message-copy[data-status='error'] {
+.message-copy[data-status="copied"],
+.message-copy[data-status="error"] {
   width: auto;
   gap: var(--space-1);
   padding: 0 var(--space-1);
@@ -113,10 +113,9 @@
   font: var(--type-caption);
 }
 
-/* 当前阶段只强调图标，正文保持辅助层，避免执行过程再次变成彩色卡片。 */
-.execution-stage-footer.is-active > svg,
-.execution-stage-footer.is-active > .ui-spinner {
-  color: var(--accent);
+/* 进行中只强调阶段文字；警告和失败仍靠图标与语义色。 */
+.execution-stage-footer.is-active > .ui-shimmer-text {
+  color: var(--accent-text);
 }
 
 .execution-stage-footer.is-warning > svg {
@@ -149,18 +148,19 @@
 }
 .execution-history-dialog {
   height: min(620px, 80dvh);
+}
+.execution-history-dialog .ui-dialog-body {
   padding: 0;
 }
 .execution-history-shell {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1;
   min-height: 0;
 }
 .execution-history-dialog .live-execution-rows {
-  flex: 1;
-  min-height: 0;
   max-height: none;
+  overflow: visible;
   padding: 12px 20px;
 }
 .brand .archer-mark {

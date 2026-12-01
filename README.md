@@ -60,12 +60,12 @@ Runtime 通过 `runCommands` 接入驱动，由执行管线处理授权与提交
 
 Contract 声明版本、可序列化元数据和进程内接口。Provider 通过 `offer(contract, metadata, implementation)` 贡献能力，Camp 校验声明、按引用解析实现并管理资源生命周期。调用方通过对应契约使用能力，接入同一契约的新实现通常无需改动 Kernel。 [标准契约与注册实现](packages/camp/src/index.ts#L33) · [公开设计导读](showcase/architecture.md)
 
-| 能力 | 接口 | 用途 |
-| --- | --- | --- |
-| Tool | `invoke` | 执行工作区文件读写、只读资源读取、Shell 命令、记忆检索等操作 |
-| Skill | `load` | 按需加载本地技能包的正文与内容 revision |
-| Inference | `infer` | 发起模型推理（支持普通推理与思考分块回传） |
-| Journal | `ids`、`read`、`append` | 枚举日志、读取事实与追加提交事件 |
+| 能力      | 接口                    | 用途                                                         |
+| --------- | ----------------------- | ------------------------------------------------------------ |
+| Tool      | `invoke`                | 执行工作区文件读写、只读资源读取、Shell 命令、记忆检索等操作 |
+| Skill     | `load`                  | 按需加载本地技能包的正文与内容 revision                      |
+| Inference | `infer`                 | 发起模型推理（支持普通推理与思考分块回传）                   |
+| Journal   | `ids`、`read`、`append` | 枚举日志、读取事实与追加提交事件                             |
 
 例如，本地技能 Provider 为每个技能声明一个 `Skill.load`，同时提供一个受限的只读资源 `Tool.invoke`（单文件上限 32 KiB、路径受限）读取 `references/`。两种能力由同一个 Provider 提供，各自保留调用语义。 [本地技能 Provider 源码](packages/skills/src/index.ts#L90)
 
@@ -106,23 +106,23 @@ flowchart TD
 
 ## 仓库结构
 
-| 模块 | 职责 |
-| --- | --- |
-| `packages/contracts` | JSON 协议、Zod 校验与类型化进程内端口 |
-| `packages/kernel` | 无依赖的最小 Generator Runner |
-| `packages/agent` | 会话、Turn、消息、队列与纯决策 |
-| `packages/camp` | Provider 声明、解析与资源生命周期 |
-| `packages/providers` | Node 环境的文件工具、Shell 与工作环境后端 |
-| `packages/skills` | 本地技能包 `SKILL.md` 发现、按需加载与只读资源工具 |
-| `packages/memory` | 持久化记忆 Provider（独立日志） |
-| `packages/handler` | Effect 固定执行管线、上下文整理、摘要与用量处理 |
-| `packages/runtime` | Archer、上下文装配、串行提交与恢复 |
-| `packages/storage` | JSONL append-only 日志与 Journal Provider |
-| `packages/inference-pi` | 模型推理端口 |
-| `packages/client` | HTTP/SSE 客户端 |
-| `apps/desktop` | 独立桌面端界面、Electron 窗口与本地后端生命周期 |
-| `apps/server` | Fastify HTTP/SSE 服务、Bearer 鉴权与路由映射 |
-| `apps/cli` | 命令行入口（支持进程内本地模式与 `--remote` 远程模式） |
+| 模块                    | 职责                                                   |
+| ----------------------- | ------------------------------------------------------ |
+| `packages/contracts`    | JSON 协议、Zod 校验与类型化进程内端口                  |
+| `packages/kernel`       | 无依赖的最小 Generator Runner                          |
+| `packages/agent`        | 会话、Turn、消息、队列与纯决策                         |
+| `packages/camp`         | Provider 声明、解析与资源生命周期                      |
+| `packages/providers`    | Node 环境的文件工具、Shell 与工作环境后端              |
+| `packages/skills`       | 本地技能包 `SKILL.md` 发现、按需加载与只读资源工具     |
+| `packages/memory`       | 持久化记忆 Provider（独立日志）                        |
+| `packages/handler`      | Effect 固定执行管线、上下文整理、摘要与用量处理        |
+| `packages/runtime`      | Archer、上下文装配、串行提交与恢复                     |
+| `packages/storage`      | JSONL append-only 日志与 Journal Provider              |
+| `packages/inference-pi` | 模型推理端口                                           |
+| `packages/client`       | HTTP/SSE 客户端                                        |
+| `apps/desktop`          | 独立桌面端界面、Electron 窗口与本地后端生命周期        |
+| `apps/server`           | Fastify HTTP/SSE 服务、Bearer 鉴权与路由映射           |
+| `apps/cli`              | 命令行入口（支持进程内本地模式与 `--remote` 远程模式） |
 
 ## 从源码运行
 
@@ -139,8 +139,8 @@ pnpm build
 pnpm dev:desktop
 ```
 
-- 桌面开发模式会热更新渲染进程。修改桌面主进程、preload 或内置 Server 接口后，完全退出 Archer 并重新运行 `pnpm dev:desktop`。
-- 首次启动若未配置模型服务，可在「设置 → 模型设置」填写服务标识、模型 ID 和 API Key（通过系统加密保存）；内置服务地址可留空，自定义服务需填写地址与协议。
+- 桌面开发模式会热更新渲染进程。修改桌面主进程、preload 或内置 Server 接口后，完全退出 Archer 并重新运行 `pnpm dev:desktop`；内置服务目录由后端接口返回，未重启时「添加模型服务」里不会出现内置服务。
+- 首次启动若未配置模型服务，可在「设置 → 模型设置」点击「添加模型服务」，选择内置服务（协议与地址由目录提供，只需保存 API Key）或自定义服务（自行填写协议、地址和模型 ID，再保存 API Key；通过系统加密保存）。
 - 保存模型设置后，新 Turn 使用新配置，进行中的 Turn 保持原版本；进程内通过 `camp.resolve(ref, contract)` 固定同一版本的引用、元数据与实现。
 
 ### 2. 启动独立服务（HTTP/SSE Server）

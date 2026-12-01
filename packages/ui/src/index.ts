@@ -5,7 +5,7 @@ export {
   ActivityGroup,
   InteractionCard,
 } from './ai/elements.js';
-export { Plan } from './ai/Plan.js';
+export { Plan, PlanSteps } from './ai/Plan.js';
 export type { PlanStepView } from './ai/Plan.js';
 export { ConversationViewport } from './ai/ConversationViewport.js';
 export {
@@ -22,8 +22,8 @@ export {
   DialogHeader,
   DialogActions,
   FormField,
-  ConfirmDialog,
 } from './primitives/Surface.js';
+export { ConfirmDialog } from './primitives/ConfirmDialog.js';
 export { Icon } from './primitives/Icon.js';
 export type { IconName } from './primitives/Icon.js';
 export {

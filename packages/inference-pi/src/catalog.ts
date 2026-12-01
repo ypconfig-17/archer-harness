@@ -100,6 +100,23 @@ export function catalogProvider(provider: string): Provider | undefined {
   return catalogProviders().get(provider);
 }
 
+/** 设置页可选的内置服务。只列出能用 API Key 接入、并且自带模型的目录服务。 */
+export function catalogServices(): readonly { id: string; name: string }[] {
+  const services: { id: string; name: string }[] = [];
+  for (const provider of catalogProviders().values()) {
+    if (provider.auth.apiKey === undefined) continue;
+    let models: readonly unknown[];
+    try {
+      models = provider.getModels();
+    } catch {
+      continue;
+    }
+    if (models.length === 0) continue;
+    services.push({ id: provider.id, name: provider.name });
+  }
+  return services.sort((left, right) => left.name.localeCompare(right.name, 'en'));
+}
+
 /** 读取内置 provider 的模型，按 id 索引 */
 function catalogModels(provider: string): Map<string, Model<Api>> {
   if (!catalogProviders().has(provider)) return new Map();

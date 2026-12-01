@@ -1,6 +1,7 @@
 import { useId, type ReactNode, type RefObject } from 'react';
 import { Dialog as Primitive } from '@base-ui/react/dialog';
-import { DialogHeader } from './Surface.js';
+import { DialogActions, DialogHeader } from './Surface.js';
+import { ScrollArea } from './ScrollArea.js';
 
 /** Base UI 维护焦点约束与归还，关闭请求由宿主确认后更新 open。 */
 export function Dialog({
@@ -22,7 +23,7 @@ export function Dialog({
   description?: string;
   /** 尺寸只约束阅读宽度，不改变焦点和关闭语义。 */
   size?: 'small' | 'medium' | 'large';
-  /** 保存或提交进行中可禁止关闭，但 Esc 仍交由宿主决定。 */
+  /** 提交中同时禁止 Esc、遮罩和标题关闭，避免误以为操作已停止。 */
   closeDisabled?: boolean;
   /** 允许业务追加布局类，例如无内距的工作区弹窗。 */
   className?: string;
@@ -34,7 +35,8 @@ export function Dialog({
   children?: ReactNode;
   actions?: ReactNode;
 }) {
-  const id = useId();
+  const titleId = useId();
+  const descriptionId = useId();
   return (
     <Primitive.Root
       open={open}
@@ -50,20 +52,29 @@ export function Dialog({
         <Primitive.Popup
           className={`ui-dialog ${className}`.trim()}
           data-size={size}
-          aria-label={title}
-          aria-describedby={description ? id : undefined}
+          aria-labelledby={titleId}
+          aria-describedby={description ? descriptionId : undefined}
           initialFocus={initialFocus}
         >
           <DialogHeader
             title={title}
+            titleId={titleId}
             onClose={() => {
               if (!closeDisabled) onOpenChange(false);
             }}
             closeDisabled={closeDisabled}
           />
-          {description && <Primitive.Description id={id}>{description}</Primitive.Description>}
-          {children}
-          {actions && <div className="ui-dialog-actions">{actions}</div>}
+          {(description || children) && (
+            <ScrollArea className="ui-dialog-scroll">
+              <div className="ui-dialog-body">
+                {description && (
+                  <Primitive.Description id={descriptionId}>{description}</Primitive.Description>
+                )}
+                {children}
+              </div>
+            </ScrollArea>
+          )}
+          {actions && <DialogActions>{actions}</DialogActions>}
         </Primitive.Popup>
       </Primitive.Portal>
     </Primitive.Root>

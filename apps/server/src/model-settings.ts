@@ -18,6 +18,7 @@ import {
   parsePiConfig,
   resolvePiConfig,
   PI_PROTOCOL_IDS,
+  catalogServices,
   type PiInferenceOptions,
 } from '@archer/inference-pi';
 
@@ -111,6 +112,7 @@ export async function createModelSettings(
     models: current.models,
     ...(current.defaultModel ? { defaultModel: current.defaultModel } : {}),
     protocols: PI_PROTOCOL_IDS,
+    catalog: catalogServices(),
   });
   const definition: ProviderDefinition = {
     id: 'inference',

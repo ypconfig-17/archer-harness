@@ -150,6 +150,8 @@ export interface Inference {
     effect: InferEffect,
     signal: AbortSignal,
     onProgress?: (chunk: InferenceChunk) => void,
+    /** 会话级传输标识。只用于 OpenCode 路由头，不进入事实。 */
+    sessionId?: string,
   ): Promise<InferResult>;
 }
 export const PreparationSchema = z.object({

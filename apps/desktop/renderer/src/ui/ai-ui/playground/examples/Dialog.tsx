@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Button,
   Card,
@@ -8,7 +8,6 @@ import {
   CardHeader,
   CardTitle,
   Dialog,
-  DialogActions,
   FormField,
   Input,
 } from '@archer/ui';
@@ -17,6 +16,7 @@ import {
 export default function Example() {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('优化 Skills 加载');
+  const input = useRef<HTMLInputElement>(null);
   return (
     <>
       <Card>
@@ -39,19 +39,21 @@ export default function Example() {
           onOpenChange={setOpen}
           title="编辑说明"
           description="支持 Esc 关闭并返回触发按钮。"
+          initialFocus={input}
           actions={
-            <DialogActions>
+            <>
               <Button variant="outline" onClick={() => setOpen(false)}>
                 取消
               </Button>
               <Button variant="default" onClick={() => setOpen(false)}>
                 保存
               </Button>
-            </DialogActions>
+            </>
           }
         >
           <FormField label="说明">
             <Input
+              ref={input}
               aria-label="说明"
               value={value}
               onChange={(event) => setValue(event.target.value)}

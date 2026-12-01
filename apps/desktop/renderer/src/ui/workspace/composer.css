@@ -58,10 +58,11 @@
   outline: 0;
   resize: none;
   field-sizing: content;
-  min-height: var(--line-body);
+  min-height: var(--line-answer);
   max-height: 240px;
   padding: 0 var(--space-1);
-  font: var(--type-body);
+  /* 与用户气泡同一刻度：输入的排版和发送后的显示不应出现字号跳变。 */
+  font: var(--type-answer);
   background: transparent;
   caret-color: var(--accent);
 }

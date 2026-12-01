@@ -1,13 +1,4 @@
-/* 应用层只维护业务布局，公共表面由 @archer/ui 提供。 */
-/* 确认框采用紧凑正文，记录框复用标题组件但保留独立滚动与业务确认。 */
-.ui-dialog[data-size="medium"],
-.settings-unsaved-dialog {
-  padding: var(--surface-padding);
-}
-
-.recovery-records-dialog .ui-dialog-header {
-  padding: 0 0 var(--space-4);
-}
+/* 应用层只维护业务布局，公共弹窗的标题、正文和操作区由 @archer/ui 统一。 */
 
 /* 原生文件选择器不属于文本字段组件；只补足容器边界，文本类字段统一使用 @archer/ui。 */
 :is(.ui-dialog, .settings-workspace) input[type="file"] {
@@ -32,11 +23,10 @@
 }
 .full-access-dialog {
   --dialog-small: 376px;
-  padding: var(--space-4);
 }
 
-.full-access-dialog > .ui-dialog-header {
-  padding: 0 0 var(--space-3);
+.full-access-dialog .ui-dialog-body {
+  padding-bottom: 0;
 }
 
 .full-access-description {
@@ -92,8 +82,7 @@
 
 .full-access-dialog > .ui-dialog-actions {
   border-top: 0;
-  margin-top: var(--space-4);
-  padding: 0;
+  padding-top: var(--space-4);
 }
 
 /* 菜单沿用公共单选原语，图标、名称与行尾勾选各自对齐。 */

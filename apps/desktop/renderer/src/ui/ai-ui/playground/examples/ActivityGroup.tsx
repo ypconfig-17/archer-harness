@@ -4,7 +4,9 @@ import { ActivityGroup, Tool } from '@archer/ui';
 export default function Example() {
   return (
     <div className="ai-component-demo">
-      <p className="ai-example-intro">连续读取操作在同一活动组内折叠，不跨公开反馈边界。</p>
+      <p className="ai-example-intro">
+        同一工作目标内的工具合并阅读，过程说明独立展示；用户输入与人工交互保留边界。
+      </p>
       <ActivityGroup title="工具活动" meta="2 次调用" defaultOpen>
         <Tool title="已读取 README.md" description="2 个文件" />
         <Tool title="已读取架构规范" description="1 个文件" />

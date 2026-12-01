@@ -53,8 +53,9 @@ it('失败回执与模型说明留在展开区，折叠行只保留进度', asyn
       ),
     );
     expect(host.textContent).not.toContain('执行失败');
-    expect(host.textContent).not.toContain('报告写入失败');
-    await act(async () => host.querySelector<HTMLButtonElement>('.activity-live button')!.click());
+    expect(host.textContent).toContain('报告写入失败');
+    const waves = [...host.querySelectorAll<HTMLButtonElement>('.activity-wave-trigger')];
+    for (const wave of waves) await act(async () => wave.click());
     expect(host.textContent).toContain('执行失败');
     expect(host.textContent).toContain('报告写入失败');
   } finally {
@@ -78,14 +79,15 @@ it('回答后记录回到运行行内原位，继续公开反馈，不留下等�
         }),
       ),
     );
-    // 已回答记录与随后的公开反馈都收在运行行内，折叠时都不渲染。
-    expect(host.textContent).not.toContain('按你的选择，继续核对已加载内容');
+    // 已回答记录随操作收起，随后的公开说明在标题下默认可读。
+    expect(host.textContent).toContain('按你的选择，继续核对已加载内容');
     expect(host.innerHTML).not.toContain('需要你的确认');
     expect(host.innerHTML).not.toContain('已回答');
-    await act(async () => host.querySelector<HTMLButtonElement>('.activity-live button')!.click());
+    const waves = [...host.querySelectorAll<HTMLButtonElement>('.activity-wave-trigger')];
+    for (const wave of waves) await act(async () => wave.click());
     expect(host.textContent).toContain('已回答');
-    // 展开区内「已回答」仍排在反馈正文之前。
-    expect(host.innerHTML.indexOf('已回答')).toBeLessThan(host.innerHTML.indexOf('按你的选择'));
+    // 说明独立于操作投影，展开交互不会再次渲染同一句正文。
+    expect(host.textContent?.match(/按你的选择，继续核对已加载内容/g)).toHaveLength(1);
   } finally {
     await act(async () => root.unmount());
     host.remove();

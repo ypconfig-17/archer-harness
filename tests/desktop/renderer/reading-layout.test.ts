@@ -1,11 +1,67 @@
 import { JSDOM } from 'jsdom';
 import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { InferEffect } from '@archer/contracts';
 import { EventTimeline } from '../../../apps/desktop/renderer/src/ui/workspace/EventTimeline';
 import type { TimelineEvent } from '../../../apps/desktop/renderer/src/lib/conversation';
+
+/** 收集两个样式根目录下的全部 CSS；隔离的官方对照页不参与产品规范校验。 */
+function productStyleFiles(): string[] {
+  const files: string[] = [];
+  const walk = (directory: string) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = resolve(directory, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith('.css')) files.push(path.replaceAll('\\', '/'));
+    }
+  };
+  for (const root of ['apps/desktop/renderer/src', 'packages/ui/src']) walk(resolve(root));
+  return files.filter((file) => !file.includes('/playground/reference/'));
+}
+
+it('阅读留白只引用已定义的间距 Token，未知 Token 不得让整条内距失效', () => {
+  const files = productStyleFiles();
+  const defined = new Set(
+    files.flatMap((file) =>
+      [...readFileSync(file, 'utf8').matchAll(/(--[a-z0-9-]+)\s*:/g)].map((match) => match[1]!),
+    ),
+  );
+  const violations = files.flatMap((file) => {
+    const content = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // 只筛选间距简写：未定义的 var() 会让整条声明在计算值阶段失效，四边一起归零，正文因此贴边。
+    const shorthands = content.matchAll(
+      /(?:^|[;{])\s*(?:padding|margin|gap|row-gap|column-gap)\s*:\s*([^;}]+)/g,
+    );
+    return [...shorthands].flatMap((match) =>
+      [...match[1]!.matchAll(/var\(\s*(--[a-z0-9-]+)/g)]
+        .map((variable) => variable[1]!)
+        .filter((name) => !defined.has(name))
+        .map((name) => `${file}: ${name}`),
+    );
+  });
+  expect(violations).toEqual([]);
+});
+
+it('阅读列与输入区共用左右内距，正文不与侧栏分界或输入框错位', () => {
+  const css = readFileSync(
+    new URL('../../../apps/desktop/renderer/src/ui/workspace/conversation.css', import.meta.url),
+    'utf8',
+  );
+  const block = (selector: string) => {
+    const start = css.indexOf(`\n${selector} {`);
+    expect(start).toBeGreaterThan(-1);
+    return css.slice(start, css.indexOf('}', start));
+  };
+  // 两侧可读宽度必须同源：一侧改内距而另一侧不动，正文与输入框就会错位。
+  // 现在同源收敛到 --conversation-inset，页签也读它，断点只改这一个变量。
+  expect(css).toContain('--conversation-inset: var(--workspace-inset)');
+  expect(block('.chat-scroll')).toContain('var(--conversation-inset)');
+  expect(block('.composer-dock')).toContain('var(--conversation-inset)');
+  expect(block('.chat-scroll')).toContain('var(--conversation-bottom-inset)');
+});
 
 it('顶栏按钮尺寸来自基础按钮变体，不用后代选择器影响嵌套菜单', () => {
   const directory = new URL('../../../apps/desktop/renderer/src/ui/', import.meta.url);
@@ -162,7 +218,7 @@ function completedWithCall(): TimelineEvent[] {
   );
 }
 
-it('简洁对话在答复前将单次调用归档进横向摘要栏，不平铺展开列表', () => {
+it('简洁对话把单次调用收进答复上方的用时，展开前不铺开列表', () => {
   const html = renderToStaticMarkup(
     createElement(EventTimeline, {
       events: completedWithCall(),
@@ -172,9 +228,10 @@ it('简洁对话在答复前将单次调用归档进横向摘要栏，不平铺�
     }),
   );
   expect(html).toContain('答复正文');
-  expect(html).toContain('已完成');
-  expect(html).toContain('1 项操作');
-  expect(html.indexOf('1 项操作')).toBeLessThan(html.indexOf('答复正文'));
+  expect(html).not.toContain('turn-outcome-status');
+  expect(html).toContain('turn-outcome-work');
+  expect(html).toContain('查看 1 项操作');
+  expect(html.indexOf('turn-outcome-work')).toBeLessThan(html.indexOf('答复正文'));
   expect(html).not.toContain('查看执行过程');
   expect(html).not.toContain('本轮执行摘要');
   expect(html).not.toContain('archer-activity-group');
@@ -218,4 +275,13 @@ it('Agent 组头只使用已加载 Turn 的开始时间，缺失时不补造', (
   );
   expect(withoutStart).toContain('class="archer-message-header"');
   expect(withoutStart).not.toMatch(/class="archer-message-header"[\s\S]*?<time>/);
+});
+
+it('用户消息的悬停动作行不参与布局，单行问答不再为它留空', () => {
+  const css = readFileSync(new URL('../../../packages/ui/src/styles.css', import.meta.url), 'utf8');
+  // 动作行退化成绝对定位的悬停入口；用户消息成为定位上下文。
+  expect(css).toMatch(/\.ui-message\[data-role="user"\]\s*\{[^}]*position:\s*relative/);
+  expect(css).toMatch(
+    /\.ui-message\[data-role="user"\] > \.ui-message-actions\s*\{[^}]*position:\s*absolute/,
+  );
 });

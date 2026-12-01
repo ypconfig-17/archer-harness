@@ -55,13 +55,12 @@ const HOME_RULES: Array<[string, string, string]> = [
   ['workspace/workspace-content.css', '.execution-badge.running', '--accent-subtle'],
 ];
 
-it('当前阶段的图标和加载指示器跟随强调色，正文保持辅助色', () => {
+it('当前阶段文字跟随强调色，耗时保持辅助色', () => {
   // 通过 CSS 级联验证着色结果，让分组选择器与独立规则接受同样的行为检查。
   const { window } = new JSDOM(`
     <div class="execution-stage-footer is-active">
-      <svg></svg>
-      <span class="ui-spinner"></span>
-      <span>等待模型响应…</span>
+      <span class="ui-shimmer-text">等待模型响应…</span>
+      <small>12 秒</small>
     </div>
   `);
   try {
@@ -69,14 +68,14 @@ it('当前阶段的图标和加载指示器跟随强调色，正文保持辅助�
     const style = document.createElement('style');
     style.textContent = read('workspace/workspace-content.css');
     document.head.append(style);
-    document.documentElement.style.setProperty('--accent', 'rgb(31, 103, 123)');
+    document.documentElement.style.setProperty('--accent-text', 'rgb(31, 103, 123)');
     document.documentElement.style.setProperty('--secondary', 'rgb(92, 97, 101)');
 
     const stage = document.querySelector('.execution-stage-footer')!;
-    const [icon, spinner, label] = Array.from(stage.children);
-    expect(window.getComputedStyle(icon).color).toBe('rgb(31, 103, 123)');
-    expect(window.getComputedStyle(spinner).color).toBe('rgb(31, 103, 123)');
-    expect(window.getComputedStyle(label).color).toBe('rgb(92, 97, 101)');
+    const [label, elapsed] = Array.from(stage.children);
+    expect(window.getComputedStyle(label).color).toBe('rgb(31, 103, 123)');
+    expect(window.getComputedStyle(elapsed).color).toBe('rgb(92, 97, 101)');
+    expect(stage.querySelector('.ui-spinner')).toBeNull();
   } finally {
     window.close();
   }

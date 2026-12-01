@@ -1,7 +1,7 @@
 /** 按钮结构与变体改编自 shadcn/ui Base UI 版本，来源和改动见包内 THIRD_PARTY.md。 */
 import { Button as ButtonPrimitive } from '@base-ui/react/button';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { useEffect, useId, useRef, type HTMLAttributes, type ReactNode } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../lib/cn.js';
 import { Icon } from './Icon.js';
 
@@ -62,11 +62,14 @@ export function FloatingSurface({ className = '', ...props }: HTMLAttributes<HTM
 /** 浮层标题保持一致的阅读起点；关闭策略由业务决定，保存中可禁止退出。 */
 export function DialogHeader({
   title,
+  titleId,
   description,
   onClose,
   closeDisabled = false,
 }: {
   title: string;
+  /** 公共 Dialog 用标题元素作为可访问名称，独立组合时可以省略。 */
+  titleId?: string;
   description?: ReactNode;
   onClose(): void;
   closeDisabled?: boolean;
@@ -74,7 +77,7 @@ export function DialogHeader({
   return (
     <header className="ui-dialog-header">
       <div>
-        <h2>{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         {description && <p>{description}</p>}
       </div>
       <button
@@ -101,57 +104,5 @@ export function FormField({ label, children }: { label: string; children: ReactN
       <span>{label}</span>
       {children}
     </label>
-  );
-}
-
-/** 确认框默认聚焦取消；Esc 只关闭当前确认，不触发父设置窗口的退出流程。 */
-export function ConfirmDialog({
-  title,
-  description,
-  confirmLabel,
-  onConfirm,
-  onClose,
-}: {
-  title: string;
-  description: string;
-  confirmLabel: string;
-  onConfirm(): void;
-  onClose(): void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const id = useId();
-  useEffect(() => {
-    const node = dialog.current;
-    node?.showModal();
-    node?.querySelector<HTMLButtonElement>('button')?.focus();
-    return () => node?.close();
-  }, []);
-
-  return (
-    <dialog
-      ref={dialog}
-      className="ui-dialog"
-      data-size="medium"
-      aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-description`}
-      onCancel={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }}
-    >
-      <h2 id={`${id}-title`}>{title}</h2>
-      <p id={`${id}-description`} className="ui-confirm-copy">
-        {description}
-      </p>
-      <DialogActions>
-        <Button variant="secondary" onClick={onClose}>
-          取消
-        </Button>
-        <Button variant="destructive-solid" onClick={onConfirm}>
-          {confirmLabel}
-        </Button>
-      </DialogActions>
-    </dialog>
   );
 }

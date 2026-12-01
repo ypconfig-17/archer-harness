@@ -14,9 +14,14 @@ import type { JsonObject, ModelSettings } from '@archer/contracts';
 import { client } from '../../lib/api';
 import { REASONING_LABELS } from '../../lib/model-selection';
 import {
+  catalogServiceDraft,
+  customServiceDraft,
+  modelDraft,
   modelDraftDirty,
   modelDraftReducer,
+  modelSettingsView,
   modelSettingsUpdate,
+  isCatalogService,
   resolvedBaseUrls,
   serviceBaseUrls,
   serviceModels,
@@ -24,6 +29,7 @@ import {
   type ModelServiceDraft,
 } from '../../lib/model-settings-draft';
 import { useModelSettings } from '../workspace/ComposerControls';
+import { AddModelServiceDialog } from './AddModelServiceDialog';
 import { SettingRow, SettingsSaveBar, type SettingsEditorState } from './SettingsControls';
 
 const localKeys =
@@ -36,12 +42,21 @@ export function ModelSettingsEditor({
 }) {
   const query = useModelSettings();
   const cache = useQueryClient();
-  const [state, dispatch] = useReducer(modelDraftReducer, null);
+  const [state, dispatch] = useReducer(
+    modelDraftReducer,
+    query.data,
+    (data: ModelSettings | undefined) => {
+      if (!data) return null;
+      const base = modelSettingsView(data);
+      return { base, draft: modelDraft(base) };
+    },
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
   const [expanded, setExpanded] = useState<number | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
   const dirty = modelDraftDirty(state);
 
   useEffect(() => {
@@ -70,6 +85,17 @@ export function ModelSettingsEditor({
       providers: draft.providers.map((service, position) =>
         position === index ? { ...service, ...value } : service,
       ),
+    });
+  }
+
+  /** 追加服务草稿并进入详情；添加只创建草稿，真实配置仍由底部保存统一提交。 */
+  function appendService(service: ModelServiceDraft) {
+    if (!state) return;
+    setExpanded(state.draft.providers.length);
+    setAdding(false);
+    edit({
+      ...state.draft,
+      providers: [...state.draft.providers, service],
     });
   }
 
@@ -102,7 +128,7 @@ export function ModelSettingsEditor({
           // 配置已提交，按解析后的实际地址写入；内置服务留空地址也能保存密钥。
           const addresses = resolvedBaseUrls(id, result.models);
           if (addresses.length === 0)
-            throw new Error(`服务「${id}」没有可绑定 API Key 的请求地址，请填写 API 地址后重试。`);
+            throw new Error(`服务「${id}」没有可绑定 API Key 的请求地址，请检查服务配置后重试。`);
           for (const address of addresses) await saveKey(id, address, key);
           pendingKeys.delete(id);
         }
@@ -196,7 +222,9 @@ export function ModelSettingsEditor({
             <div className="settings-section-heading">
               <div>
                 <h4>模型服务</h4>
-                <p className="settings-note">每个服务共用连接地址、协议与凭据，可包含多个模型。</p>
+                <p className="settings-note">
+                  内置服务由目录提供连接信息，只需填写 API Key；自定义服务自行填写协议、地址和模型。
+                </p>
               </div>
               <span className="management-count">{draft.providers.length} 个服务</span>
             </div>
@@ -204,13 +232,14 @@ export function ModelSettingsEditor({
               <div className="settings-empty">
                 <Icon name="spark" size="lg" />
                 <h4>添加第一个模型服务</h4>
-                <p>配置连接信息和模型后，即可在对话中选择。</p>
+                <p>选择内置服务或自定义连接，保存后即可在对话中选择模型。</p>
               </div>
             )}
             {draft.providers.map((service, index) => {
               // 选中服务后进入独立详情，其他连接不与当前编辑器同时展开。
               if (expanded !== null && expanded !== index) return null;
               const models = serviceModels(service, base.models);
+              const catalogService = isCatalogService(service, base.catalog);
               const name = service.displayName || service.id || '新模型服务';
               return (
                 <section className="provider-card" key={index}>
@@ -228,7 +257,12 @@ export function ModelSettingsEditor({
                       <span>
                         <strong>{name}</strong>
                         <small>
-                          {models.length} 个模型 ·{' '}
+                          {models.length > 0
+                            ? `${models.length} 个模型`
+                            : catalogService
+                              ? '保存后显示目录模型'
+                              : '0 个模型'}{' '}
+                          ·{' '}
                           {service.defaultModel ? `默认 ${service.defaultModel}` : '未指定默认模型'}
                         </small>
                       </span>
@@ -265,148 +299,42 @@ export function ModelSettingsEditor({
                   )}
                   {expanded === index && (
                     <div className="provider-editor">
-                      <h5>连接设置</h5>
-                      <div className="provider-fields">
-                        <label className="settings-field">
-                          服务标识
-                          <Input
-                            value={service.id}
-                            placeholder="例如 openai"
-                            spellCheck={false}
-                            onChange={(event) => editService(index, { id: event.target.value })}
-                          />
-                          <small>用于区分连接；内置服务使用其约定标识。</small>
-                        </label>
-                        <label className="settings-field">
-                          显示名称
-                          <Input
-                            value={service.displayName}
-                            placeholder="例如团队模型服务"
-                            onChange={(event) =>
-                              editService(index, { displayName: event.target.value })
-                            }
-                          />
-                        </label>
-                        <label className="settings-field">
-                          协议
-                          <NativeSelect
-                            value={service.api}
-                            onChange={(event) => editService(index, { api: event.target.value })}
-                          >
-                            <option value="">使用内置服务协议</option>
-                            {base.protocols.map((api) => (
-                              <option key={api}>{api}</option>
-                            ))}
-                          </NativeSelect>
-                        </label>
-                        <label className="settings-field wide">
-                          API 地址
-                          <Input
-                            value={service.baseURL}
-                            placeholder="留空使用内置服务地址"
-                            spellCheck={false}
-                            onChange={(event) =>
-                              editService(index, { baseURL: event.target.value })
-                            }
-                          />
-                        </label>
-                        {localKeys?.saveModelKey && (
-                          <ModelApiKeyField
-                            service={service}
-                            settings={base}
-                            onChange={(localKey) => editService(index, { localKey })}
-                          />
-                        )}
-                        {localKeys?.saveModelKey ? (
-                          <details className="settings-field wide">
-                            <summary>使用环境变量</summary>
-                            <label className="settings-field">
-                              密钥环境变量
-                              <Input
-                                value={service.apiKeyEnv}
-                                placeholder="OPENAI_API_KEY"
-                                spellCheck={false}
-                                autoComplete="off"
-                                onChange={(event) =>
-                                  editService(index, { apiKeyEnv: event.target.value })
-                                }
-                              />
-                            </label>
-                          </details>
-                        ) : (
-                          <label className="settings-field wide">
-                            密钥环境变量
-                            <Input
-                              value={service.apiKeyEnv}
-                              placeholder="OPENAI_API_KEY"
-                              spellCheck={false}
-                              autoComplete="off"
-                              onChange={(event) =>
-                                editService(index, { apiKeyEnv: event.target.value })
-                              }
-                            />
-                            <small>填写服务端的变量名，凭据由服务端读取。</small>
-                          </label>
-                        )}
-                      </div>
-                      <h5>可用模型</h5>
-                      <ModelEntries
-                        service={service}
-                        settings={base}
-                        onChange={(value) => editService(index, value)}
-                      />
-                      <label className="settings-field">
-                        默认模型
-                        <NativeSelect
-                          value={service.defaultModel}
-                          onChange={(event) =>
-                            editService(index, { defaultModel: event.target.value })
-                          }
-                        >
-                          <option value="">使用服务的默认选择</option>
-                          {models
-                            .filter((model) => model.id)
-                            .map((model, position) => (
-                              <option key={position} value={String(model.id)}>
-                                {String(model.name || model.id)}
-                              </option>
-                            ))}
-                        </NativeSelect>
-                      </label>
+                      {catalogService ? (
+                        <CatalogServiceEditor
+                          service={service}
+                          settings={base}
+                          onChange={(value) => editService(index, value)}
+                        />
+                      ) : (
+                        <CustomServiceEditor
+                          service={service}
+                          settings={base}
+                          onChange={(value) => editService(index, value)}
+                        />
+                      )}
                     </div>
                   )}
                 </section>
               );
             })}
-            <Button
-              variant="secondary"
-              className="add-provider"
-              hidden={expanded !== null}
-              onClick={() => {
-                setExpanded(draft.providers.length);
-                edit({
-                  ...draft,
-                  providers: [
-                    ...draft.providers,
-                    {
-                      id: '',
-                      displayName: '',
-                      api: 'openai-completions',
-                      baseURL: '',
-                      apiKeyEnv: '',
-                      defaultModel: '',
-                      extra: {},
-                    },
-                  ],
-                });
-              }}
-            >
-              <Icon name="plus" size="sm" />
-              添加模型服务
-            </Button>
+            <div className="add-provider-actions" hidden={expanded !== null}>
+              <Button variant="secondary" className="add-provider" onClick={() => setAdding(true)}>
+                <Icon name="plus" size="sm" />
+                添加模型服务
+              </Button>
+            </div>
           </section>
         </fieldset>
       </div>
+      {adding && (
+        <AddModelServiceDialog
+          catalog={base.catalog}
+          added={new Set(draft.providers.map((service) => service.id.trim()))}
+          onSelectCatalog={(item) => appendService(catalogServiceDraft(item))}
+          onCreateCustom={() => appendService(customServiceDraft())}
+          onClose={() => setAdding(false)}
+        />
+      )}
       <SettingsSaveBar
         dirty={dirty}
         busy={busy}
@@ -422,6 +350,202 @@ export function ModelSettingsEditor({
         }}
       />
     </>
+  );
+}
+
+/** 内置服务详情只要求 API Key；显示名称与环境变量等连接项收进高级设置。 */
+function CatalogServiceEditor({
+  service,
+  settings,
+  onChange,
+}: {
+  service: ModelServiceDraft;
+  settings: ModelSettings;
+  onChange(value: Partial<ModelServiceDraft>): void;
+}) {
+  const models = serviceModels(service, settings.models);
+  return (
+    <>
+      <h5>连接设置</h5>
+      <p className="settings-note">
+        {localKeys?.saveModelKey
+          ? '协议与 API 地址由内置目录提供，无需填写；填写 API Key 后保存即可使用。'
+          : '协议与 API 地址由内置目录提供，无需填写；请填写服务端读取的密钥环境变量。'}
+      </p>
+      {localKeys?.saveModelKey ? (
+        <>
+          <ModelApiKeyField
+            service={service}
+            settings={settings}
+            onChange={(localKey) => onChange({ localKey })}
+          />
+          <details className="settings-advanced">
+            <summary>高级设置</summary>
+            <div className="provider-fields">
+              <DisplayNameField service={service} onChange={onChange} />
+              <ApiKeyEnvField service={service} onChange={onChange} />
+            </div>
+          </details>
+        </>
+      ) : (
+        <div className="provider-fields">
+          <DisplayNameField service={service} onChange={onChange} />
+          <ApiKeyEnvField service={service} onChange={onChange} wide />
+        </div>
+      )}
+      <h5>可用模型</h5>
+      <p className="settings-note">
+        {models.length > 0
+          ? `目录提供 ${models.length} 个模型，在对话的模型列表中选择。`
+          : '保存后，目录中的模型会出现在对话的模型列表中。'}
+      </p>
+      <DefaultModelField service={service} models={models} onChange={onChange} />
+    </>
+  );
+}
+
+/** 自定义服务完整声明协议、地址与模型，不继承目录连接信息。 */
+function CustomServiceEditor({
+  service,
+  settings,
+  onChange,
+}: {
+  service: ModelServiceDraft;
+  settings: ModelSettings;
+  onChange(value: Partial<ModelServiceDraft>): void;
+}) {
+  const models = serviceModels(service, settings.models);
+  return (
+    <>
+      <h5>连接设置</h5>
+      <div className="provider-fields">
+        <label className="settings-field">
+          服务标识
+          <Input
+            value={service.id}
+            placeholder="例如 my-service"
+            spellCheck={false}
+            onChange={(event) => onChange({ id: event.target.value })}
+          />
+          <small>自定义服务自行命名，不能从内置目录里选。</small>
+        </label>
+        <DisplayNameField service={service} onChange={onChange} />
+        <label className="settings-field">
+          协议
+          <NativeSelect
+            value={service.api}
+            onChange={(event) => onChange({ api: event.target.value })}
+          >
+            <option value="">选择协议</option>
+            {settings.protocols.map((api) => (
+              <option key={api}>{api}</option>
+            ))}
+          </NativeSelect>
+        </label>
+        <label className="settings-field wide">
+          API 地址
+          <Input
+            value={service.baseURL}
+            placeholder="https://example.test/v1"
+            spellCheck={false}
+            onChange={(event) => onChange({ baseURL: event.target.value })}
+          />
+        </label>
+        {localKeys?.saveModelKey && (
+          <ModelApiKeyField
+            service={service}
+            settings={settings}
+            onChange={(localKey) => onChange({ localKey })}
+          />
+        )}
+        {localKeys?.saveModelKey ? (
+          <details className="settings-field wide">
+            <summary>使用环境变量</summary>
+            <ApiKeyEnvField service={service} onChange={onChange} />
+          </details>
+        ) : (
+          <ApiKeyEnvField service={service} onChange={onChange} wide />
+        )}
+      </div>
+      <h5>可用模型</h5>
+      <ModelEntries service={service} settings={settings} onChange={onChange} />
+      <DefaultModelField service={service} models={models} onChange={onChange} />
+    </>
+  );
+}
+
+/** 显示名称可改，但服务标识仍由添加方式决定。 */
+function DisplayNameField({
+  service,
+  onChange,
+}: {
+  service: ModelServiceDraft;
+  onChange(value: Partial<ModelServiceDraft>): void;
+}) {
+  return (
+    <label className="settings-field">
+      显示名称
+      <Input
+        value={service.displayName}
+        placeholder="例如团队模型服务"
+        onChange={(event) => onChange({ displayName: event.target.value })}
+      />
+    </label>
+  );
+}
+
+/** 环境变量只是服务端凭据引用；本机保存的 API Key 优先于变量。 */
+function ApiKeyEnvField({
+  service,
+  onChange,
+  wide = false,
+}: {
+  service: ModelServiceDraft;
+  onChange(value: Partial<ModelServiceDraft>): void;
+  wide?: boolean;
+}) {
+  return (
+    <label className={wide ? 'settings-field wide' : 'settings-field'}>
+      密钥环境变量
+      <Input
+        value={service.apiKeyEnv}
+        placeholder="OPENAI_API_KEY"
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(event) => onChange({ apiKeyEnv: event.target.value })}
+      />
+      <small>填写服务端读取的变量名；本机保存的 API Key 优先。</small>
+    </label>
+  );
+}
+
+/** 默认模型只从服务已有模型中选择，空值表示沿用服务默认选择。 */
+function DefaultModelField({
+  service,
+  models,
+  onChange,
+}: {
+  service: ModelServiceDraft;
+  models: JsonObject[];
+  onChange(value: Partial<ModelServiceDraft>): void;
+}) {
+  return (
+    <label className="settings-field">
+      默认模型
+      <NativeSelect
+        value={service.defaultModel}
+        onChange={(event) => onChange({ defaultModel: event.target.value })}
+      >
+        <option value="">使用服务的默认选择</option>
+        {models
+          .filter((model) => model.id)
+          .map((model, position) => (
+            <option key={position} value={String(model.id)}>
+              {String(model.name || model.id)}
+            </option>
+          ))}
+      </NativeSelect>
+    </label>
   );
 }
 

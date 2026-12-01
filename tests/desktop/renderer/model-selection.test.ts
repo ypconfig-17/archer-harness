@@ -12,6 +12,7 @@ const models: ModelSettings = {
   revision: 'one',
   config: {},
   protocols: [],
+  catalog: [],
   defaultModel: { provider: 'deepseek', id: 'flash' },
   models: [
     {

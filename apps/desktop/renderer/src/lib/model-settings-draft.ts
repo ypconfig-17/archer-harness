@@ -23,6 +23,11 @@ export interface ModelDraftState {
   draft: ModelDraft;
 }
 
+/** 旧响应没有内置目录时按空名单处理，避免设置页在读取后崩溃。 */
+export function modelSettingsView(data: ModelSettings): ModelSettings {
+  return Array.isArray(data.catalog) ? data : { ...data, catalog: [] };
+}
+
 export function modelDraft(data: ModelSettings): ModelDraft {
   return {
     defaultProvider: String(data.config.defaultProvider ?? ''),
@@ -57,7 +62,8 @@ export function modelDraftReducer(
   if (action.type === 'edit') return state ? { ...state, draft: action.draft } : state;
   // 编辑中的来源版本保持固定，保存继续使用原 revision 做 CAS，不能将旧草稿伪装成新版本。
   if (action.type === 'received' && modelDraftDirty(state)) return state;
-  const draft = modelDraft(action.data);
+  const data = modelSettingsView(action.data);
+  const draft = modelDraft(data);
   if (action.type === 'reset' && action.pendingKeys) {
     for (const service of draft.providers) {
       // 保存时按去空格后的服务标识登记待写密钥，恢复时使用同一口径。
@@ -65,7 +71,67 @@ export function modelDraftReducer(
       if (key !== undefined) service.localKey = key;
     }
   }
-  return { base: action.data, draft };
+  return { base: data, draft };
+}
+
+/** 从内置目录添加、且没有改写协议或地址的服务。自定义服务即使同名也不算。 */
+export function isCatalogService(
+  service: ModelServiceDraft,
+  catalog: readonly { id: string }[],
+): boolean {
+  return (
+    service.api.trim() === '' &&
+    service.baseURL.trim() === '' &&
+    catalog.some((item) => item.id === service.id)
+  );
+}
+
+/**
+ * 内置服务草稿：协议与地址留空表示沿用目录，不需要用户填写连接信息。
+ * 目录标识同时是服务标识；显示名称仍可改，保存后用于列表与对话选择。
+ */
+export function catalogServiceDraft(item: { id: string; name: string }): ModelServiceDraft {
+  return {
+    id: item.id,
+    displayName: item.name,
+    api: '',
+    baseURL: '',
+    apiKeyEnv: '',
+    defaultModel: '',
+    extra: {},
+  };
+}
+
+/** 自定义服务必须显式声明协议与地址，不继承目录。 */
+export function customServiceDraft(): ModelServiceDraft {
+  return {
+    id: '',
+    displayName: '',
+    api: 'openai-completions',
+    baseURL: '',
+    apiKeyEnv: '',
+    defaultModel: '',
+    extra: {},
+  };
+}
+
+/**
+ * 添加内置服务时可选的目录项：已经配置的标识不再出现，避免草稿里出现重复服务。
+ * 搜索同时匹配名称与标识，空查询保留目录顺序。
+ */
+export function catalogChoices(
+  catalog: readonly { id: string; name: string }[],
+  added: ReadonlySet<string>,
+  query: string,
+): readonly { id: string; name: string }[] {
+  const keyword = query.trim().toLocaleLowerCase();
+  return catalog.filter(
+    (item) =>
+      !added.has(item.id) &&
+      (keyword === '' ||
+        item.name.toLocaleLowerCase().includes(keyword) ||
+        item.id.toLocaleLowerCase().includes(keyword)),
+  );
 }
 
 export function serviceModels(

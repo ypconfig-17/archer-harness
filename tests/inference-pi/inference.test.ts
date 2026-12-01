@@ -518,6 +518,47 @@ describe('请求映射与结果投影', () => {
     expect(request?.body.stream_options).toEqual({ include_usage: true });
   });
 
+  it('OpenCode Go 使用目录地址并附上会话标识', async () => {
+    const { fetch, requests } = recordingFetch(() => textStream(['ok']));
+    const inference = createPiInference(
+      { providers: { 'opencode-go': { apiKeyEnv: 'OPENCODE_API_KEY' } } },
+      { env: { OPENCODE_API_KEY: 'oc-test' }, fetch },
+    );
+
+    await inference.infer(
+      inferEffect([{ role: 'user', content: 'hi' }], {
+        provider: 'opencode-go',
+        model: 'deepseek-v4.1-flash',
+        reasoning: 'high',
+      }),
+      new AbortController().signal,
+      undefined,
+      'chat-workspace-test',
+    );
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.url).toBe('https://opencode.ai/inference/go/v1/chat/completions');
+    expect(requests[0]?.headers.get('x-opencode-session')).toBe('chat-workspace-test');
+    expect(requests[0]?.headers.get('authorization')).toBe('Bearer oc-test');
+  });
+
+  it('非 OpenCode 地址不附带会话标识', async () => {
+    const { fetch, requests } = recordingFetch(() => textStream(['ok']));
+    const inference = createPiInference(gateway(['m'], { defaultModel: 'm' }), {
+      env: { GATEWAY_KEY: 'key' },
+      fetch,
+    });
+
+    await inference.infer(
+      inferEffect([{ role: 'user', content: 'hi' }]),
+      new AbortController().signal,
+      undefined,
+      'chat-workspace-test',
+    );
+
+    expect(requests[0]?.headers.get('x-opencode-session')).toBeNull();
+  });
+
   it('provider 错误会移除已解析的凭据值', async () => {
     const { fetch } = recordingFetch(
       () =>

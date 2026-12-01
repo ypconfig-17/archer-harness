@@ -28,11 +28,14 @@
   color: var(--muted);
   font: var(--type-caption);
 }
-/* 过程说明与最终答复共用正文阅读色，与纯技术折叠工具组自然交替。 */
-.archer-progress-paragraph,
+/* 最终答复是主阅读层。过程说明用更小的执行刻度，避免和正式答复同一权重。 */
 .archer-assistant-answer {
   color: var(--text);
-  font: var(--type-body);
+  font: var(--type-answer);
+}
+.archer-progress-paragraph {
+  color: var(--text);
+  font: var(--type-process);
 }
 .archer-progress-paragraph {
   margin-block: var(--space-2);
@@ -254,13 +257,15 @@
 
 .ui-message {
   min-width: 0;
-  font: var(--type-body);
+  font: var(--type-answer);
   color: var(--text);
 }
 .ui-message[data-role="user"] {
+  position: relative;
   width: fit-content;
   max-width: 85%;
   margin-left: auto;
+  font: var(--type-message-user);
 }
 .ui-message[data-role="user"] > .ui-message-body {
   padding: var(--space-2) var(--space-4);
@@ -280,7 +285,13 @@
   color: var(--muted);
   font: var(--type-caption);
 }
+/* 用户消息的辅助动作悬停才出现，且不参与布局：气泡与回答之间的间距由正文节奏决定，
+   否则单行问答会为一条不可见的 28px 动作行固定留出空白。 */
 .ui-message[data-role="user"] > .ui-message-actions {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline-end: 0;
+  margin-top: 0;
   opacity: 0;
   transition: opacity 120ms ease;
 }

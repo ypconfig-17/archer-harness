@@ -7,6 +7,7 @@ import {
   Tabs,
   SegmentedControl,
   Dialog,
+  ConfirmDialog,
   Popover,
   Sources,
   Source,
@@ -121,6 +122,46 @@ it('提交中的弹窗拒绝 Escape 关闭', () => {
   act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
   expect(change).not.toHaveBeenCalled();
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+});
+
+it('危险确认复用公共弹窗结构，默认聚焦取消并在关闭后归还焦点', async () => {
+  const confirm = vi.fn();
+  function Example() {
+    const [open, setOpen] = useState(false);
+    return createElement(
+      'div',
+      {},
+      createElement('button', { onClick: () => setOpen(true) }, '打开确认'),
+      open &&
+        createElement(ConfirmDialog, {
+          title: '删除配置？',
+          description: '会话记录保持不变。',
+          confirmLabel: '删除配置',
+          onConfirm: confirm,
+          onClose: () => setOpen(false),
+        }),
+    );
+  }
+  const container = mount(createElement(Example));
+  const trigger = container.querySelector<HTMLButtonElement>('button')!;
+  await act(async () => {
+    trigger.focus();
+    trigger.click();
+  });
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  const title = dialog.querySelector('h2')!;
+  const cancel = dialog.querySelector<HTMLButtonElement>('.ui-dialog-actions button')!;
+  expect(document.querySelector('.ui-dialog-backdrop')).not.toBeNull();
+  expect(dialog.getAttribute('aria-labelledby')).toBe(title.id);
+  expect(dialog.querySelector('.ui-dialog-body')).not.toBeNull();
+  expect(dialog.querySelector(':scope > .ui-dialog-actions')).not.toBeNull();
+  await vi.waitFor(() => expect(document.activeElement).toBe(cancel));
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+  expect(confirm).not.toHaveBeenCalled();
 });
 
 it('浮层通过 Portal 打开，Escape 请求关闭', async () => {

@@ -464,6 +464,12 @@
   border-top: 1px solid var(--border-soft);
 }
 
+.add-provider-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* 添加服务只有一个入口，内置目录与自定义连接在弹窗内选择。 */
 .add-provider {
   display: flex;
   align-items: center;
@@ -481,6 +487,119 @@
 
 .add-provider:hover {
   background: var(--control-surface-hover);
+}
+
+/* 添加方式选择：两个等高选项行，说明与动作方向由内容决定，不新造按钮样式。 */
+.model-add-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.model-add-option {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: calc(var(--control-height) + var(--space-5));
+  height: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--control-surface);
+  text-align: start;
+  white-space: normal;
+}
+
+.model-add-option:hover {
+  background: var(--control-surface-hover);
+}
+
+.model-add-option > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.model-add-option strong {
+  font: var(--type-folder);
+}
+
+.model-add-option small {
+  color: var(--muted);
+  font: var(--type-caption);
+}
+
+/* 内置目录只承担选择，搜索与列表共用弹窗正文的滚动区域。 */
+.model-add-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.model-add-back {
+  align-self: flex-start;
+}
+
+.model-add-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--border-soft);
+}
+
+.model-add-service {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: auto;
+  min-height: var(--control-height);
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border-soft);
+  border-radius: 0;
+  text-align: start;
+  white-space: normal;
+}
+
+.model-add-service > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.model-add-service strong {
+  font: var(--type-ui);
+}
+
+.model-add-service code {
+  color: var(--muted);
+  font: var(--type-code);
+}
+
+/* 内置服务的连接信息固定，次要表单收进高级设置，首屏只留下 API Key。 */
+.settings-advanced {
+  margin-top: var(--space-3);
+  margin-bottom: var(--settings-space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-soft);
+}
+
+.settings-advanced > summary {
+  cursor: pointer;
+  color: var(--secondary);
+  font: var(--type-ui);
+}
+
+.settings-advanced > .provider-fields {
+  margin: var(--space-3) 0 0;
 }
 
 .settings-save-bar {

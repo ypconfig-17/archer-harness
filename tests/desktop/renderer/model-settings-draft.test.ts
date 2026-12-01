@@ -2,7 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelSettings } from '@archer/contracts';
 import {
+  catalogChoices,
+  catalogServiceDraft,
+  customServiceDraft,
+  isCatalogService,
   modelDraft,
+  modelSettingsView,
   modelDraftDirty,
   modelDraftReducer,
   modelSettingsUpdate,
@@ -16,6 +21,7 @@ function settings(revision = 'r1'): ModelSettings {
   return {
     revision,
     protocols: ['openai-completions'],
+    catalog: [],
     models: [
       {
         provider: 'team',
@@ -160,6 +166,75 @@ describe('模型设置草稿', () => {
     ]);
     expect(serviceBaseUrls({ ...builtin, id: 'unknown' }, catalog)).toEqual([]);
     expect(resolvedBaseUrls('deepseek', base.models)).toEqual([]);
+  });
+
+  it('没有内置目录的旧响应仍能进入设置草稿', () => {
+    const legacy = settings();
+    delete (legacy as { catalog?: unknown }).catalog;
+    const view = modelSettingsView(legacy);
+    expect(view.catalog).toEqual([]);
+    const next = modelDraftReducer(null, { type: 'received', data: legacy })!;
+    expect(next.base.catalog).toEqual([]);
+    expect(next.draft.providers).toHaveLength(1);
+  });
+
+  it('内置目录中的未改写服务可以识别，手填协议或地址的同名服务仍是自定义', () => {
+    const service = modelDraft(settings()).providers[0]!;
+    const catalog = [{ id: 'team' }, { id: 'opencode-go' }];
+    expect(isCatalogService({ ...service, id: 'opencode-go', api: '', baseURL: '' }, catalog)).toBe(
+      true,
+    );
+    expect(
+      isCatalogService({ ...service, id: 'opencode-go', api: 'openai-completions' }, catalog),
+    ).toBe(false);
+    expect(
+      isCatalogService(
+        { ...service, id: 'opencode-go', api: '', baseURL: 'https://opencode.ai/inference/go' },
+        catalog,
+      ),
+    ).toBe(false);
+    expect(isCatalogService({ ...service, id: 'my-service', api: '', baseURL: '' }, catalog)).toBe(
+      false,
+    );
+  });
+
+  it('内置服务草稿沿用目录连接信息，自定义服务草稿要求手填协议与地址', () => {
+    const builtin = catalogServiceDraft({ id: 'deepseek', name: 'DeepSeek' });
+    expect(builtin).toEqual({
+      id: 'deepseek',
+      displayName: 'DeepSeek',
+      api: '',
+      baseURL: '',
+      apiKeyEnv: '',
+      defaultModel: '',
+      extra: {},
+    });
+    expect(isCatalogService(builtin, [{ id: 'deepseek' }])).toBe(true);
+    expect(customServiceDraft()).toMatchObject({
+      id: '',
+      displayName: '',
+      api: 'openai-completions',
+      baseURL: '',
+    });
+  });
+
+  it('内置服务选择排除已添加项，搜索同时匹配名称与标识', () => {
+    const catalog = [
+      { id: 'deepseek', name: 'DeepSeek' },
+      { id: 'opencode-go', name: 'OpenCode Go' },
+      { id: 'openai', name: 'OpenAI' },
+    ];
+    const added = new Set(['deepseek']);
+    expect(catalogChoices(catalog, added, '').map((item) => item.id)).toEqual([
+      'opencode-go',
+      'openai',
+    ]);
+    expect(catalogChoices(catalog, added, '打开').map((item) => item.id)).toEqual([]);
+    expect(catalogChoices(catalog, added, 'open').map((item) => item.id)).toEqual([
+      'opencode-go',
+      'openai',
+    ]);
+    expect(catalogChoices(catalog, added, ' go ').map((item) => item.id)).toEqual(['opencode-go']);
   });
 
   it('未编辑内置模型目录时保留隐式目录，不把展示结果固化到配置', () => {

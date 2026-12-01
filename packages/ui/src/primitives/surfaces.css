@@ -51,9 +51,13 @@
 }
 
 .ui-dialog {
+  display: flex;
+  flex-direction: column;
   max-width: calc(100vw - var(--space-6));
   max-height: calc(100dvh - var(--space-6) * 2);
   margin: auto;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   background: var(--surface-floating);
@@ -90,6 +94,24 @@
   padding: var(--surface-padding) var(--surface-padding) var(--space-4);
 }
 
+/* 标题与操作固定在弹窗边缘，只有正文承担长内容滚动。 */
+.ui-dialog-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.ui-dialog-scroll > .cn-scroll-area-viewport {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+.ui-dialog-body {
+  padding: 0 var(--surface-padding) var(--surface-padding);
+}
+
 .ui-dialog-header > div {
   min-width: 0;
 }
@@ -124,11 +146,6 @@
 .ui-close:disabled {
   opacity: 0.5;
   cursor: default;
-}
-
-.ui-dialog {
-  max-width: calc(100vw - var(--space-4));
-  max-height: calc(100dvh - var(--space-4));
 }
 
 /* 分段选择用于设置和辅助筛选；轨道、悬停与选中都在中性层，蓝色保留给动作。 */
@@ -269,14 +286,9 @@
   font: var(--type-caption);
 }
 
-.ui-confirm-copy {
-  margin: var(--space-3) 0 var(--space-5);
-  color: var(--secondary);
-  font: var(--type-body);
-}
-
 .ui-dialog-actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
@@ -295,10 +307,17 @@
   width: 100%;
 }
 
-.ui-dialog-actions {
-  padding-top: var(--space-3);
-  margin-top: var(--space-4);
+.ui-dialog > .ui-dialog-actions {
+  padding: var(--space-3) var(--surface-padding) var(--surface-padding);
   border-top: 1px solid var(--border-soft);
+}
+
+/* 窄窗口操作按原顺序纵向排列，保留安全动作在前、确认动作在后。 */
+@media (max-width: 480px) {
+  .ui-dialog > .ui-dialog-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .ui-dialog [role="alert"] {
@@ -310,7 +329,8 @@
   overflow-wrap: anywhere;
 }
 
-.ui-dialog > p {
+.ui-dialog-body > p {
+  margin-top: 0;
   color: var(--secondary);
   font: var(--type-body);
 }
@@ -389,7 +409,7 @@
   font: var(--type-ui);
 }
 /* 浮层只做简短的出现反馈，不延迟关闭或改变焦点规则。 */
-.ui-dialog[open] {
+.ui-dialog[data-open] {
   animation: ui-dialog-in 160ms cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -400,7 +420,7 @@
 @keyframes ui-dialog-in {
   from {
     opacity: 0;
-    transform: translateY(4px) scale(0.985);
+    transform: translate(-50%, calc(-50% + 4px)) scale(0.985);
   }
 }
 
@@ -500,7 +520,7 @@
     transition: none;
   }
 
-  .ui-dialog[open],
+  .ui-dialog[data-open],
   .ui-popover:popover-open {
     animation: none;
   }
@@ -519,7 +539,7 @@
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 101;
-  overflow: auto;
+  overflow: hidden;
 }
 
 .ui-popover-positioner {

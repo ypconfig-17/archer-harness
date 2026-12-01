@@ -192,7 +192,7 @@ export function Settings({
         // 设置是页面而非模态；Esc 只处理搜索或内部浮层，不连带操作隐藏的检查器。
         if (event.key === 'Escape') {
           event.stopPropagation();
-          if (!document.querySelector('dialog[open], [popover]:popover-open') && search)
+          if (!document.querySelector('[role="dialog"], [popover]:popover-open') && search)
             setSearch('');
         }
       }}
@@ -360,7 +360,7 @@ export function Settings({
   );
 }
 
-/** 使用原生模态保证确认期间焦点留在选择内，Esc 返回编辑，不默默丢弃草稿。 */
+/** 复用公共模态约束焦点；Esc 返回编辑，不默默丢弃草稿。 */
 function UnsavedSettingsDialog({
   sections,
   onContinue,

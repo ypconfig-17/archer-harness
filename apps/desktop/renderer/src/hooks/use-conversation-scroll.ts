@@ -57,6 +57,30 @@ export function useConversationScroll(
   const mode = useRef<ReadingMode>('latest');
   const lastTop = useRef(0);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
+  // 当前阅读位置只用于定位条高亮；它不是执行事实，刷新会话后重新从可见内容推导。
+  const [currentTurnId, setCurrentTurnId] = useState<string | undefined>(undefined);
+
+  /** 取最后一个顶端不高于视口内容顶端的 Turn，作为「正在读的那一轮」。 */
+  const readingTurnId = useCallback((viewport: HTMLDivElement) => {
+    const inset = Number.parseFloat(getComputedStyle(viewport).paddingTop) || 0;
+    const line = viewport.getBoundingClientRect().top + inset + 1;
+    const anchors = viewport.querySelectorAll<HTMLElement>('[id^="turn-"]');
+    let current = anchors[0]?.id.slice('turn-'.length);
+    for (const anchor of anchors) {
+      if (anchor.getBoundingClientRect().top > line) break;
+      current = anchor.id.slice('turn-'.length);
+    }
+    return current;
+  }, []);
+
+  // 相同身份直接复用旧状态，滚动时不会因为重复读数触发额外渲染。
+  const reportCurrentTurn = useCallback(
+    (viewport: HTMLDivElement) => {
+      const id = readingTurnId(viewport);
+      setCurrentTurnId((previous) => (previous === id ? previous : id));
+    },
+    [readingTurnId],
+  );
 
   const updateLatestButton = useCallback((viewport: HTMLDivElement) => {
     const contentBottom = viewport.firstElementChild?.getBoundingClientRect().bottom;
@@ -97,7 +121,16 @@ export function useConversationScroll(
       lastTop.current = viewport.scrollTop;
     }
     updateLatestButton(viewport);
-  }, [turnTop, updateLatestButton]);
+    reportCurrentTurn(viewport);
+    // 滚动条宽度随平台与内容变化；页签与正文列共用同一横向中心，因此把它交给 CSS。
+    const column = viewport.closest('.conversation-column');
+    if (column instanceof HTMLElement) {
+      column.style.setProperty(
+        '--reading-gutter',
+        `${Math.max(0, viewport.offsetWidth - viewport.clientWidth)}px`,
+      );
+    }
+  }, [turnTop, updateLatestButton, reportCurrentTurn]);
 
   useLayoutEffect(() => {
     if (!enabled) return;
@@ -146,6 +179,7 @@ export function useConversationScroll(
         mode.current = 'latest';
     }
     updateLatestButton(viewport);
+    reportCurrentTurn(viewport);
   }
 
   function expectTurn(requestId: string) {
@@ -173,6 +207,7 @@ export function useConversationScroll(
     viewport.scrollTop = alignedTop(viewport, target);
     lastTop.current = viewport.scrollTop;
     updateLatestButton(viewport);
+    reportCurrentTurn(viewport);
     return true;
   }
 
@@ -192,6 +227,7 @@ export function useConversationScroll(
   return {
     scroll,
     awayFromLatest,
+    currentTurnId,
     pauseFollowing,
     onScroll,
     expectTurn,

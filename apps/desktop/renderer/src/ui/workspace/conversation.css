@@ -137,6 +137,8 @@
 }
 
 .conversation-column {
+  /* 阅读列横向内距只有一个来源：页签、正文与输入区共用，断点变化时一起变。 */
+  --conversation-inset: var(--workspace-inset);
   container-type: inline-size;
   container-name: conversation;
   flex: 1;
@@ -155,11 +157,14 @@
   min-height: 0;
 }
 
+/* 正文左右与输入区共用同一内距，底部保留独立留白。
+   padding 是四向简写：任一 var() 未定义都会让整条声明失效，四边一起归零，
+   阅读列因此贴住侧栏分界、最后一行紧贴输入区。新增留白必须使用 design-tokens.css 已定义的 Token。 */
 .chat-scroll {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: var(--space-6) var(--workspace-inset) var(--space-10);
+  padding: var(--space-6) var(--conversation-inset) var(--conversation-bottom-inset);
 }
 
 /* 留白只用于最新轮次顶部定位；补历史时滚动锚点应取真实正文。 */
@@ -176,11 +181,22 @@
   margin: 0 auto;
 }
 
+/* 页签属于阅读列：文字左边界跟随 780px 正文列；顶栏仍按外壳内边距排布。
+   页签按钮自带 8px 内距，这里先扣掉，让首个标签的文字落在正文的竖线上。 */
+.conversation-column .ui-tabs {
+  /* --reading-gutter 由滚动视口实测（含各平台滚动条宽度），居中时扣掉它的一半：
+     正文列在滚动条让出的宽度里居中，页签必须用同一个中心。 */
+  padding-inline: max(
+    calc(var(--conversation-inset) - var(--space-2)),
+    calc((100% - var(--conversation-width)) / 2 - var(--reading-gutter, 0px) / 2 - var(--space-2))
+  );
+}
+
 .composer-dock {
   flex: none;
   max-height: 65vh;
   overflow-y: auto;
-  padding: var(--space-2) var(--workspace-inset) var(--space-4);
+  padding: var(--space-2) var(--conversation-inset) var(--space-4);
 }
 
 .composer-dock .conversation-width {
@@ -288,7 +304,6 @@
 .transcript {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
 }
 
 /* 用户消息的对齐与气泡由 @archer/ui 消息组件负责，这里只保留段落间停顿。 */
@@ -564,16 +579,26 @@
   max-width: 112px;
 }
 
-/* 工作轮次保留原始事件顺序；轻边界连接正文、授权与结果，不使用整轮卡片。 */
+/* 轮次内部默认 8px。用户气泡到下一块再补到 24px，轮与轮之间用 28px。 */
 .workspace-turn-group {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding-block: var(--space-1);
+  position: relative;
 }
-.workspace-turn-group + .workspace-turn-group {
-  margin-top: var(--space-5);
+.workspace-turn-group > .ui-message[data-role="user"] {
+  margin-bottom: calc(var(--space-5) - var(--space-2));
+}
+/* 轮次锚点只供定位，不占阅读间距。 */
+.workspace-turn-group > span[id^="turn-"] {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.workspace-turn-group > div:empty {
+  display: none;
 }
 .workspace-turn-group .conversation-notice {
   border-left: 2px solid var(--border);
@@ -613,11 +638,8 @@
 }
 /* 根据主阅读列宽度重排，Inspector 占位也能触发，不依赖整个窗口宽度。 */
 @container conversation (max-width: 640px) {
-  .chat-scroll {
-    padding-inline: var(--space-4);
-  }
-  .composer-dock {
-    padding-inline: var(--space-4);
+  .conversation-column {
+    --conversation-inset: var(--space-4);
   }
   .composer {
     padding: var(--space-3);
@@ -628,9 +650,8 @@
   }
 }
 @container conversation (max-width: 480px) {
-  .chat-scroll,
-  .composer-dock {
-    padding-inline: var(--space-3);
+  .conversation-column {
+    --conversation-inset: var(--space-3);
   }
 }
 
@@ -648,6 +669,25 @@
 }
 .conversation-tool-scroll > [data-slot="scroll-area-viewport"] {
   overscroll-behavior-y: contain;
+  padding-right: var(--space-4);
+}
+
+/* 说明不再另加上下内距；和工具行的距离只留给所在列的 gap。 */
+.activity-public-feedback {
+  padding-block: 0;
+}
+.activity-public-feedback .archer-progress-paragraph {
+  margin-block: 0;
+}
+.execution-record-sections,
+.activity-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.activity-public-feedback:has(.activity-rows:empty):not(:has(.progress-paragraph)) {
+  display: none;
 }
 
 /* 轻边界聚合历史变更；展开后有界滚动。 */
@@ -796,37 +836,65 @@
   }
 }
 
-/* 会话定位条独立于正文滚动层；每条横线只定位真实 Turn，不生成执行状态。 */
+/* 会话定位条独立于正文滚动层；每条横线只定位真实 Turn，不生成执行状态。
+   定位点贴在阅读列右侧的沟槽里，避开滚动条，也不与列内正文抢同一竖线。 */
 .conversation-turn-rail {
   position: absolute;
   z-index: 2;
-  right: var(--space-2);
+  right: max(
+    var(--space-2),
+    calc((100% - var(--conversation-width)) / 2 - var(--control-icon-size) - var(--space-3))
+  );
   top: 50%;
   transform: translateY(-50%);
   width: var(--control-icon-size);
 }
+/* 宽度不足时右侧没有沟槽：收掉定位条为正文让路，跳转仍可用顶栏任务导航。
+   880px = 780px 阅读列 + 两侧内距 + 定位条宽与间距。 */
+@container conversation (max-width: 880px) {
+  .conversation-turn-rail {
+    display: none;
+  }
+}
+
 /* 复用共享滚动视口；少量定位点自然居中，长会话有界滚动。 */
 .conversation-turn-scroll,
 .conversation-turn-scroll > [data-slot="scroll-area-viewport"] {
   max-height: 60vh;
 }
+/* 图标按钮默认 24px 高，2px 横线会被撑散；行高压到 8px、间距 2px，使一轮一条读成刻度。 */
 .conversation-turn-marks {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-1);
+  gap: 2px;
 }
 .conversation-turn-marks > button {
   flex: none;
+  width: 100%;
+  height: var(--space-2);
+  min-height: 0;
+  padding: 0;
+}
+/* 焦点环会盖住相邻刻度；当前项仍靠横线加宽和颜色表示。 */
+.conversation-turn-marks > button:focus-visible {
+  border-color: transparent;
+  box-shadow: none;
 }
 .conversation-turn-marks > button > span {
-  width: var(--space-3);
+  width: var(--space-2);
   height: 2px;
   border-radius: 999px;
-  background: var(--border);
+  /* 2px 横线取辅助文字色：--border 在深色底上只有 1.4:1，等于看不见。 */
+  background: var(--text-muted);
   transition:
     background-color 140ms ease,
     width 140ms ease;
+}
+/* 当前阅读位置单独加宽并提到正文色；运行/等待/失败仍保留各自的语义色。 */
+.conversation-turn-marks > button[aria-current="true"] > span {
+  width: var(--space-4);
+  background: var(--text);
 }
 .conversation-turn-marks > button.is-running > span {
   width: var(--space-4);
@@ -875,13 +943,10 @@
 .workspace-turn-heading > .archer-message-header {
   margin-top: 0;
 }
-.workspace-turn-group > div:empty {
-  display: none;
-}
 
-/* 轮次之间保留紧凑停顿，停止回执仍紧接前一执行内容。 */
+/* 轮与轮 28px。停止回执仍紧接前一执行内容。 */
 .workspace-turn-group + .workspace-turn-group {
-  margin-top: var(--space-2);
+  margin-top: var(--space-turn-gap);
 }
 .workspace-turn-group + .workspace-stop-group {
   margin-top: 0;
@@ -889,46 +954,34 @@
 
 /* 终态正文与上方过程摘要保留适度留白，分割线只由下方执行回执负责。 */
 .turn-outcome {
-  margin-top: var(--space-3);
+  margin-top: 0;
 }
 
 .turn-outcome-unified {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-body-to-activity);
 }
 
+/* 用时和它点开的过程合成一块，列间距不会把下拉隔到正文后面。 */
+.turn-outcome-summary {
+  display: flex;
+  flex-direction: column;
+}
+.turn-outcome-summary > .turn-outcome-drawer {
+  margin-top: var(--space-1);
+  padding-top: 0;
+}
+
+/* 摘要入口的盒子回到列边界，文字才能与正文同一条竖线；只有 chip 的内距被抵消。 */
 .turn-outcome-bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
+  margin-inline-start: calc(var(--space-2) * -1);
   color: var(--muted);
   font: var(--type-navigation);
-}
-
-.turn-outcome-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--secondary);
-  font-weight: var(--weight-medium);
-}
-
-.turn-outcome-status[data-status="completed"] {
-  color: var(--success);
-}
-
-.turn-outcome-status[data-status="partial"] {
-  color: var(--warning);
-}
-
-.turn-outcome-status[data-status="failed"] {
-  color: var(--danger);
-}
-
-.turn-outcome-status[data-status="cancelled"] {
-  color: var(--muted);
 }
 
 .turn-outcome-chip {
@@ -938,9 +991,9 @@
   padding: 3px var(--space-2);
   border: 0;
   border-radius: var(--radius-control);
-  background: var(--surface-subtle);
-  color: var(--secondary);
-  font: var(--type-navigation);
+  background: transparent;
+  color: var(--muted);
+  font: var(--type-caption);
   cursor: pointer;
   transition:
     background-color var(--motion-feedback) ease,
@@ -948,7 +1001,7 @@
 }
 
 .turn-outcome-chip:hover,
-.turn-outcome-chip[aria-expanded="true"] {
+.turn-outcome-chip:focus-visible {
   background: var(--surface-hover);
   color: var(--text);
 }
@@ -957,20 +1010,45 @@
   color: var(--muted);
   transition: transform var(--motion-feedback) ease;
 }
+/* 终态计划复用 Plan。外框不另加标题底，标题行保持控件高度。 */
+.turn-outcome-plan.archer-plan {
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.turn-outcome-plan .ui-plan-trigger {
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border-radius: 0;
+  background: transparent;
+}
+.turn-outcome-plan .ui-plan-trigger:hover {
+  background: var(--surface-hover);
+}
+.turn-outcome-plan .ui-plan-trigger > .ui-trace-chevron {
+  margin-left: auto;
+}
+.turn-outcome-plan .ui-trace-collapsible-content-inner.ui-plan-content {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  border-inline-start: 0;
+}
 
 .turn-outcome-chip[aria-expanded="true"] .turn-outcome-chip-chevron {
   transform: rotate(90deg);
 }
 
+/* 纯耗时文字与 chip 共用内距，避免整行左移后它比正文更靠左。 */
 .turn-outcome-duration {
+  padding-inline: var(--space-2);
   color: var(--muted);
+  font: var(--type-caption);
   font-variant-numeric: tabular-nums;
 }
 
 .turn-outcome-drawer {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-small);
+  padding: var(--space-2) 0;
   background: transparent;
 }
 
@@ -983,7 +1061,8 @@
 .turn-outcome-notice {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-notice);
+  margin-block: var(--space-notice);
 }
 
 .turn-outcome-reason,
@@ -991,16 +1070,38 @@
 .turn-outcome-unknown {
   margin: 0;
   color: var(--text);
-  font: var(--type-body);
+  font: var(--type-error-detail);
 }
 
 .turn-outcome-progress {
   color: var(--secondary);
 }
 
+/* 失败与停止的说明是正文层级的独立状态行：图标加语义色，不加底色、不换成卡片。
+   说明行自成一类块，允许比正文段落多一层图标缩进，不与摘要入口共用对齐规则。 */
+.turn-outcome-notice .turn-outcome-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-notice);
+}
+
+.turn-outcome-notice .turn-outcome-reason > svg {
+  flex: none;
+  margin-top: 4px;
+}
+
+.turn-outcome-notice .turn-outcome-reason.is-failed {
+  color: var(--danger);
+  font: var(--type-error-title);
+}
+
+.turn-outcome-notice .turn-outcome-reason.is-stopped {
+  color: var(--secondary);
+  font-weight: var(--weight-regular);
+}
+
 .turn-outcome-unknown {
   color: var(--warning);
-  font: var(--type-navigation);
 }
 
 .turn-outcome-actions {
@@ -1023,28 +1124,21 @@
 }
 
 /* 仅对纯图标态的动作按钮锁定 24px 方形尺寸，带状态文案的复制反馈按钮随内容自适应展宽。 */
-.turn-outcome-action-row .cn-button:not([data-status='copied']):not([data-status='error']) {
+.turn-outcome-action-row .cn-button:not([data-status="copied"]):not([data-status="error"]) {
   width: 24px;
   height: 24px;
   min-width: 24px;
   padding: 0;
 }
 
-.turn-outcome-action-row .message-copy[data-status='copied'],
-.turn-outcome-action-row .message-copy[data-status='error'] {
+.turn-outcome-action-row .message-copy[data-status="copied"],
+.turn-outcome-action-row .message-copy[data-status="error"] {
   height: 24px;
   min-width: 24px;
 }
 
 .turn-outcome-feedback[aria-pressed="true"] {
   color: var(--accent-text);
-}
-
-.turn-outcome-time {
-  margin-left: var(--space-2);
-  color: var(--muted);
-  font: var(--type-caption);
-  font-variant-numeric: tabular-nums;
 }
 
 .turn-outcome > .archer-assistant-answer {

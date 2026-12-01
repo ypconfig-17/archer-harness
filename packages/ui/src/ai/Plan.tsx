@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon, type IconName } from '../primitives/Icon.js';
+import { Icon } from '../primitives/Icon.js';
 import { ScrollArea } from '../primitives/ScrollArea.js';
 import {
   Trace,
@@ -21,16 +21,15 @@ export interface PlanStepView {
 
 const stepPresentation = {
   pending: { label: '待处理', icon: 'circle' },
-  running: { label: '进行中', icon: 'clock' },
+  running: { label: '进行中', icon: 'circle' },
   completed: { label: '已完成', icon: 'check-circle' },
-  stopped: { label: '已停止', icon: 'clock' },
-} satisfies Record<PlanStepView['status'] | 'stopped', { label: string; icon: IconName }>;
+  stopped: { label: '已停止', icon: 'circle' },
+} satisfies Record<PlanStepView['status'] | 'stopped', { label: string; icon: 'circle' | 'check-circle' }>;
 
-/** 当前声明和历史快照共用步骤行，历史快照中的进行中状态只供回看。 */
+/** 步骤只用勾和圆点。进行中不再使用时钟图标，避免读成正在执行的装饰。 */
 export function PlanSteps({
   steps,
   executionStopped = false,
-  historical = false,
 }: {
   steps: readonly PlanStepView[];
   executionStopped?: boolean;
@@ -45,12 +44,10 @@ export function PlanSteps({
           const presentation = stepPresentation[status];
           return (
             <li key={step.id} data-status={status}>
-              <TraceLine
-                status={
-                  status === 'pending' || (status === 'running' && !historical) ? status : undefined
-                }
-              >
-                <TraceIcon>{step.icon ?? <Icon name={presentation.icon} size="sm" />}</TraceIcon>
+              <TraceLine>
+                <TraceIcon>
+                  {step.icon ?? <Icon name={presentation.icon} size="sm" />}
+                </TraceIcon>
                 <TraceTitle>
                   <span className="sr-only">{presentation.label}：</span>
                   {step.text}
@@ -71,7 +68,7 @@ export function Plan({
   preview,
   explanation,
   steps,
-  icon = <Icon name="list" size="sm" />,
+  icon = null,
   executionStopped = false,
   scroll = false,
   className,
@@ -104,7 +101,7 @@ export function Plan({
       <TraceCollapsible {...disclosure}>
         <TraceCollapsibleTrigger className="ui-plan-trigger">
           <TraceLine>
-            <TraceIcon>{icon}</TraceIcon>
+            {icon ? <TraceIcon>{icon}</TraceIcon> : null}
             <TraceTitle className="ui-plan-heading">
               {label && <span className="sr-only">{label}：</span>}
               <span className="ui-plan-title" title={title}>
@@ -119,8 +116,8 @@ export function Plan({
             <TraceDescription className="ui-plan-meta">
               <span className="ui-plan-count">
                 {completed}/{steps.length}
-              </span>{' '}
-              · 模型声明
+              </span>
+              <span className="ui-plan-source"> · 模型声明</span>
             </TraceDescription>
           </TraceLine>
         </TraceCollapsibleTrigger>

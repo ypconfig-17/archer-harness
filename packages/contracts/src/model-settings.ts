@@ -22,4 +22,6 @@ export interface ModelSettings {
   }[];
   defaultModel?: { provider: string; id: string };
   protocols: readonly string[];
+  /** 可从内置目录添加的服务。自定义服务不在此列。 */
+  catalog: readonly { id: string; name: string }[];
 }

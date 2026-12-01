@@ -32,8 +32,9 @@ const groups = [
   ['primitives/Record.tsx', ['RecordDisclosure', 'RecordRow']],
   [
     'primitives/Surface.tsx',
-    ['Button', 'FloatingSurface', 'DialogHeader', 'DialogActions', 'FormField', 'ConfirmDialog'],
+    ['Button', 'FloatingSurface', 'DialogHeader', 'DialogActions', 'FormField'],
   ],
+  ['primitives/ConfirmDialog.tsx', ['ConfirmDialog']],
   ['primitives/Icon.tsx', ['Icon']],
   [
     'primitives/Select.tsx',

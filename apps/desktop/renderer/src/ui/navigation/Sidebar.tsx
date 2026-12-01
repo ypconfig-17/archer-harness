@@ -6,7 +6,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
   Dialog,
-  DialogActions,
   FormField,
   Icon,
   DropdownMenu,
@@ -36,7 +35,7 @@ import { useSessionRemoval } from './SessionRemoval';
 import { useRenameAgent } from '../../hooks/use-runtime';
 import { RecoveryRecordsPanel } from './RecoveryRecordsPanel';
 import { usePreferences } from '../../store/preferences';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import type { AgentSummary, HealthInfo, Snapshot, TurnStatus } from '@archer/contracts';
 import { client } from '../../lib/api';
@@ -443,6 +442,8 @@ function SidebarChat({
   const [error, setError] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [titleDraft, setTitleDraft] = useState(chat.title);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const renameFormId = useId();
   async function saveTitle() {
     setError('');
     try {
@@ -529,25 +530,9 @@ function SidebarChat({
         title="重命名会话"
         size="medium"
         closeDisabled={rename.isPending}
-      >
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void saveTitle();
-          }}
-        >
-          <FormField label="会话标题">
-            <Input
-              autoFocus
-              aria-label="会话标题"
-              maxLength={200}
-              value={titleDraft}
-              onChange={(event) => setTitleDraft(event.target.value)}
-              disabled={rename.isPending}
-            />
-          </FormField>
-          {error && <p role="alert">{error}</p>}
-          <DialogActions>
+        initialFocus={titleInput}
+        actions={
+          <>
             <Button
               variant="secondary"
               disabled={rename.isPending}
@@ -557,12 +542,33 @@ function SidebarChat({
             </Button>
             <Button
               type="submit"
+              form={renameFormId}
               variant="default"
               disabled={rename.isPending || !titleDraft.trim()}
             >
-              保存
+              {rename.isPending ? '正在保存…' : '保存'}
             </Button>
-          </DialogActions>
+          </>
+        }
+      >
+        <form
+          id={renameFormId}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveTitle();
+          }}
+        >
+          <FormField label="会话标题">
+            <Input
+              ref={titleInput}
+              aria-label="会话标题"
+              maxLength={200}
+              value={titleDraft}
+              onChange={(event) => setTitleDraft(event.target.value)}
+              disabled={rename.isPending}
+            />
+          </FormField>
+          {error && <p role="alert">{error}</p>}
         </form>
       </Dialog>
       {removal.dialog}

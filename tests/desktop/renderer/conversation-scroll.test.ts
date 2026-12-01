@@ -135,6 +135,14 @@ function mountConversation() {
       vi.spyOn(content, 'getBoundingClientRect').mockImplementation(
         () => new DOMRect(0, paddingTop - y, 600, layout.end - paddingTop),
       );
+      // 当前轮读数用 querySelectorAll 取锚点；这些节点的坐标同样按滚动位置模拟。
+      const patchAnchors = () => {
+        for (const element of Array.from(document.querySelectorAll<HTMLElement>('[id^="turn-"]'))) {
+          element.getBoundingClientRect = () =>
+            new DOMRect(0, (layout.anchors[element.id] ?? 0) - y, 600, 0);
+        }
+      };
+      patchAnchors();
       const find = document.getElementById.bind(document);
       const lookup = vi.spyOn(document, 'getElementById').mockImplementation((id) => {
         const element = find(id);
@@ -231,4 +239,31 @@ it('排队输入在真正启动时才定位，翻历史时保留位置并可返�
   expect(view.top).toBe(1200);
   act(() => view.controls.jumpToLatest());
   expect(view.top).toBe(1404);
+});
+
+it('定位条的高亮跟着阅读位置走，跳转后立即换到目标轮次', () => {
+  const view = mountConversation();
+  const anchors = { 'turn-t1': 20, 'turn-t2': 1020 };
+  const events = [
+    ...start(1, 't1', 'i1'),
+    finish(3, 't1'),
+    ...start(4, 't2', 'i2'),
+    finish(6, 't2'),
+  ];
+  // 内容留足高度，滚动位置不会被尾部留白夹回顶端。
+  view.render(events, 2200, anchors);
+  view.installLayout();
+
+  view.scroll(500);
+  expect(view.controls.currentTurnId).toBe('t1');
+
+  // 滚过第二轮锚点：锚点坐标随滚动位置变化，当前轮换成 t2。
+  view.scroll(1100);
+  expect(view.controls.currentTurnId).toBe('t2');
+
+  view.scroll(0);
+  expect(view.controls.currentTurnId).toBe('t1');
+
+  act(() => view.controls.jumpToHistory('t2'));
+  expect(view.controls.currentTurnId).toBe('t2');
 });

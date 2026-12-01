@@ -1,5 +1,5 @@
 import { Button, Dialog } from '@archer/ui';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRemoveAgent } from '../../hooks/use-runtime';
 import { useAgentStreamStore } from '../../store/agent-stream';
 import { clearSessionDraft } from '../../store/drafts';
@@ -10,6 +10,7 @@ export function useSessionRemoval(agentId: string, title: string, onRemoved?: ()
   const remove = useRemoveAgent(agentId);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
+  const cancel = useRef<HTMLButtonElement>(null);
 
   async function commit() {
     setError('');
@@ -40,11 +41,12 @@ export function useSessionRemoval(agentId: string, title: string, onRemoved?: ()
         description="会话将从列表移除，已提交的事件日志仍保留。工作区文件不会删除。"
         size="medium"
         closeDisabled={remove.isPending}
+        initialFocus={cancel}
         actions={
           <>
             <Button
               variant="secondary"
-              autoFocus
+              ref={cancel}
               disabled={remove.isPending}
               onClick={() => setConfirming(false)}
             >

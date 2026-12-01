@@ -43,7 +43,11 @@
     -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-family-code: "SFMono-Regular", Menlo, Consolas, monospace;
   --weight-regular: 400;
+  /* 用户消息字重：介于 regular 与 medium 之间，让气泡文字比答复略沉而不靠字号区分。 */
+  --weight-message: 450;
   --weight-medium: 500;
+  /* 活动标题字重：13px 辅助刻度上提供可辨层次，避免与执行正文同重后读成日志。 */
+  --weight-activity: 550;
   --weight-semibold: 600;
   /* 仅用于树的一级节点（项目名）等需要更重强调的少量位置。 */
   --weight-bold: 700;
@@ -64,7 +68,12 @@
   --size-body: 14px;
   --line-body: 24px;
   --size-answer: 15px;
-  --line-answer: 25px;
+  /* 答复行高固定 1.75 倍率：中英文混排在长段落里需要比界面行更高的行距。 */
+  --line-answer: 26.25px;
+  /* 执行过程刻度：工具波、状态行与错误详情共用 13px / 1.65，弱于答复正文、强于元数据。
+     行高用倍率表达，字号偏好缩放时行距比例不变。 */
+  --size-process: 13px;
+  --line-process: calc(var(--size-process) * 1.65);
   --size-caption: 12px;
   --line-caption: 18px;
   --size-code: 12px;
@@ -85,6 +94,18 @@
     var(--font-family-ui);
   --type-ui: var(--weight-regular) var(--size-ui)/var(--line-ui) var(--font-family-ui);
   --type-body: var(--weight-regular) var(--size-body)/var(--line-body) var(--font-family-ui);
+  /* 对话两侧共用回答刻度：用户输入与 Agent 正文同字号，避免 1px 差异读成没对齐。 */
+  --type-answer: var(--weight-regular) var(--size-answer)/var(--line-answer) var(--font-family-ui);
+  /* 用户消息与答复同字号，但字重略沉、行高略收（1.7）：短句气泡不需要长段落的行距。 */
+  --type-message-user: var(--weight-message) var(--size-answer)/1.7 var(--font-family-ui);
+  /* 执行过程正文、活动标题与错误两级刻度共享同一行高，保证相邻行对齐。 */
+  --type-process: var(--weight-regular) var(--size-process)/var(--line-process)
+    var(--font-family-ui);
+  --type-activity-title: var(--weight-activity) var(--size-process)/var(--line-process)
+    var(--font-family-ui);
+  --type-error-title: var(--weight-semibold) var(--size-process)/var(--line-process)
+    var(--font-family-ui);
+  --type-error-detail: var(--type-process);
   --type-caption: var(--weight-regular) var(--size-caption)/var(--line-caption)
     var(--font-family-ui);
   --type-code: var(--weight-regular) var(--size-code)/var(--line-code) var(--font-family-code);
@@ -134,11 +155,19 @@
 
   --avatar-size: 28px;
   --conversation-width: 780px;
-  --space-prose-block: 16px;
+  /* 阅读区底部留白独立成项：最后一行与输入区之间始终保留呼吸空间，不随四向内距被覆盖。 */
+  --conversation-bottom-inset: 40px;
+  /* 对话区间的语义停顿：段落 12px、正文与活动记录 16px、不同轮次 28px。
+     轮次停顿离开通用刻度单独命名，避免被当成普通组间距复用后破坏阅读节奏。 */
+  --space-turn-gap: 28px;
+  --space-body-to-activity: 16px;
+  --space-prose-block: 12px;
   --space-prose-heading: 8px;
   --space-prose-section-extra: 12px;
   --space-prose-list-item: 6px;
   --space-prose-indent: 22px;
+  /* 错误卡片的上下间距与内部最小内距：比普通段落更紧，强调但仍属于正文流。 */
+  --space-notice: 10px;
 
   --icon-ui: 16px;
   --icon-small: 14px;
@@ -612,7 +641,9 @@ html {
   --size-body: 13px;
   --line-body: 22px;
   --size-answer: 14px;
-  --line-answer: 23px;
+  /* 行高与默认档保持同一 1.75 倍率，只缩放字号。 */
+  --line-answer: 24.5px;
+  --size-process: 12px;
   --size-caption: 11px;
   --line-caption: 17px;
   --size-code: 11px;
@@ -637,7 +668,8 @@ html {
   --size-body: 16px;
   --line-body: 27px;
   --size-answer: 17px;
-  --line-answer: 28px;
+  --line-answer: 29.75px;
+  --size-process: 14px;
   --size-caption: 14px;
   --line-caption: 20px;
   --size-code: 14px;

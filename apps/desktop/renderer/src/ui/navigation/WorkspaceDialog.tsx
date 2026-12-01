@@ -59,14 +59,38 @@ export function WorkspaceDialog({
   return (
     <Dialog
       open
-      onOpenChange={() => {
-        if (dismissable) onClose();
+      onOpenChange={(open) => {
+        if (!open && dismissable) onClose();
       }}
       title="打开工作区"
       size="small"
       closeDisabled={!dismissable}
       dismissOnBackdrop={dismissable}
       className="workspace-dialog"
+      actions={
+        <>
+          {phase === 'picking' && (
+            <span className="workspace-dialog-hint">选定目录后将作为工作区打开。</span>
+          )}
+          <div className="workspace-dialog-actions">
+            {phase === 'unsupported' && (
+              <Button variant="default" onClick={onClose}>
+                关闭
+              </Button>
+            )}
+            {phase === 'failed' && (
+              <>
+                <Button variant="secondary" onClick={onClose}>
+                  取消
+                </Button>
+                <Button variant="default" onClick={() => void pick()}>
+                  重新选择
+                </Button>
+              </>
+            )}
+          </div>
+        </>
+      }
     >
       <div className="workspace-dialog-body">
         {phase === 'picking' && (
@@ -89,28 +113,6 @@ export function WorkspaceDialog({
           </div>
         )}
       </div>
-      <footer className="workspace-dialog-foot">
-        {phase === 'picking' && (
-          <span className="workspace-dialog-hint">选定目录后将作为工作区打开。</span>
-        )}
-        <div className="workspace-dialog-actions">
-          {phase === 'unsupported' && (
-            <Button variant="default" onClick={onClose}>
-              关闭
-            </Button>
-          )}
-          {phase === 'failed' && (
-            <>
-              <Button variant="secondary" onClick={() => void pick()}>
-                重新选择
-              </Button>
-              <Button variant="secondary" onClick={onClose}>
-                取消
-              </Button>
-            </>
-          )}
-        </div>
-      </footer>
     </Dialog>
   );
 }

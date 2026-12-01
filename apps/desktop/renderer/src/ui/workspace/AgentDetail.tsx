@@ -742,6 +742,8 @@ export function AgentDetail({
                       <ScrollArea className="conversation-turn-scroll">
                         <div className="conversation-turn-marks">
                           {[...turnEntries].reverse().map((turn, index) => {
+                            // 列表按新到旧排列，轮次序号仍按事实顺序读取。
+                            const ordinal = turnEntries.length - index;
                             const statusClass =
                               turn.status === 'running'
                                 ? 'is-running'
@@ -759,7 +761,12 @@ export function AgentDetail({
                                   variant="ghost"
                                   size="icon-xs"
                                   className={statusClass}
-                                  aria-label={`跳到第 ${index + 1} 轮对话`}
+                                  aria-current={
+                                    turn.id === conversationScroll.currentTurnId
+                                      ? 'true'
+                                      : undefined
+                                  }
+                                  aria-label={`跳到第 ${ordinal} 轮对话`}
                                   title={`任务 ${turn.id.split(':t').at(-1)} · ${TURN_STATUS_LABELS[turn.status]} · ${new Date(turn.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
                                   disabled={locating !== null}
                                   onClick={() => void jumpToTurn(turn)}

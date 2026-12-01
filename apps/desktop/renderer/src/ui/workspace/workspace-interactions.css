@@ -10,8 +10,7 @@
 }
 
 .recovery-records-dialog {
-  padding: var(--surface-padding);
-  overflow: auto;
+  overflow: hidden;
 }
 
 .recovery-records-dialog p {
@@ -172,42 +171,9 @@
 }
 
 /*
- * 运行中的整轮只占一行，整行铺满并带浅灰底色；
- * 耗时锚定在图标右侧（位置固定不随标题变化而跳动），标题与状态紧随其后单行省略，
- * 展开箭头紧跟在文字末尾，避免孤零零甩到最右侧。
- * 选择器显式包含 .ui-trace[data-density="compact"] 以高于 trace.css 默认紧凑胶囊规则的优先级。
+ * 运行行不额外铺底色或描边：它是一行状态文字，不是输入框或卡片。
+ * 尺寸、内距与悬停反馈沿用 trace.css 的紧凑触发器；这里只补标题截断与耗时位置。
  */
-.ui-trace.activity-live[data-density="compact"] > [data-slot="collapsible-trigger"] {
-  width: 100%;
-  max-width: 100%;
-  min-height: 32px;
-  margin-inline: 0;
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
-  font: var(--type-body);
-  cursor: pointer;
-}
-.ui-trace.activity-live[data-density="compact"] > [data-slot="collapsible-trigger"]:hover {
-  background: var(--surface-hover);
-}
-
-.ui-trace.activity-live[data-density="compact"]
-  > [data-slot="collapsible-trigger"]
-  > .ui-trace-line {
-  flex: 0 1 auto;
-  width: auto;
-  min-width: 0;
-  color: var(--secondary);
-}
-
-.ui-trace.activity-live[data-density="compact"]
-  > [data-slot="collapsible-trigger"]
-  > .ui-trace-line[data-status="running"]
-  > .ui-trace-icon {
-  color: var(--accent);
-}
-
 /* 只约束阶段标题所在的触发器；展开后的工具行动作名使用自身的宽度规则。 */
 .ui-trace.activity-live[data-density="compact"]
   > .ui-trace-collapsible
@@ -219,7 +185,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: var(--type-body);
+  font: var(--type-activity-title);
 }
 
 .ui-trace.activity-live[data-density="compact"]
@@ -246,6 +212,34 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 总结行文字与说明、状态同一左缘。底色只贴着文字，不把整列铺成一条。 */
+.ui-trace.activity-wave[data-density="compact"]
+  > .ui-trace-collapsible
+  > .ui-trace-collapsible-trigger {
+  width: fit-content;
+  max-width: 100%;
+  padding-inline: 0;
+  background: transparent;
+}
+
+/* 阶段行跟在说明后面：只有阶段文字扫光，耗时保持辅助字号并静止。 */
+.ui-trace.activity-live :is(.activity-phase, .activity-status) .ui-trace-line {
+  width: auto;
+  gap: var(--space-3);
+  font: var(--type-process);
+}
+.ui-trace.activity-live :is(.activity-phase, .activity-status) .ui-trace-title {
+  font: var(--type-process);
+}
+.activity-wave .ui-trace-title {
+  font: var(--type-activity-title);
+}
+.ui-trace.activity-live :is(.activity-phase, .activity-status) .ui-trace-description {
+  margin-left: 0;
+  max-width: none;
+  font: var(--type-caption);
+}
+
 .activity-notice {
   margin: var(--space-1) 0;
   color: var(--muted);
@@ -256,8 +250,7 @@
 .activity-stage-title {
   margin: var(--space-1) 0 0;
   color: var(--secondary);
-  font: var(--type-caption);
-  font-weight: var(--weight-medium);
+  font: var(--type-activity-title);
   overflow-wrap: anywhere;
 }
 
@@ -469,7 +462,18 @@
 .conversation-tool-group .conversation-tool-row {
   padding-inline: var(--space-3);
 }
-/* 当前计划只限制步骤区高度，折叠行采用共享 Trace。 */
+/* 当前计划明细保持展开：步骤文字用正文色，悬停才铺底。进行中与待处理都用圆点。 */
+.current-plan-dock .ui-plan-steps .ui-trace-line {
+  color: var(--text);
+  border-radius: var(--radius-small);
+  padding-inline: var(--space-2);
+}
+.current-plan-dock .ui-plan-steps .ui-trace-title {
+  color: var(--text);
+}
+.current-plan-dock .ui-plan-steps .ui-trace-line:hover {
+  background: var(--surface-hover);
+}
 .current-plan-dock .ui-plan-scroll > [data-slot="scroll-area-viewport"] {
   max-block-size: min(30dvh, var(--brief-activity-max-height));
 }
