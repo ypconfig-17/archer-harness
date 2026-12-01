@@ -417,9 +417,6 @@ export class SessionRuntime {
     if (!['ask', 'auto', 'full'].includes(commandMode)) {
       throw new ArcherError('INVALID_ARGUMENT', '命令模式不合法');
     }
-    let commands: SessionCommand[] = [];
-    let turnId: string | null = null;
-
     const base: Omit<AcceptedInput, 'promptFrame'> = {
       command,
       requestId,
@@ -429,27 +426,19 @@ export class SessionRuntime {
       ...(limits ? { limits } : {}),
       ...(inference?.success ? { inference: inference.data } : {}),
     };
-    await withPreparedPrompt(
-      this.promptHost,
-      () => {
-        this.requireOpen();
-        this.requireWritable();
-        const preview = previewInputAcceptance(this.state, base);
-        if (!preview.ok) throw preview.error;
-        return preview.value.startsTurn;
-      },
-      async (promptFrame) => {
-        const accepted: AcceptedInput = { ...base, ...(promptFrame ? { promptFrame } : {}) };
-        const decision = acceptInputDecision(this.state, accepted, this.decisionContext);
-        if (!decision.ok) throw decision.error;
-        commands = decision.value.decision.commands;
-        turnId = decision.value.turnId;
-        await this.commit(decision.value.decision);
-      },
-    );
-
-    this.runCommands(commands);
-    return { turnId };
+    // 接受事实单独提交。提示词仍在锁外准备，准备完由队列消费创建 Turn。
+    await this.withLock(async () => {
+      this.requireOpen();
+      this.requireWritable();
+      const preview = previewInputAcceptance(this.state, base);
+      if (!preview.ok) throw preview.error;
+      if (preview.value.kind === 'duplicate') return;
+      const decision = acceptInputDecision(this.state, base, this.decisionContext, true);
+      if (!decision.ok) throw decision.error;
+      await this.commit(decision.value.decision);
+    });
+    await this.maybeConsumeQueue();
+    return { turnId: this.state.requests.get(requestId)?.turnId ?? null };
   }
 
   async send(input: AgentInput, options: SubmitOptions = {}): Promise<TurnRef> {

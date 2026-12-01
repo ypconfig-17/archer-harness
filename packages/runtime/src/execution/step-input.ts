@@ -187,6 +187,7 @@ export function acceptInputDecision(
   state: SessionState,
   accepted: AcceptedInput,
   ctx: SessionContext,
+  deferTurn = false,
 ): Result<{ decision: SessionDecision; turnId: string | null }, ArcherError> {
   const preview = previewInputAcceptance(state, accepted);
   if (!preview.ok) return preview;
@@ -212,7 +213,8 @@ export function acceptInputDecision(
   });
 
   let turnId: string | null = null;
-  if (preview.value.startsTurn) {
+  // 先只留下输入。开轮要等锁外的提示词准备完成，避免这句话被整轮准备挡住。
+  if (preview.value.startsTurn && !deferTurn) {
     const promptFrame = accepted.promptFrame;
     if (!promptFrame) {
       return err(new ArcherError('INTERNAL', '新建 Turn 必须提供 Prompt 前缀'));

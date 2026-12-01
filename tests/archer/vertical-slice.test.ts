@@ -1,9 +1,31 @@
 /** 会话串行、队列、请求幂等和推理预算保持统一事实边界。 */
 import { afterEach, expect, it } from 'vitest';
-import type { Archer, Inference } from '@archer/contracts';
+import type {
+  AgentAppendInput,
+  AgentEvent,
+  AgentJournal,
+  Archer,
+  Inference,
+} from '@archer/contracts';
 import { createArcher } from '@archer/runtime';
+import { MemoryAgentJournal } from '@archer/storage';
 import { testCamp } from '../helpers/application';
 import { toolReply } from '../helpers/inference';
+
+class RecordingJournal implements AgentJournal {
+  readonly batches: string[][] = [];
+  private readonly inner = new MemoryAgentJournal();
+  ids(): Promise<readonly string[]> {
+    return this.inner.ids();
+  }
+  read(agentId: string, afterSeq?: number): Promise<readonly AgentEvent[]> {
+    return this.inner.read(agentId, afterSeq);
+  }
+  async append(input: AgentAppendInput) {
+    this.batches.push(input.drafts.map((draft) => draft.event.type));
+    return this.inner.append(input);
+  }
+}
 const running: Archer[] = [];
 afterEach(async () => {
   for (const app of running.splice(0)) await app.stop();
@@ -30,6 +52,19 @@ it('相同请求幂等、声明不同冲突，并且跨 Turn 保存消息', asyn
   expect(
     (await agent.getState()).messages.filter((message) => message.role === 'user'),
   ).toHaveLength(2);
+});
+it('接受输入先于开轮写入，消息不等待提示词', async () => {
+  const journal = new RecordingJournal();
+  const app = createArcher({ camp: testCamp({ journal }) });
+  running.push(app);
+  await app.start();
+  const agent = await app.agents.create({ id: 'agent', instructions: 'Answer.' });
+  await agent.send('继续');
+  const accepted = journal.batches.findIndex((batch) => batch.includes('input.accepted'));
+  const started = journal.batches.findIndex((batch) => batch.includes('turn.created'));
+  expect(accepted).toBeGreaterThanOrEqual(0);
+  expect(started).toBeGreaterThan(accepted);
+  expect(journal.batches[accepted]).not.toContain('turn.created');
 });
 it('followUp 排队，当前 Turn 收束后顺序消费', async () => {
   let release!: () => void;
