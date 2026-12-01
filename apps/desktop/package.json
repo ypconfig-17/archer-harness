@@ -11,7 +11,8 @@
     "dev": "pnpm --filter @archer/server... build && tsc -p tsconfig.json && node scripts/launch.mjs --dev",
     "start": "node scripts/launch.mjs",
     "package:win": "node scripts/package-app.mjs --win",
-    "package:mac": "node scripts/package-app.mjs --mac"
+    "package:mac": "node scripts/package-app.mjs --mac",
+    "package:mac:local": "node scripts/package-app.mjs --mac-local"
   },
   "devDependencies": {
     "@archer/server": "workspace:*",

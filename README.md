@@ -167,6 +167,23 @@ pnpm cli agents --remote http://127.0.0.1:3000
 
 ## 打包 macOS 桌面端
 
+没有 Apple 开发者账号或签名证书时，可以生成临时签名的 DMG。在仓库根目录运行：
+
+```bash
+pnpm build
+pnpm --filter @archer/desktop package:mac:local
+```
+
+DMG 位于 `apps/desktop/release-local/Archer-<version>-<arch>-local.dmg`。打开后，将 `Archer.app` 拖到 `Applications` 即可安装。可以将 DMG 发给使用相同架构 Mac 的人，Apple Silicon 对应 `arm64`，Intel 对应 `x64`。
+
+命令复用工作区的 Electron，首次使用时会准备二进制。应用按当前 Node.js 架构生成，先验证临时签名，再创建和校验镜像。产物使用独立输出目录，并保留原始 `.app`。临时签名的包未通过 Apple 公证，接收者下载后可能被 Gatekeeper 拦截，需要在「系统设置 → 隐私与安全性」中按系统提示允许打开。希望使用 Developer ID 签名和公证时，请使用下方正式发布流程。
+
+桌面包按工作区锁文件部署内置服务的生产依赖，并将依赖目录单独复制，避免打包器过滤目录。部署时移除指向打包目录之外的服务自身链接，避免 macOS 签名校验失败。验证时从 Finder 打开成品，确认能进入主界面并连接内置服务。
+
+生产依赖部署会保留源码工作区原有的 pnpm 依赖状态，避免后续启动自动删除开发依赖。验证时比较部署前后的 `node_modules/.pnpm-workspace-state-v1.json`，并确认开发环境仍能运行 `tsc`。若本机已出现 `tsc: command not found`，先运行 `pnpm install --prod=false --frozen-lockfile` 恢复开发依赖，再启动桌面端。
+
+### 正式发布
+
 在 GitHub Actions 手动运行 **Package Desktop**，选择 `macos` 或 `both`，可生成 Apple Silicon 的 DMG 和 ZIP。仓库需要配置以下 Actions Secrets：
 
 - `MAC_CSC_LINK` 和 `MAC_CSC_KEY_PASSWORD` 提供 Base64 编码的 `Developer ID Application` 证书及私钥（`.p12`）和导出密码。

@@ -21,6 +21,6 @@ test('macOS 发布凭据缺失时明确拒绝打包', () => {
   const expectedMessage =
     process.platform === 'darwin'
       ? '缺少 macOS 发布凭据：CSC_LINK, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID。'
-      : 'macOS 发布包必须在 macOS 上签名和公证。';
+      : 'macOS 打包必须在 macOS 上进行。';
   expect(result.stderr).toContain(expectedMessage);
 });

@@ -3,6 +3,8 @@ dist/
 coverage/
 apps/desktop/release/
 apps/desktop/release-staging/
+apps/desktop/release-local/
+apps/desktop/release-local-staging/
 .pnpm-store/
 .env
 .env.local
