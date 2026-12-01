@@ -68,6 +68,7 @@ import {
   publicProgress,
   readingSegments,
   readingWindow,
+  type ReadingSegment,
   isHumanInteraction,
   turnPresentations,
   type TranscriptSection,
@@ -479,7 +480,6 @@ export function EventTimeline({
                             answer={answer}
                             errorMessage={errorMessage}
                             cancelReason={cancelReason}
-                            onInspectActivity={onInspectActivity}
                             onOpenDocument={onOpenDocument}
                             onDownloadFile={onDownloadFile}
                           />
@@ -733,6 +733,15 @@ function processAttentionLabel(items: readonly ActivityItem[]): string | undefin
   ).length;
   if (commandCount === entries.length) return `${commandCount} 次命令失败`;
   return `${entries.length} 项调用需关注`;
+}
+
+/** 运行中的工具波只夹在已出现的说明之后。开头还没有说明时不单独占一行；失败或结果未知仍留在主列。终态过程不走这里。 */
+function liveToolWaves(segments: readonly ReadingSegment[]): ReadingSegment[] {
+  return segments.filter((segment, index) => {
+    if (segment.kind !== 'tools') return true;
+    if (segments.slice(0, index).some((item) => item.kind === 'prose')) return true;
+    return processAttentionLabel(effectItems(segment.entries)) !== undefined;
+  });
 }
 
 /** 工具操作数按展开后的调用计，批次按子项数；推理与计划声明不是操作，不参与计数。 */
@@ -994,7 +1003,7 @@ function LiveActivity({
     if (stage.current && !stage.current.end && stage.current.effectType !== 'INFER') {
       omit.add(stage.current.effectId);
     }
-    const segments = readingSegments(bodyRows, { omitEffectIds: omit });
+    const segments = liveToolWaves(readingSegments(bodyRows, { omitEffectIds: omit }));
     const toolStatus =
       stage.current &&
       !stage.current.end &&
@@ -1393,7 +1402,6 @@ function CompactTurnOutcome({
   answer,
   errorMessage,
   cancelReason,
-  onInspectActivity,
   onOpenDocument,
   onDownloadFile,
 }: {
@@ -1405,7 +1413,6 @@ function CompactTurnOutcome({
   answer: string;
   errorMessage: string;
   cancelReason?: string;
-  onInspectActivity?(): void;
   onOpenDocument?(path: string): Promise<void>;
   onDownloadFile?(path: string): Promise<Blob>;
 }) {
@@ -1646,13 +1653,6 @@ function CompactTurnOutcome({
                   });
                 })()}
               </div>
-              {operationCount > 0 && onInspectActivity && (
-                <div className="turn-outcome-drawer-footer">
-                  <Button variant="link" size="xs" onClick={onInspectActivity}>
-                    查看全部活动
-                  </Button>
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -2227,6 +2227,7 @@ function OperationCard({ entry }: { entry: EffectEntry }) {
     <Tool
       title={display.title}
       description={descriptionNode}
+      codeDescription={display.icon === 'terminal'}
       status={traceStatus(status.tone)}
       icon={
         status.tone === 'error' ? (

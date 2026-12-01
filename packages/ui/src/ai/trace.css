@@ -62,19 +62,22 @@
   white-space: nowrap;
 }
 
-/* 运行标题只做克制的扫光提示；状态事实仍由宿主传入，动画不会自行推进。 */
+/* 运行标题扫过一道窄亮带。整段只略微变浅时，灰字上几乎看不出在动。 */
 .ui-trace-line[data-status="running"] .ui-trace-title {
   background: linear-gradient(
     90deg,
     currentColor 0%,
-    color-mix(in srgb, currentColor 78%, var(--surface-raised)) 50%,
+    currentColor 40%,
+    color-mix(in srgb, currentColor 20%, var(--surface-raised)) 50%,
+    currentColor 60%,
     currentColor 100%
   );
   background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: ui-trace-shimmer 1.7s linear infinite;
+  /* 亮带已经很浅，一轮放慢到 3.2 秒，避免短句上的光来回赶。 */
+  animation: ui-trace-shimmer 3.2s linear infinite;
 }
 
 @keyframes ui-trace-shimmer {
@@ -194,7 +197,7 @@
   }
 }
 
-/* 紧凑阅读沿用上游 Trace 的就近信息与缩进语法，显式启用，不改变既有页面密度。 */
+/* 紧凑阅读沿用上游 Trace 的就近信息与缩进语法，统一使用执行过程刻度，不混用导航与辅助字号。 */
 .ui-trace[data-density="compact"] {
   gap: var(--space-2);
 }
@@ -202,16 +205,16 @@
   min-height: 0;
   width: fit-content;
   max-width: 100%;
-  font: var(--type-ui);
+  font: var(--type-process);
 }
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger {
-  min-height: 32px;
+  min-height: var(--inspector-dense-row-height);
   width: 100%;
   max-width: 100%;
   margin-inline: 0;
-  padding: var(--space-1) var(--space-3);
+  padding: 0 var(--space-2);
   border-radius: var(--radius-control, 8px);
-  font: var(--type-ui);
+  font: var(--type-process);
 }
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger > .ui-trace-line {
   flex: 0 1 auto;
@@ -246,13 +249,22 @@
   white-space: nowrap;
   overflow-wrap: normal;
   color: var(--muted);
-  font-weight: var(--weight-regular);
+  font: var(--type-process);
   transition: color var(--motion-fast) var(--ease-standard);
+}
+.ui-trace[data-density="compact"] .ui-trace-description:has(> .ui-trace-file-pill) {
+  display: inline-flex;
+  align-items: center;
+}
+/* 命令预览使用等宽辅助字号，不加粗；完整命令仍保留悬停提示与详情展开。 */
+.ui-trace-description[data-code],
+.ui-trace[data-density="compact"] .ui-trace-description[data-code] {
+  font: var(--type-code);
 }
 .ui-trace[data-density="compact"] .ui-trace-description[data-tone] {
   margin-left: 0;
   flex: none;
-  font-weight: var(--weight-regular);
+  font: var(--type-caption);
 }
 .ui-trace[data-density="compact"] .ui-trace-chevron {
   opacity: 0.45;
@@ -276,8 +288,8 @@
   opacity: 0.9;
 }
 .ui-trace[data-density="compact"] .ui-trace-collapsible-content-inner {
-  margin: var(--space-1) 0 var(--space-2) calc(var(--icon-small) / 2);
-  padding: 0 0 0 var(--space-3);
+  margin: var(--space-1) 0 var(--space-1) calc(var(--icon-small) / 2);
+  padding: 0 0 0 var(--space-2);
   border-left: 1px solid var(--border-soft);
 }
 .ui-trace[data-density="compact"] .ui-trace-collapsible-trigger:hover {
@@ -291,24 +303,8 @@
   background: var(--surface-subtle);
   border-color: transparent;
 }
-
-/* 紧凑并非缩小文字：动作与目标采用 13px 导航刻度拉开色阶，行尾辅助指标降一级。 */
-.ui-trace[data-density="compact"] .ui-trace-line {
-  min-height: 28px;
-  font: var(--type-navigation);
-}
-.ui-trace[data-density="compact"] .ui-trace-collapsible-trigger {
-  min-height: 32px;
-  font: var(--type-navigation);
-}
 .ui-trace[data-density="compact"] .ui-trace-line[data-status="pending"] {
   color: var(--secondary);
-}
-.ui-trace[data-density="compact"] .ui-trace-description {
-  font: var(--type-navigation);
-}
-.ui-trace[data-density="compact"] .ui-trace-description[data-tone] {
-  font: var(--type-caption);
 }
 
 .ui-trace-action.cn-button {
@@ -331,21 +327,20 @@
   flex: none;
 }
 
-/* 工具调用行内的源文件按钮：白底/抬升表面配明确 1px 实线边框，点击直接打开右侧源码阅读器。 */
+/* 工具调用行内的源文件按钮：继承工具行字号并收紧行高，轻量表面与开放阅读面保持同一节奏。 */
 .ui-trace-file-pill {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   max-width: 100%;
-  padding: 2px var(--space-2);
-  border: 1px solid var(--border-strong);
+  padding: 1px var(--space-2);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-small);
-  background: var(--surface-raised);
-  box-shadow: 0 1px 1px rgb(var(--shadow-tint) / 4%);
+  background: var(--surface-subtle);
   color: var(--text);
-  font: var(--type-caption);
+  font: inherit;
+  line-height: var(--line-caption);
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -353,6 +348,12 @@
     border-color var(--motion-feedback) var(--ease-standard),
     color var(--motion-feedback) var(--ease-standard),
     transform var(--motion-fast) var(--ease-standard);
+}
+
+.ui-trace-file-pill > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ui-trace-file-pill > .ui-icon {

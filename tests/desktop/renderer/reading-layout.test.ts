@@ -285,3 +285,101 @@ it('用户消息的悬停动作行不参与布局，单行问答不再为它留�
     /\.ui-message\[data-role="user"\] > \.ui-message-actions\s*\{[^}]*position:\s*absolute/,
   );
 });
+
+it('工具波摘要不抢过程正文权重，悬停或展开才提亮；抽屉底部不叠加多余留白', () => {
+  const interactions = readFileSync(
+    new URL(
+      '../../../apps/desktop/renderer/src/ui/workspace/workspace-interactions.css',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  const trace = readFileSync(
+    new URL('../../../packages/ui/src/ai/trace.css', import.meta.url),
+    'utf8',
+  );
+  const conversation = readFileSync(
+    new URL('../../../apps/desktop/renderer/src/ui/workspace/conversation.css', import.meta.url),
+    'utf8',
+  );
+  // 禁止宽泛后代选择器覆盖工具波子标题，摘要行常规字重且常态弱灰、悬停或展开切正文色。
+  expect(interactions).not.toMatch(/\.activity-wave\s+\.ui-trace-title\s*\{/);
+  expect(interactions).toMatch(
+    /\.ui-trace\.activity-wave\[data-density="compact"\]\s*>\s*\.ui-trace-collapsible\s*>\s*\.ui-trace-collapsible-trigger\s*>\s*\.ui-trace-line\s*>\s*\.ui-trace-title\s*\{[^}]*font:\s*var\(--type-process\);[^}]*color:\s*var\(--muted\);/,
+  );
+  expect(interactions).toMatch(
+    /\.ui-trace\.activity-wave\[data-density="compact"\]\s*>\s*\.ui-trace-collapsible\s*>\s*\.ui-trace-collapsible-trigger:is\([\s\S]*?:hover[\s\S]*?\)\s*>\s*\.ui-trace-line\s*>\s*\.ui-trace-title\s*\{[^}]*color:\s*var\(--text-reading\);/,
+  );
+  // 紧凑工具行统一过程刻度，命令预览走等宽代码刻度。
+  expect(trace).toMatch(
+    /\.ui-trace\[data-density="compact"\]\s+\.ui-trace-line\s*\{[^}]*font:\s*var\(--type-process\)/,
+  );
+  expect(trace).toMatch(/\.ui-trace-description\[data-code\][^{]*\{[^}]*font:\s*var\(--type-code\)/);
+  // 运行标题的亮带要明显浅于字色，避免灰字上的扫光看起来像静止。
+  expect(trace).toMatch(
+    /\.ui-trace-line\[data-status="running"\] \.ui-trace-title\s*\{[^}]*color-mix\(in srgb, currentColor 20%, var\(--surface-raised\)\)[^}]*animation:\s*ui-trace-shimmer 3\.2s linear infinite/,
+  );
+  expect(interactions).toMatch(
+    /\.ui-trace\.activity-live\s+:is\(\.activity-phase, \.activity-status\)\s+\.ui-trace-line\[data-status="running"\]\s+\.ui-trace-title\s*\{[^}]*color:\s*var\(--accent-text\);/,
+  );
+  // 过程抽屉与正文/失败提示共用外层列间距，不叠加额外上下外边距或底部内距，也不保留底栏跳转样式。
+  expect(conversation).toMatch(/\.turn-outcome-drawer\s*\{[^}]*padding:\s*0;/);
+  expect(conversation).not.toContain('.turn-outcome-drawer-footer');
+  expect(conversation).toMatch(
+    /\.turn-outcome-body\s*>\s*\.archer-assistant-answer\s*\{[^}]*margin-top:\s*0;/,
+  );
+  expect(conversation).toMatch(
+    /\.turn-outcome-body\s*>\s*\.turn-outcome-notice\s*\{[^}]*margin-top:\s*0;/,
+  );
+});
+
+it('对话列的答复、过程、工具行和用时共用同一字号，模型话语用阅读墨色', () => {
+  const tokens = readFileSync(
+    new URL('../../../apps/desktop/renderer/src/ui/theme/design-tokens.css', import.meta.url),
+    'utf8',
+  );
+  const styles = readFileSync(new URL('../../../packages/ui/src/styles.css', import.meta.url), 'utf8');
+  const markdown = readFileSync(
+    new URL(
+      '../../../apps/desktop/renderer/src/ui/primitives/markdown/markdown.css',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  const conversation = readFileSync(
+    new URL('../../../apps/desktop/renderer/src/ui/workspace/conversation.css', import.meta.url),
+    'utf8',
+  );
+  // 字号只分三档偏好，过程不再比答复小一号；行高倍率跟着字号走。
+  expect(tokens).toMatch(/--size-answer:\s*14px;/);
+  expect(tokens).toMatch(/--size-process:\s*var\(--size-answer\);/);
+  expect(tokens).toMatch(/--line-answer:\s*calc\(var\(--size-answer\) \* 1\.65\);/);
+  expect(tokens).toMatch(/--size-inline-code:\s*13px;/);
+  expect(tokens).toMatch(/:root\[data-font-size="small"\]\s*\{[^}]*--size-answer:\s*13px;/);
+  expect(tokens).toMatch(/:root\[data-font-size="large"\]\s*\{[^}]*--size-answer:\s*16px;/);
+  expect(tokens).toContain('--text-reading: #111111;');
+  expect(tokens).toMatch(/--weight-reading:\s*410;/);
+  expect(tokens).toMatch(/--type-answer:\s*var\(--weight-reading\)/);
+  expect(tokens).toMatch(/--type-process:\s*var\(--weight-reading\)/);
+  expect(tokens).toMatch(/--weight-message:\s*450;/);
+  expect(conversation).toMatch(
+    /\.conversation-column\s*\{[^}]*-webkit-font-smoothing:\s*subpixel-antialiased;/,
+  );
+  expect(styles).toMatch(
+    /\.archer-assistant-answer\s*\{[^}]*color:\s*var\(--text-reading\);/,
+  );
+  expect(styles).toMatch(
+    /\.archer-progress-paragraph\s*\{[^}]*color:\s*var\(--text-reading\);/,
+  );
+  expect(conversation).toMatch(/\.turn-outcome-chip\s*\{[^}]*font:\s*var\(--type-process\);/);
+  expect(conversation).toMatch(/\.turn-outcome-duration\s*\{[^}]*font:\s*var\(--type-process\);/);
+  expect(markdown).toMatch(
+    /\[data-streamdown="inline-code"\]\s*\{[^}]*font-size:\s*var\(--size-inline-code\);/,
+  );
+  expect(markdown).toMatch(
+    /\.archer-assistant-answer \.archer-markdown-typeset[\s\S]*\[data-streamdown="heading-2"\]\s*\{[^}]*font-size:\s*var\(--size-dialog-title\);/,
+  );
+  expect(markdown).toMatch(
+    /\.archer-assistant-answer \.archer-markdown-typeset[\s\S]*\[data-streamdown="heading-3"\]\s*\{[^}]*font-size:\s*var\(--size-answer\);/,
+  );
+});

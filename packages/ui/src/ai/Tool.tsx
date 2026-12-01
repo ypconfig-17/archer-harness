@@ -16,6 +16,7 @@ import {
 export function Tool({
   title,
   description,
+  codeDescription = false,
   status,
   children,
   icon,
@@ -25,6 +26,8 @@ export function Tool({
 }: {
   title: string;
   description?: ReactNode;
+  /** 命令预览等技术原文使用等宽字阶，仍保持单行省略与完整悬停提示。 */
+  codeDescription?: boolean;
   status?: 'running' | 'warning' | 'error' | 'pending';
   children?: ReactNode;
   icon?: ReactNode;
@@ -51,7 +54,10 @@ export function Tool({
       {leading}
       <TraceTitle>{title}</TraceTitle>
       {description && (
-        <TraceDescription title={typeof description === 'string' ? description : undefined}>
+        <TraceDescription
+          data-code={codeDescription ? 'true' : undefined}
+          title={typeof description === 'string' ? description : undefined}
+        >
           {description}
         </TraceDescription>
       )}

@@ -212,17 +212,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 总结行文字与说明、状态同一左缘。底色只贴着文字，不把整列铺成一条。 */
+/* 总结行文字与说明、状态同一左缘；负左外边距抵消内距，悬停底色和焦点框不贴字边。 */
 .ui-trace.activity-wave[data-density="compact"]
   > .ui-trace-collapsible
   > .ui-trace-collapsible-trigger {
   width: fit-content;
-  max-width: 100%;
-  padding-inline: 0;
-  background: transparent;
+  max-width: calc(100% + var(--space-2));
+  margin-inline-start: calc(var(--space-2) * -1);
+  padding-inline: var(--space-2);
 }
 
-/* 阶段行跟在说明后面：只有阶段文字扫光，耗时保持辅助字号并静止。 */
+/* 阶段行跟在说明后面：只有阶段文字用强调色扫光，耗时与正文同一字号、保持弱色并静止。 */
 .ui-trace.activity-live :is(.activity-phase, .activity-status) .ui-trace-line {
   width: auto;
   gap: var(--space-3);
@@ -231,13 +231,38 @@
 .ui-trace.activity-live :is(.activity-phase, .activity-status) .ui-trace-title {
   font: var(--type-process);
 }
-.activity-wave .ui-trace-title {
-  font: var(--type-activity-title);
+.ui-trace.activity-live
+  :is(.activity-phase, .activity-status)
+  .ui-trace-line[data-status="running"]
+  .ui-trace-title {
+  color: var(--accent-text);
+}
+/* 工具波摘要不与过程正文争抢权重：同一字号、常规字重与弱文字色，悬停、聚焦或展开时提亮到阅读墨色。 */
+.ui-trace.activity-wave[data-density="compact"]
+  > .ui-trace-collapsible
+  > .ui-trace-collapsible-trigger
+  > .ui-trace-line
+  > .ui-trace-title {
+  font: var(--type-process);
+  color: var(--muted);
+}
+
+.ui-trace.activity-wave[data-density="compact"]
+  > .ui-trace-collapsible
+  > .ui-trace-collapsible-trigger:is(
+    :hover,
+    :focus-visible,
+    [data-panel-open],
+    [aria-expanded="true"]
+  )
+  > .ui-trace-line
+  > .ui-trace-title {
+  color: var(--text-reading);
 }
 .ui-trace.activity-live :is(.activity-phase, .activity-status) .ui-trace-description {
   margin-left: 0;
   max-width: none;
-  font: var(--type-caption);
+  font: var(--type-process);
 }
 
 .activity-notice {

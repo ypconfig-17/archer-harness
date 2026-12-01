@@ -28,13 +28,13 @@
   color: var(--muted);
   font: var(--type-caption);
 }
-/* 最终答复是主阅读层。过程说明用更小的执行刻度，避免和正式答复同一权重。 */
+/* 正式答复和过程说明同一字号，都用阅读墨色；工具行和用时只靠弱色退后。 */
 .archer-assistant-answer {
-  color: var(--text);
+  color: var(--text-reading);
   font: var(--type-answer);
 }
 .archer-progress-paragraph {
-  color: var(--text);
+  color: var(--text-reading);
   font: var(--type-process);
 }
 .archer-progress-paragraph {

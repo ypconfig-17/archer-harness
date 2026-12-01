@@ -203,7 +203,7 @@
   background: transparent;
 }
 
-/* 最终答复 15px / 1.75，段落 12px。过程说明降到执行刻度，块间距收成活动内部的 8px。 */
+/* 正式答复与过程说明共用对话字号和 1.65 行高。过程块间距收成活动内部的 8px。 */
 .archer-assistant-answer .archer-markdown-typeset {
   --markdown-body-size: var(--size-answer);
   --typeset-leading: calc(var(--line-answer) / var(--size-answer));
@@ -234,9 +234,20 @@
     margin-block-start: var(--space-prose-heading);
   }
 
-  & [data-streamdown="heading-3"] {
+  /* 对话里的段落标题只比正文大一档。18px 的二级标题会盖过 14px 正文。 */
+  & [data-streamdown="heading-1"] {
+    font-size: var(--size-section);
+    line-height: var(--line-section);
+  }
+
+  & [data-streamdown="heading-2"] {
     font-size: var(--size-dialog-title);
     line-height: var(--line-dialog-title);
+  }
+
+  & [data-streamdown="heading-3"] {
+    font-size: var(--size-answer);
+    line-height: var(--line-answer);
   }
 
   &
@@ -259,9 +270,11 @@
   }
 
   & [data-streamdown="inline-code"] {
-    font-size: var(--size-code);
+    font-size: var(--size-inline-code);
     line-height: inherit;
     overflow-wrap: anywhere;
+    /* 对话里的行内代码比正文略小，底色用悬停表面，避免 48% 浅底在白纸上消失。 */
+    background: var(--surface-hover);
   }
 
   & [data-streamdown="code-block-body"] pre {

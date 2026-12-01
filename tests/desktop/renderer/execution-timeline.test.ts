@@ -1219,6 +1219,54 @@ const renderStreaming = (
     }),
   );
 
+it('运行中开头还没有说明时不单独显示工具波', () => {
+  const markup = renderStreaming(
+    events([
+      callTool('edit', 'edit', { path: '/src/a.ts' }),
+      done('edit', { output: 'ok' }),
+      callTool('sh', 'shell', { command: 'pnpm test' }),
+      done('sh', { output: 'ok' }),
+      ...inferOpen('live'),
+    ]),
+    {
+      live: {
+        agentId: 'a',
+        turnId: 't',
+        effectId: 'live',
+        phase: 'generating',
+        content: '',
+        reasoning: '先看边界',
+      },
+    },
+  );
+  expect(markup).toContain('正在思考…');
+  expect(markup).not.toContain('activity-wave');
+  expect(markup).not.toContain('修改文件');
+  expect(markup).not.toContain('执行命令');
+});
+
+it('开头的工具失败时运行中仍显示需关注', () => {
+  const markup = renderStreaming(
+    events([
+      callTool('sh', 'shell', { command: 'pnpm test' }),
+      {
+        type: 'effect.failed',
+        data: {
+          effectId: 'sh',
+          effectType: 'CALL',
+          error: { message: '失败' },
+          finishedAt: 2,
+        },
+      },
+      ...inferOpen('live'),
+    ]),
+    {},
+  );
+  expect(markup).toContain('activity-wave');
+  expect(markup).toContain('执行命令');
+  expect(markup).toContain('1 次命令失败');
+});
+
 it('运行中的两段说明中间夹着折叠的工具', () => {
   const markup = renderStreaming(
     events([
@@ -2201,4 +2249,54 @@ it.each(['edit', 'write'])('%s 失败的文件调用标题只表达动作，不�
   expect(wave?.textContent).toContain('修改文件');
   expect(wave?.textContent).not.toContain('修改了文件');
   expect(wave?.textContent).toContain('调用需关注');
+});
+
+it('展开工具波时仅命令预览使用等宽标记，工具名称不继承摘要标题字重', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        createElement(EventTimeline, {
+          compact: true,
+          active: false,
+          onInspectActivity: () => {},
+          events: events([
+            callTool('grep', 'grep', { pattern: 'foo|bar', path: '/repo' }),
+            done('grep', { output: 'ok', metadata: { search: { count: 2 } } }),
+            callTool('sh', 'shell', { command: 'pnpm test --run', cwd: '/repo' }),
+            done('sh', {
+              output: 'ok',
+              metadata: {
+                command: {
+                  command: 'pnpm test --run',
+                  cwd: '/repo',
+                  stdout: 'ok',
+                  stderr: '',
+                  exitCode: 0,
+                },
+              },
+            }),
+            { type: 'turn.failed', data: { error: { message: '模型服务异常' }, completedAt: 5 } },
+          ]),
+        }),
+      ),
+    );
+    const work = host.querySelector<HTMLButtonElement>('.turn-outcome-work')!;
+    await act(async () => work.click());
+    expect(host.querySelector('.turn-outcome-drawer')?.textContent).not.toContain('查看全部活动');
+    const waveTrigger = host.querySelector<HTMLButtonElement>('.activity-wave-trigger')!;
+    await act(async () => waveTrigger.click());
+    const lines = [...host.querySelectorAll('.turn-outcome-drawer .ui-tool-line')];
+    expect(lines).toHaveLength(2);
+    const grepDesc = lines[0]!.querySelector('.ui-trace-description')!;
+    const cmdDesc = lines[1]!.querySelector('.ui-trace-description')!;
+    expect(grepDesc.getAttribute('data-code')).toBeNull();
+    expect(cmdDesc.getAttribute('data-code')).toBe('true');
+    expect(cmdDesc.getAttribute('title')).toBe('pnpm test --run');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });

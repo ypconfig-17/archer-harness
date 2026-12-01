@@ -43,7 +43,9 @@
     -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-family-code: "SFMono-Regular", Menlo, Consolas, monospace;
   --weight-regular: 400;
-  /* 用户消息字重：介于 regular 与 medium 之间，让气泡文字比答复略沉而不靠字号区分。 */
+  /* 对话阅读字重。400 在 #111111 和系统描边下偏轻，450 又读成中粗，410 取中间。 */
+  --weight-reading: 410;
+  /* 用户气泡比长文略沉，只用于短句。 */
   --weight-message: 450;
   --weight-medium: 500;
   /* 活动标题字重：13px 辅助刻度上提供可辨层次，避免与执行正文同重后读成日志。 */
@@ -67,12 +69,12 @@
   --line-ui: 20px;
   --size-body: 14px;
   --line-body: 24px;
-  --size-answer: 15px;
-  /* 答复行高固定 1.75 倍率：中英文混排在长段落里需要比界面行更高的行距。 */
-  --line-answer: 26.25px;
-  /* 执行过程刻度：工具波、状态行与错误详情共用 13px / 1.65，弱于答复正文、强于元数据。
-     行高用倍率表达，字号偏好缩放时行距比例不变。 */
-  --size-process: 13px;
+  --size-answer: 14px;
+  /* 对话列共用 1.65 行高：正式答复、过程说明与工具行同一字号，不靠字号分档。 */
+  --line-answer: calc(var(--size-answer) * 1.65);
+  /* 与正式答复同一字号。过程说明、工具波和用时只靠颜色退后，行高倍率随字号偏好保持。 */
+  --size-process: var(--size-answer);
+  --size-inline-code: 13px;
   --line-process: calc(var(--size-process) * 1.65);
   --size-caption: 12px;
   --line-caption: 18px;
@@ -95,11 +97,11 @@
   --type-ui: var(--weight-regular) var(--size-ui)/var(--line-ui) var(--font-family-ui);
   --type-body: var(--weight-regular) var(--size-body)/var(--line-body) var(--font-family-ui);
   /* 对话两侧共用回答刻度：用户输入与 Agent 正文同字号，避免 1px 差异读成没对齐。 */
-  --type-answer: var(--weight-regular) var(--size-answer)/var(--line-answer) var(--font-family-ui);
-  /* 用户消息与答复同字号，但字重略沉、行高略收（1.7）：短句气泡不需要长段落的行距。 */
+  --type-answer: var(--weight-reading) var(--size-answer)/var(--line-answer) var(--font-family-ui);
+  /* 用户消息与答复同字号，字重略沉、行高略收（1.7）：短句气泡不需要长段落的行距。 */
   --type-message-user: var(--weight-message) var(--size-answer)/1.7 var(--font-family-ui);
-  /* 执行过程正文、活动标题与错误两级刻度共享同一行高，保证相邻行对齐。 */
-  --type-process: var(--weight-regular) var(--size-process)/var(--line-process)
+  /* 过程说明、工具行和用时与正式答复同一字重，只靠颜色退后。 */
+  --type-process: var(--weight-reading) var(--size-process)/var(--line-process)
     var(--font-family-ui);
   --type-activity-title: var(--weight-activity) var(--size-process)/var(--line-process)
     var(--font-family-ui);
@@ -234,6 +236,8 @@
   --border-subtle: #f5f5f7;
   --border-strong: #e2e2e8;
   --text-primary: #27272a;
+  /* 浅色阅读墨色接近纯黑。抗锯齿之后笔画中心仍能落在 #141414 左右。 */
+  --text-reading: #111111;
   --text-secondary: #52525b;
   --text-muted: #71717a;
   --text-disabled: #a1a1aa;
@@ -273,6 +277,7 @@
   --border-subtle: #272c36;
   --border-strong: #3c4250;
   --text-primary: #e9ecf3;
+  --text-reading: #f4f4f5;
   --text-secondary: #a8b0c0;
   --text-muted: #8f96a5;
   --text-disabled: #6a7382;
@@ -316,6 +321,7 @@
   --border-subtle: #e8ebf2;
   --border-strong: #c8ceda;
   --text-primary: #12151d;
+  --text-reading: var(--text-primary);
   --text-secondary: #4b5364;
   --text-muted: #5f6877;
   --text-disabled: #99a0ad;
@@ -341,6 +347,7 @@
   --border-subtle: #1f242c;
   --border-strong: #333b47;
   --text-primary: #e6e9f0;
+  --text-reading: var(--text-primary);
   --text-secondary: #a3abb9;
   --text-muted: #87909f;
   --text-disabled: #616a78;
@@ -366,6 +373,7 @@
   --border-subtle: #e8edf5;
   --border-strong: #c6d0df;
   --text-primary: #1c2533;
+  --text-reading: var(--text-primary);
   --text-secondary: #4a586c;
   --text-muted: #5d6b7e;
   --text-disabled: #98a3b3;
@@ -391,6 +399,7 @@
   --border-subtle: #232f3f;
   --border-strong: #3a4b61;
   --text-primary: #e4ebf5;
+  --text-reading: var(--text-primary);
   --text-secondary: #a5b1c2;
   --text-muted: #8997aa;
   --text-disabled: #657385;
@@ -416,6 +425,7 @@
   --border-subtle: #f5f5f7;
   --border-strong: #e4e4e7;
   --text-primary: #27272a;
+  --text-reading: #111111;
   --text-secondary: #52525b;
   --text-muted: #71717a;
   --text-disabled: #a1a1aa;
@@ -441,6 +451,7 @@
   --border-subtle: #1f1f23;
   --border-strong: #3f3f46;
   --text-primary: #f4f4f5;
+  --text-reading: var(--text-primary);
   --text-secondary: #a1a1aa;
   --text-muted: #8c8c96;
   --text-disabled: #52525b;
@@ -640,10 +651,8 @@ html {
   --line-ui: 19px;
   --size-body: 13px;
   --line-body: 22px;
-  --size-answer: 14px;
-  /* 行高与默认档保持同一 1.75 倍率，只缩放字号。 */
-  --line-answer: 24.5px;
-  --size-process: 12px;
+  --size-answer: 13px;
+  --size-inline-code: 12px;
   --size-caption: 11px;
   --line-caption: 17px;
   --size-code: 11px;
@@ -667,9 +676,8 @@ html {
   --line-ui: 23px;
   --size-body: 16px;
   --line-body: 27px;
-  --size-answer: 17px;
-  --line-answer: 29.75px;
-  --size-process: 14px;
+  --size-answer: 16px;
+  --size-inline-code: 15px;
   --size-caption: 14px;
   --line-caption: 20px;
   --size-code: 14px;
