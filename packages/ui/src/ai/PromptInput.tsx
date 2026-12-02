@@ -1,4 +1,8 @@
 /**
+ * Copyright 2023 Vercel, Inc.
+ * SPDX-License-Identifier: Apache-2.0
+ * 上游版权声明与许可全文见 licenses/ai-elements.txt、licenses/Apache-2.0.txt。
+ * 本文件已由 Archer 修改；以下记录取用来源及主要改动。
  * 改编自 AI Elements Prompt Input（registry.ai-sdk.dev/prompt-input，2026-11-17 获取）。
  * 保留官方组合结构、附件上下文、拖拽/粘贴/文件选择与提交状态；
  * 换成 Base UI 版 Archer 原语（DropdownMenu/Button），去掉 AI SDK 类型、nanoid、

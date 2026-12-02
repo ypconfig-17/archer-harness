@@ -10,6 +10,7 @@ on:
       - 'packages/contracts/**'
       - 'packages/client/**'
       - 'packages/config/**'
+      - 'LICENSE'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'

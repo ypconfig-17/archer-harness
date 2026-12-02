@@ -25,6 +25,7 @@ import { catalog, type CatalogEntry, type Category } from './catalog';
 import { coverage } from './coverage';
 import { PreviewFrame } from './PreviewFrame';
 import { Comparison } from './reference/Comparison';
+import { Licenses } from './Licenses';
 import { implementationFor } from './implementation';
 
 const categories: readonly Category[] = ['Primitives', 'AI', 'Renderers', 'Patterns'];
@@ -157,6 +158,9 @@ function Explorer() {
             >
               GitHub · 源码与使用说明
             </a>
+            <Button variant="ghost" onClick={() => navigate('licenses')}>
+              开源许可与致谢
+            </Button>
             <p>交互示例 · 不连接 Agent</p>
           </SidebarFooter>
         </Sidebar>
@@ -173,6 +177,8 @@ function Explorer() {
               <Overview search={search} />
             ) : route === 'reference' ? (
               <Comparison />
+            ) : route === 'licenses' ? (
+              <Licenses />
             ) : route === 'coverage' ? (
               <Coverage />
             ) : entry ? (

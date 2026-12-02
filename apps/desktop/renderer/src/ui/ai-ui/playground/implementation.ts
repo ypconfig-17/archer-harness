@@ -10,14 +10,27 @@ const sourceFiles = import.meta.glob('../../../../../../../packages/ui/src/**/*.
 const upstreamRevision = 'e62c9435fff729a175f38983dee73b2cb4f6a069';
 const upstreamFiles: Record<string, string> = {
   'ai/Trace.tsx': 'trace.tsx',
+  'primitives/Surface.tsx': 'button.tsx',
+  'primitives/Input.tsx': 'input.tsx',
+  'primitives/Card.tsx': 'card.tsx',
+  'primitives/Sidebar.tsx': 'sidebar.tsx',
+  'primitives/Sheet.tsx': 'sheet.tsx',
+  'primitives/Skeleton.tsx': 'skeleton.tsx',
+  'primitives/Separator.tsx': 'separator.tsx',
+  'primitives/Item.tsx': 'item.tsx',
+  'primitives/Resizable.tsx': 'resizable.tsx',
+  'primitives/RadioGroup.tsx': 'radio-group.tsx',
+  'primitives/Label.tsx': 'label.tsx',
+  'primitives/ScrollArea.tsx': 'scroll-area.tsx',
   'primitives/Collapsible.tsx': 'collapsible.tsx',
   'primitives/Select.tsx': 'select.tsx',
   'primitives/DropdownMenu.tsx': 'dropdown-menu.tsx',
   'primitives/InputGroup.tsx': 'input-group.tsx',
 };
-// AI Elements 不随 shadcn 仓库发版，来源记录 registry 条目。
-const aiElementSources: Record<string, string> = {
+// 独立 registry 条目按各自来源记录，不将 AI Elements 归入 shadcn 的 MIT 源码。
+const registrySources: Record<string, string> = {
   'ai/PromptInput.tsx': 'https://registry.ai-sdk.dev/prompt-input.json',
+  'renderers/CodeBlock.tsx': 'https://ui.shadcn.com/r/styles/base-nova/code-block.json',
 };
 const groups = [
   [
@@ -226,17 +239,17 @@ export function implementationFor(entry: CatalogEntry) {
   const [path] = group;
   const source = Object.entries(sourceFiles).find(([file]) => file.endsWith(`/src/${path}`))?.[1];
   const upstreamFile = upstreamFiles[path];
-  const aiElement = aiElementSources[path];
-  const adapted = Boolean(upstreamFile) || Boolean(aiElement);
+  const registrySource = registrySources[path];
+  const adapted = Boolean(upstreamFile) || Boolean(registrySource);
   return {
     path: `packages/ui/src/${path}`,
     source,
     origin: adapted ? '官方源码改编' : 'Archer 本地实现',
     explanation: adapted
-      ? '保留官方组合结构及 Base UI 原语，样式已改为 Archer CSS，因此不等于官方 Rhea 外观。'
+      ? '该文件包含上游源码改编及 Archer 定制；保留来源与各自许可，具体改动见 THIRD_PARTY.md。'
       : '由 Archer 维护的实现或业务组合，不标记为官方源码复制。参考范围见 THIRD_PARTY.md。',
     upstream:
-      aiElement ??
+      registrySource ??
       (upstreamFile
         ? `https://github.com/shadcn-ui/ui/blob/${upstreamRevision}/apps/v4/registry/bases/base/ui/${upstreamFile}`
         : undefined),

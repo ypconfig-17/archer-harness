@@ -12,7 +12,6 @@
 - `src/primitives/Item.tsx` 改编自同目录 `item.tsx`；`src/primitives/Resizable.tsx` 改编自同目录 `resizable.tsx`；`src/primitives/RadioGroup.tsx`、`Label.tsx` 分别改编自 `radio-group.tsx`、`label.tsx`；`src/primitives/ScrollArea.tsx` 改编自同目录 `scroll-area.tsx`。
 - `src/primitives/Select.tsx`、`src/primitives/DropdownMenu.tsx` 改编自同目录 `select.tsx`、`dropdown-menu.tsx`。
 - `src/primitives/InputGroup.tsx` 改编自同目录 `input-group.tsx`。
-- `src/ai/PromptInput.tsx` 改编自 AI Elements `prompt-input`（`https://registry.ai-sdk.dev/prompt-input.json`，2026-11-17 获取，AI Elements 不随 shadcn 仓库发版）。
 - `src/theme/shadcn.css` 提取自 `apps/v4/registry/styles/style-rhea.css` 中已采用的 Button、Input、Card、Select、Dropdown Menu 规则；`src/primitives/layout.css` 提取同一文件的 Sidebar、Resizable、Separator、Sheet 与 Skeleton 规则。
 - 保留组合结构、类名、变体、尺寸、Base UI 交互原语与无障碍属性；`cn-*` 规则与 Tailwind 类名按官方源码保留，`cn` 使用 `clsx` + `tailwind-merge`。
 
@@ -38,7 +37,15 @@
 
 Tool、Reasoning、Plan、FileTree、Sidebar 与 Field 参考官方文档的组合方式，在本地实现 Archer 所需接口，并非复制整套 AI SDK 示例。CodeBlock 的官方源码来源与调整见下方独立说明。
 
-Sources、InlineCitation、Suggestion、StackTrace 与 TestResults 依据 AI Elements 的模式语义在本地实现，包含 Archer 自己的协议限制、空态和只读边界；未复制上游源码，因此不进入上述改编清单。Prompt Input 是上游源码改编，已列入上方清单。
+Sources、InlineCitation、Suggestion、StackTrace 与 TestResults 依据 AI Elements 的模式语义在本地实现，包含 Archer 自己的协议限制、空态和只读边界；未复制上游源码，因此不进入上述改编清单。Prompt Input 是上游源码改编，其独立许可见下方 Vercel AI Elements。
+
+## Vercel AI Elements · Apache-2.0
+
+`src/ai/PromptInput.tsx` 改编自 `https://registry.ai-sdk.dev/prompt-input.json`，不是 shadcn/ui 的 MIT 源码。上游版权所有者为 `Copyright 2023 Vercel, Inc.`，版权及许可声明见 [licenses/ai-elements.txt](licenses/ai-elements.txt)，完整许可见 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)。文件头明确标记本地修改，主要变化见上方 Prompt Input 改动列表。
+
+原有记录的获取日期为 2026-11-17，未留存原始 registry 响应、内容哈希与精确源码 revision，因此不能将当前上游源码冒充当时的完整快照。本次许可核查使用该日期之前的仓库版本 `ca8be600bfd01b3131f9bf6134b51602a71f4374`：[LICENSE](https://github.com/vercel/ai-elements/blob/ca8be600bfd01b3131f9bf6134b51602a71f4374/LICENSE)。该版本递归文件清单中没有额外 NOTICE 文件。此 revision 仅是许可核查基准，不是已确认的原始取用版本。
+
+Archer 自有代码的 MIT 许可不替代第三方源码原有许可。发布站点应随产物提供上述声明及全文，引用上游名称只用于说明来源，不表示官方背书。
 
 ## 运行依赖
 
@@ -71,3 +78,10 @@ InteractionRecord、RecordDisclosure 与活动历史的展开交互统一组合�
 TraceAction 与附件移除改用公共 Button，保留 Trace 和 Prompt Input 的来源及宿主动作边界。
 ConversationViewport 的滚动条组合公共 ScrollArea，阅读跟随仍是本地展示逻辑。
 InlineCitation 的悬停说明使用公共 Tooltip，不引入远程来源读取。
+
+
+## 展示站分发声明
+
+公开站的「开源许可与致谢」直接读取上述许可原文。静态构建从模块图收集第三方依赖的包名、版本、LICENSE、NOTICE、字体许可，以及 README 中包含完整版权、授权和免责条款的许可段落；仅有链接或 license 元数据不算许可正文。结果与源码改编许可一起发布在 `licenses/`，缺少正文时构建明确失败。
+
+`rehype-katex@7.0.1` 与 `remark-math@6.0.0` 的 npm 包未附许可正文，补充原文保存在 `licenses/dependencies/`，`sources.json` 记录各自发布标签对应的仓库 commit、许可路径及 SHA-256。补充仅匹配精确包版本，并在构建时验证文本哈希，升级后重新核查。

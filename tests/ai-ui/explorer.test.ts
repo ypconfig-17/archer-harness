@@ -132,3 +132,12 @@ it('预览框架按分类集中选择画布宽度与状态工具栏', () => {
   expect(html).toContain('固定示例');
   expect(html).toContain('内容');
 });
+
+it('已采用上游源码的组件保留改编来源，不标记为纯本地实现', () => {
+  for (const name of ['Button', 'Input', 'Sidebar', 'Item', 'PromptInput', 'CodeBlock']) {
+    const entry = catalog.find((item) => item.name === name)!;
+    const implementation = implementationFor(entry);
+    expect(implementation?.origin, name).toBe('官方源码改编');
+    expect(implementation?.upstream, name).toMatch(/^https:\/\//);
+  }
+});

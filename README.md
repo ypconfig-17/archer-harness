@@ -194,4 +194,4 @@ pnpm lint
 
 ## 许可证
 
-[MIT](LICENSE)。第三方源码保留各自的来源和许可，见 [第三方组件说明](packages/ui/THIRD_PARTY.md)。
+Archer 自有代码采用 [MIT](LICENSE)。第三方源码保留各自的来源和许可：shadcn/ui 使用 MIT，AI Elements Prompt Input 使用 Apache-2.0，详见 [第三方组件说明](packages/ui/THIRD_PARTY.md) 与[在线开源许可与致谢](https://ypconfig-17.github.io/archer-harness/#/licenses)。展示站同时分发上游许可全文和本次构建依赖的许可汇总，不以 Archer 的 MIT 声明替代上游许可。
