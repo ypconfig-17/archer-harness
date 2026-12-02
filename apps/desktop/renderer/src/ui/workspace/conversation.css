@@ -170,7 +170,7 @@
   padding: var(--space-6) var(--conversation-inset) var(--conversation-bottom-inset);
 }
 
-/* 留白只用于最新轮次顶部定位；补历史时滚动锚点应取真实正文。 */
+/* 尾部保留可滚动阅读空间，并补齐新轮顶部定位；滚动锚点只取真实正文。 */
 .chat-scroll::after {
   content: "";
   display: block;
@@ -663,11 +663,14 @@
   -webkit-app-region: no-drag;
 }
 
-/* 已结束调用组限制阅读高度；仅列表滚动，折叠入口与后续正文留在原位。
-   当前执行及异常行仍由宿主单独呈现，不被历史滚动组隐藏。 */
+/* 工具明细少量时自然展开，长列表约显示 12 行且不超过会话视口的 60%。
+   仅明细滚动，折叠入口、公开说明与待处理表单保留原位。 */
 .conversation-tool-scroll,
 .conversation-tool-scroll > [data-slot="scroll-area-viewport"] {
-  max-height: var(--brief-activity-max-height);
+  max-height: min(
+    var(--conversation-tool-max-height),
+    var(--conversation-tool-viewport-limit, 60vh)
+  );
   min-height: 0;
 }
 .conversation-tool-scroll > [data-slot="scroll-area-viewport"] {

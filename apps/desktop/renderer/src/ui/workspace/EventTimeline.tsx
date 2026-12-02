@@ -736,12 +736,11 @@ function processAttentionLabel(items: readonly ActivityItem[]): string | undefin
   return `${entries.length} 项调用需关注`;
 }
 
-/** 运行中的工具波只夹在已出现的说明之后。开头还没有说明时收进「工作中」；失败或结果未知仍留在主列。终态过程不走这里。 */
+/** 运行中的工具波只夹在已出现的说明之后。首次说明之前统一收进「工作中」，失败或结果未知也不改变归属。终态过程不走这里。 */
 function liveToolWaves(segments: readonly ReadingSegment[]): ReadingSegment[] {
   return segments.filter((segment, index) => {
     if (segment.kind !== 'tools') return true;
-    if (segments.slice(0, index).some((item) => item.kind === 'prose')) return true;
-    return processAttentionLabel(effectItems(segment.entries)) !== undefined;
+    return segments.slice(0, index).some((item) => item.kind === 'prose');
   });
 }
 
@@ -897,17 +896,20 @@ function ToolWave({ entries }: { entries: readonly EffectEntry[] }) {
         </TraceCollapsibleTrigger>
         {open && (
           <TraceCollapsibleContent>
-            {calls.map((entry) =>
-              isHumanInteraction(entry) || entry.humanRequest ? (
-                <HumanRecord
-                  key={entry.effectId}
-                  entry={entry}
-                  command={!isHumanInteraction(entry)}
-                />
-              ) : (
-                <OperationCard key={entry.effectId} entry={entry} />
-              ),
-            )}
+            {/* 工具波与历史明细共用限高视口，标题留在外侧；异常行仍按事实顺序可查。 */}
+            <ScrollArea className="conversation-tool-scroll" aria-label="工具操作">
+              {calls.map((entry) =>
+                isHumanInteraction(entry) || entry.humanRequest ? (
+                  <HumanRecord
+                    key={entry.effectId}
+                    entry={entry}
+                    command={!isHumanInteraction(entry)}
+                  />
+                ) : (
+                  <OperationCard key={entry.effectId} entry={entry} />
+                ),
+              )}
+            </ScrollArea>
           </TraceCollapsibleContent>
         )}
       </TraceCollapsible>

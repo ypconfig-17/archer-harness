@@ -114,6 +114,8 @@
 
   --sidebar-width: 288px;
   --brief-activity-max-height: 280px;
+  /* 工具明细约容纳 12 条密集行；小窗口再由会话视口高度收紧。 */
+  --conversation-tool-max-height: 400px;
   --control-touch-size: 40px;
   --control-compact-size: 32px;
   --space-1: 4px;

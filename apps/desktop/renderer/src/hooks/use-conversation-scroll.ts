@@ -3,6 +3,15 @@ import type { TimelineEvent } from '../lib/conversation';
 
 type TurnStart = { id: string; seq: number; inputSeq?: number; requestId?: string };
 type ReadingMode = 'latest' | 'turn' | 'manual';
+type ReadingPosition = {
+  top: number;
+  mode: ReadingMode;
+  reservedTurn?: string;
+  seq?: number;
+};
+
+// 阅读位置是 Renderer 的临时界面状态，不进入 Agent 事实；有界缓存避免长期切换积累。
+const readingPositions = new Map<string, ReadingPosition>();
 
 /** 排队与补充输入都可能早于新轮次；只有已提交的 Turn 起点触发轮次定位。 */
 function latestTurnStart(events: readonly TimelineEvent[]): TurnStart | undefined {
@@ -48,6 +57,7 @@ export function useConversationScroll(
   events: readonly TimelineEvent[],
   enabled: boolean,
   emptySession: boolean,
+  sessionKey?: string,
 ) {
   const scroll = useRef<HTMLDivElement>(null);
   const latestTurn = useRef<TurnStart | undefined>(undefined);
@@ -56,6 +66,24 @@ export function useConversationScroll(
   const reservedTurn = useRef<string | undefined>(undefined);
   const mode = useRef<ReadingMode>('latest');
   const lastTop = useRef(0);
+  const restored = useRef(false);
+  const pendingTop = useRef<number | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    return () => {
+      if (!sessionKey || !restored.current) return;
+      readingPositions.delete(sessionKey);
+      readingPositions.set(sessionKey, {
+        top: lastTop.current,
+        mode: mode.current,
+        reservedTurn: reservedTurn.current,
+        seq: seenSeq.current,
+      });
+      if (readingPositions.size > 100) {
+        readingPositions.delete(readingPositions.keys().next().value!);
+      }
+    };
+  }, [sessionKey]);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   // 当前阅读位置只用于定位条高亮；它不是执行事实，刷新会话后重新从可见内容推导。
   const [currentTurnId, setCurrentTurnId] = useState<string | undefined>(undefined);
@@ -100,7 +128,13 @@ export function useConversationScroll(
   const syncViewport = useCallback(() => {
     const viewport = scroll.current;
     const content = viewport?.firstElementChild;
-    if (!viewport?.clientHeight || !content) return;
+    if (!viewport?.clientHeight || !content || !restored.current) return;
+    // 使用真实阅读视口而非窗口高度，输入区或检查器改变布局时仍为正文保留空间。
+    // 先更新限高再测量内容，跟随定位才能使用收紧后的工具列表高度。
+    viewport.style.setProperty(
+      '--conversation-tool-viewport-limit',
+      `${Math.floor(viewport.clientHeight * 0.6)}px`,
+    );
     const end =
       viewport.scrollTop +
       content.getBoundingClientRect().bottom -
@@ -112,12 +146,22 @@ export function useConversationScroll(
         ? turnTop(viewport)
         : undefined;
     // 正文不足一屏时，末尾坐标可为负，留白还要补齐这段未用高度。短回复结束也保留留白。
-    const space = top === undefined ? 0 : Math.max(0, Math.ceil(top - bottom));
+    // 尾部至少留出三分之一视口，让最后一段可向上滚到舒适的阅读位置。
+    // 新轮次顶部定位仍可申请更多留白，不能被这段最小留白缩短。
+    const minimumSpace = Math.ceil(viewport.clientHeight / 3);
+    const space = Math.max(minimumSpace, top === undefined ? 0 : Math.ceil(top - bottom));
     viewport.style.setProperty('--conversation-tail-space', `${space}px`);
 
-    if (mode.current !== 'manual') {
+    if (pendingTop.current !== undefined) {
+      // 必须先恢复尾部空间再设位置，否则浏览器会把旧位置夹到新的滚动边界。
+      viewport.scrollTop = pendingTop.current;
+      pendingTop.current = undefined;
+      lastTop.current = viewport.scrollTop;
+    } else if (mode.current !== 'manual') {
       viewport.scrollTop =
-        mode.current === 'turn' && top !== undefined ? top : Math.max(bottom, top ?? 0);
+        mode.current === 'turn' && top !== undefined
+          ? top
+          : Math.max(bottom + minimumSpace, top ?? 0);
       lastTop.current = viewport.scrollTop;
     }
     updateLatestButton(viewport);
@@ -133,7 +177,17 @@ export function useConversationScroll(
   }, [turnTop, updateLatestButton, reportCurrentTurn]);
 
   useLayoutEffect(() => {
-    if (!enabled) return;
+    if (!enabled || (!emptySession && events.length === 0)) return;
+    if (!restored.current) {
+      const saved = sessionKey ? readingPositions.get(sessionKey) : undefined;
+      if (saved) {
+        mode.current = saved.mode;
+        reservedTurn.current = saved.reservedTurn;
+        seenSeq.current = saved.seq;
+        if (saved.mode !== 'latest') pendingTop.current = saved.top;
+      }
+      restored.current = true;
+    }
     const turn = latestTurnStart(events);
     const direct = turn?.requestId !== undefined && turn.requestId === expectedRequest.current;
     const previousSeq = seenSeq.current;
@@ -149,7 +203,7 @@ export function useConversationScroll(
       }
     }
     syncViewport();
-  }, [enabled, emptySession, events, syncViewport]);
+  }, [enabled, emptySession, events, sessionKey, syncViewport]);
 
   useLayoutEffect(() => {
     const viewport = scroll.current;

@@ -467,6 +467,12 @@ it('运行中展示当前计划，终态用单一折叠入口回看最后一次�
     expect(panel.textContent).toContain('检查代码');
     expect(panel.textContent).toContain('模型声明');
     expect(panel.querySelector('li[data-status="stopped"]')?.textContent).toBe('已停止：校验结果');
+    // 计划更新说明默认收起，只有主动展开后才展示原文。
+    expect(panel.textContent).not.toContain('代码分析已完成。');
+    const explanation = [...panel.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.includes('更新说明'),
+    )!;
+    await act(async () => explanation.click());
     expect(panel.textContent).toContain('代码分析已完成。');
 
     const records = host.querySelector<HTMLButtonElement>('.turn-outcome-work')!;
@@ -1253,9 +1259,7 @@ it('运行中开头还没有说明时不单独显示工具波', () => {
   const elapsed = document.querySelector('.activity-elapsed');
   const phase = document.querySelector('.activity-phase');
   expect(elapsed).not.toBeNull();
-  expect(
-    elapsed!.compareDocumentPosition(phase!) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  expect(elapsed!.compareDocumentPosition(phase!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('上一步已结束、下一步还没开始时，工作中仍留在这一轮上', () => {
@@ -1332,27 +1336,49 @@ it('点开工作中才看到开头尚未说明的工具，没有工具时只说�
   }
 });
 
-it('开头的工具失败时运行中仍显示需关注', () => {
-  const markup = renderStreaming(
-    events([
-      callTool('sh', 'shell', { command: 'pnpm test' }),
-      {
-        type: 'effect.failed',
-        data: {
-          effectId: 'sh',
-          effectType: 'CALL',
-          error: { message: '失败' },
-          finishedAt: 2,
-        },
-      },
-      ...inferOpen('live'),
-    ]),
-    {},
-  );
-  expect(markup).toContain('activity-wave');
-  expect(markup).toContain('执行命令');
-  expect(markup).toContain('1 次命令失败');
-});
+it.each(['effect.failed', 'effect.cancelled'])(
+  '首次正文前的 %s 调用收进工作中，展开后仍保留需关注提示',
+  async (type) => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          createElement(EventTimeline, {
+            events: events([
+              callTool('sh', 'shell', { command: 'pnpm test' }),
+              {
+                type,
+                data: {
+                  effectId: 'sh',
+                  effectType: 'CALL',
+                  error: { message: '失败' },
+                  reason: '需要核实',
+                  finishedAt: 2,
+                },
+              },
+              ...inferOpen('live'),
+            ]),
+            active: true,
+            compact: true,
+            progress: {},
+          }),
+        ),
+      );
+      expect(host.querySelector('.activity-wave')).toBeNull();
+      const trigger = host.querySelector<HTMLButtonElement>('.activity-elapsed-trigger')!;
+      await act(async () => trigger.click());
+      const work = host.querySelector('.activity-elapsed')!;
+      expect(work.querySelector('.activity-wave-trigger')?.textContent).toContain('执行命令');
+      expect(work.textContent).toContain('命令失败');
+      expect(host.querySelectorAll('.activity-wave')).toHaveLength(1);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  },
+);
 
 it('运行中的两段说明中间夹着折叠的工具', () => {
   const markup = renderStreaming(
@@ -2326,6 +2352,7 @@ it('失败终态存在未知结果操作时，明确提示原操作是否生效�
 it.each(['edit', 'write'])('%s 失败的文件调用标题只表达动作，不声称已修改文件', (capability) => {
   const markup = renderStreaming(
     events([
+      ...infer('first', '先修改文件。'),
       callTool('edit-file', capability, { path: '/src/a.ts' }),
       {
         type: 'effect.failed',
@@ -2387,6 +2414,12 @@ it('展开工具波时仅命令预览使用等宽标记，工具名称不继承�
     await act(async () => waveTrigger.click());
     const lines = [...host.querySelectorAll('.turn-outcome-drawer .ui-tool-line')];
     expect(lines).toHaveLength(2);
+    // 真实工具波必须接入公共限高视口，仅调整旧历史分支不能保护主对话。
+    const scroll = host.querySelector('.activity-wave .conversation-tool-scroll')!;
+    expect(scroll.querySelector('[data-slot="scroll-area-viewport"]')).not.toBeNull();
+    expect(lines.every((line) => scroll.contains(line))).toBe(true);
+    expect(scroll.contains(waveTrigger)).toBe(false);
+
     const grepDesc = lines[0]!.querySelector('.ui-trace-description')!;
     const cmdDesc = lines[1]!.querySelector('.ui-trace-description')!;
     expect(grepDesc.getAttribute('data-code')).toBeNull();

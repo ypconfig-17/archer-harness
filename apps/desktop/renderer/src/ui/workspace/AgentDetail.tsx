@@ -221,6 +221,7 @@ export function AgentDetail({
     events,
     Boolean(state) && !stateQuery.isLoading && !stateQuery.isError,
     state?.seq === 0,
+    `${window.archerDesktop?.serviceKey || window.location.origin}:${agentId}`,
   );
   // SSE 的终态事实可能先于状态查询刷新；旧快照不能继续提供该任务的交互入口。
   const snapshotTurn = state?.activeTurn;
@@ -790,12 +791,10 @@ export function AgentDetail({
                     }}
                     onTouchMove={conversationScroll.pauseFollowing}
                     onClickCapture={(event) => {
-                      // 主动展开记录后，流式更新保留当前位置。
+                      // 主动展开或收起计划与记录后，流式更新保留当前位置。
                       if (
                         event.target instanceof Element &&
-                        event.target.closest(
-                          '.activity-live button[aria-expanded="false"], .activity-history button[aria-expanded="false"], .turn-execution-receipt button[aria-expanded="false"]',
-                        )
+                        event.target.closest('button[aria-expanded]')
                       ) {
                         conversationScroll.pauseFollowing();
                       }
