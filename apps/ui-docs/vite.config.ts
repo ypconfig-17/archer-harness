@@ -7,6 +7,7 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   base: './',
+  publicDir: fileURLToPath(new URL('../desktop/renderer/public', import.meta.url)),
   plugins: [react(), tailwindcss()],
   build: {
     outDir: 'dist',

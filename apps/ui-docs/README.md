@@ -6,7 +6,7 @@
 
 访问者直接用浏览器体验，无需启动项目、安装桌面端、登录或提供模型密钥。组件数据与交互仅为固定演示，不执行真实命令、不连接 Agent、不写入业务配置。组件页提供 Preview、Code、Usage、Source；完整场景展示计划、工具、人工确认和终态。公开目录中的组件入口包含组合子部件，不代表同等数量的独立组件家族。
 
-代码保留在 Archer Harness 仓库。此目录负责独立 HTML 入口和静态构建，直接复用 `apps/desktop/renderer/src/ui/ai-ui/playground` 与 `packages/ui`，不维护第二套组件实现。展示站当前沿用桌面主题与样式入口，尚未提供独立 npm 接入方案。第三方来源和许可见 [UI 来源说明](../../packages/ui/THIRD_PARTY.md) 与 [官方样板来源](../desktop/renderer/src/ui/ai-ui/playground/reference/README.md)。
+代码保留在 Archer Harness 仓库。此目录负责独立 HTML 入口和静态构建，直接复用 `apps/desktop/renderer/src/ui/ai-ui/playground` 与 `packages/ui`，不维护第二套组件实现。完整场景复用桌面纯投影，需要先构建 contracts、client 与 ui；`build:ui-docs` 按工作区依赖顺序完成，适用于没有任何 dist 的全新 checkout。展示站当前沿用桌面主题与样式入口，尚未提供独立 npm 接入方案。第三方来源和许可见 [UI 来源说明](../../packages/ui/THIRD_PARTY.md) 与 [官方样板来源](../desktop/renderer/src/ui/ai-ui/playground/reference/README.md)。
 
 ## 本地运行与验证
 
@@ -25,7 +25,7 @@ pnpm --filter @archer/ui-docs preview
 pnpm exec vitest run tests/ai-ui --maxWorkers=2
 ```
 
-构建产物仅位于 `apps/ui-docs/dist`，包含首页、官方对照 iframe 与静态资源，不包含桌面主进程、preload、后端及本机数据；构建不会清空 Desktop 产物。使用相对资源路径与 hash 导航，支持 GitHub Pages 仓库子路径和直接打开组件链接，例如 `#/ai/plan`。浏览器验收应覆盖搜索、状态切换、代码页签、官方对照 iframe、明暗切换以及窄屏。
+构建产物仅位于 `apps/ui-docs/dist`，包含首页、官方对照 iframe 与静态资源，不包含桌面主进程、preload、后端及本机数据；构建不会清空 Desktop 产物。品牌资源复用桌面 public 目录，资源地址由 Vite 按发布目录转换。使用相对资源路径与 hash 导航，支持 GitHub Pages 仓库子路径和直接打开组件链接，例如 `#/ai/plan`。浏览器验收应覆盖搜索、状态切换、代码页签、官方对照 iframe、明暗切换以及窄屏。
 
 ## GitHub Pages 发布
 

@@ -227,6 +227,12 @@ importers:
 
   apps/ui-docs:
     dependencies:
+      '@archer/client':
+        specifier: workspace:*
+        version: link:../../packages/client
+      '@archer/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@archer/ui':
         specifier: workspace:*
         version: link:../../packages/ui
