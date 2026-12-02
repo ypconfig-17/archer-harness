@@ -1,0 +1,2 @@
+# 固定上游许可证原文的换行，保证跨平台核查哈希一致。
+packages/ui/licenses/** text eol=lf

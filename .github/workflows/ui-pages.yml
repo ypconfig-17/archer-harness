@@ -10,6 +10,7 @@ on:
       - 'packages/contracts/**'
       - 'packages/client/**'
       - 'packages/config/**'
+      - '.gitattributes'
       - 'LICENSE'
       - 'package.json'
       - 'pnpm-lock.yaml'

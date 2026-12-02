@@ -19,7 +19,7 @@ export function dependencyNotices(moduleIds) {
   const packages = new Map();
   for (const id of moduleIds) {
     const file = id.split('?')[0];
-    if (!file.includes('/node_modules/') || file.includes('\0')) continue;
+    if (!file.replaceAll('\\', '/').includes('/node_modules/') || file.includes('\0')) continue;
     let directory = dirname(file);
     while (directory !== parse(directory).root) {
       const manifest = join(directory, 'package.json');

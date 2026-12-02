@@ -40,3 +40,5 @@ pnpm exec vitest run tests/ai-ui --maxWorkers=2
 构建插件从 Vite 模块图收集依赖，随产物输出 `licenses/dependencies.txt`，保留包名、版本及许可和 NOTICE 原文；同时输出 Archer、shadcn/ui、AI Elements 的声明、Apache-2.0 全文与来源说明。字体及内嵌子目录的独立许可同样收集。已进入构建图的依赖没有许可正文时明确阻止发布，不能仅用 package.json 的 license 标签替代许可全文。该收集不判断许可兼容性，也不将进入图但最终被 tree-shaking 删除的依赖误作精确运行清单。
 
 验证运行 `pnpm exec vitest run tests/ai-ui --maxWorkers=2`、`pnpm build:ui-docs`；检查 `dist/licenses`、许可证页的展开与复制，以及公开站上 `licenses/dependencies.txt` 可直接访问。
+
+许可证原文在 `.gitattributes` 中固定 LF 换行，保证 Windows 与 Linux checkout 的补充许可哈希一致。模块来源检测兼容两种路径分隔符。
