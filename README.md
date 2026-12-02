@@ -12,6 +12,14 @@ Archer Harness 是一个用 TypeScript 编写的个人开源 Agent Harness，采
 - **上下文全链路可观测**：桌面端提供每次请求的字符占比、Token 趋势与摘要记录，支持声明式整理策略与水位预览。
 - **多端同源与流式体验**：Desktop、CLI 与 Server 共享同一套 Agent / Turn 协议与 SSE 事件流，支持流式输出、中断接续与成果下载。
 
+## Archer UI 在线体验
+
+[打开 Archer UI](https://ypconfig-17.github.io/archer-harness/) · [组件与交互示例源码](apps/desktop/renderer/src/ui/ai-ui/playground) · [展示站构建与发布说明](apps/ui-docs/README.md)
+
+展示站面向所有访问者，提供组件总览、运行与完成状态、完整对话场景，以及 Preview / Code / Usage / Source。示例在浏览器中使用固定数据，不需要安装 Archer、运行后端、登录或配置模型密钥，也不会执行真实命令或授权操作。
+
+本地运行 `pnpm dev:ui-docs`，独立构建使用 `pnpm build:ui-docs`。展示站和桌面直接使用同一套 `@archer/ui` 组件及示例；展示站不代表组件包已发布至 npm。
+
 ## 桌面端体验概览
 
 ![Archer 桌面端的新建对话页面，展示项目分组、命令授权模式、模型与推理等级选择。](showcase/images/desktop-welcome.jpg)

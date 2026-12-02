@@ -24,7 +24,10 @@ const stepPresentation = {
   running: { label: '进行中', icon: 'circle' },
   completed: { label: '已完成', icon: 'check-circle' },
   stopped: { label: '已停止', icon: 'circle' },
-} satisfies Record<PlanStepView['status'] | 'stopped', { label: string; icon: 'circle' | 'check-circle' }>;
+} satisfies Record<
+  PlanStepView['status'] | 'stopped',
+  { label: string; icon: 'circle' | 'check-circle' }
+>;
 
 /** 步骤只用勾和圆点。进行中不再使用时钟图标，避免读成正在执行的装饰。 */
 export function PlanSteps({
@@ -45,9 +48,7 @@ export function PlanSteps({
           return (
             <li key={step.id} data-status={status}>
               <TraceLine>
-                <TraceIcon>
-                  {step.icon ?? <Icon name={presentation.icon} size="sm" />}
-                </TraceIcon>
+                <TraceIcon>{step.icon ?? <Icon name={presentation.icon} size="sm" />}</TraceIcon>
                 <TraceTitle>
                   <span className="sr-only">{presentation.label}：</span>
                   {step.text}
@@ -123,7 +124,19 @@ export function Plan({
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="ui-plan-content" keepMounted>
           {scroll ? <ScrollArea className="ui-plan-scroll">{stepList}</ScrollArea> : stepList}
-          {explanation && <p className="ui-plan-explanation">{explanation}</p>}
+          {/* 更新说明保留原文，默认收起，避免模型声明抢占步骤与正式答复。 */}
+          {explanation && (
+            <TraceCollapsible className="ui-plan-note">
+              <TraceCollapsibleTrigger className="ui-plan-note-trigger">
+                <TraceLine>
+                  <TraceTitle>更新说明</TraceTitle>
+                </TraceLine>
+              </TraceCollapsibleTrigger>
+              <TraceCollapsibleContent>
+                <p className="ui-plan-explanation">{explanation}</p>
+              </TraceCollapsibleContent>
+            </TraceCollapsible>
+          )}
           {children}
         </TraceCollapsibleContent>
       </TraceCollapsible>

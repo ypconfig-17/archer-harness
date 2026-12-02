@@ -1,0 +1,20 @@
+{
+  "name": "@archer/ui-docs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Archer UI 公开组件与交互示例展示站",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5174",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4174"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.2.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "vite": "^7.3.7"
+  },
+  "dependencies": {
+    "@archer/ui": "workspace:*"
+  }
+}

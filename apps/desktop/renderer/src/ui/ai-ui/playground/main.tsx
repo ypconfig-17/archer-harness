@@ -80,7 +80,7 @@ function Explorer() {
         <Sidebar collapsible="none" aria-label="组件目录" className="explorer-sidebar">
           <SidebarHeader>
             <strong>Archer UI</strong>
-            <p>Component Explorer</p>
+            <p>Agent 界面组件与交互示例</p>
             <Input
               aria-label="搜索组件"
               placeholder="搜索组件…"
@@ -150,7 +150,14 @@ function Explorer() {
               <Icon name="sun" size="sm" />
               切换明暗
             </Button>
-            <p>本地示例 · 不连接 Agent</p>
+            <a
+              href="https://github.com/ypconfig-17/archer-harness"
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub · 源码与使用说明
+            </a>
+            <p>交互示例 · 不连接 Agent</p>
           </SidebarFooter>
         </Sidebar>
         <main className="explorer-main">
@@ -351,11 +358,11 @@ function Overview({ search }: { search: string }) {
   return (
     <section className="component-page">
       <div className="explorer-page-title">
-        <span>Archer UI · Playground</span>
+        <span>Archer UI · Agent 界面组件与交互示例</span>
         <h1>全部组件与组合场景</h1>
         <p>
-          按组件家族浏览真实预览、使用代码与实现源码；子组件在所属组合中展示，并保留独立入口。
-          官方对照页独立保留，当前目录不将对照样板冒充全库替换。
+          从计划、工具调用到人工确认与最终答复，体验完整的 Agent 界面。
+          按组件家族浏览交互预览、使用示例和实现源码；所有演示使用固定数据，无需配置模型。
         </p>
       </div>
       {categories.map((category) => {

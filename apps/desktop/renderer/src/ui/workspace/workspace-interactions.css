@@ -278,12 +278,7 @@
 
 .ui-trace.activity-wave[data-density="compact"]
   > .ui-trace-collapsible
-  > .ui-trace-collapsible-trigger:is(
-    :hover,
-    :focus-visible,
-    [data-panel-open],
-    [aria-expanded="true"]
-  )
+  > .ui-trace-collapsible-trigger:is(:hover, :focus-visible, [data-panel-open], [aria-expanded='true'])
   > .ui-trace-line
   > .ui-trace-title {
   color: var(--text-reading);
@@ -515,18 +510,6 @@
 }
 .conversation-tool-group .conversation-tool-row {
   padding-inline: var(--space-3);
-}
-/* 当前计划明细保持展开：步骤文字用正文色，悬停才铺底。进行中与待处理都用圆点。 */
-.current-plan-dock .ui-plan-steps .ui-trace-line {
-  color: var(--text);
-  border-radius: var(--radius-small);
-  padding-inline: var(--space-2);
-}
-.current-plan-dock .ui-plan-steps .ui-trace-title {
-  color: var(--text);
-}
-.current-plan-dock .ui-plan-steps .ui-trace-line:hover {
-  background: var(--surface-hover);
 }
 .current-plan-dock .ui-plan-scroll > [data-slot="scroll-area-viewport"] {
   max-block-size: min(30dvh, var(--brief-activity-max-height));

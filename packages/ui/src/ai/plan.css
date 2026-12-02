@@ -1,6 +1,21 @@
+/* 计划共用轻量表面：中性底色只区分标题与步骤，不改变执行状态。 */
+.archer-plan {
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+}
+
 /* 计划标题触发条铺满列宽，内部文字、计数与展开箭头仍紧靠左侧排列。 */
 .ui-plan-trigger {
   width: 100%;
+  padding-inline: var(--space-3);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--text) 3%, var(--surface-raised));
+}
+
+.ui-plan-trigger > .ui-trace-chevron {
+  margin-inline-start: auto;
 }
 
 .ui-plan-trigger > .ui-trace-line {
@@ -30,9 +45,9 @@
 }
 
 .ui-trace-collapsible-content-inner.ui-plan-content {
-  margin: var(--space-1) 0;
-  padding: 0 var(--space-1) 0 var(--space-3);
-  border-inline-start: 1px solid var(--border-soft);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 0;
 }
 
 .ui-plan-scroll > [data-slot="scroll-area-viewport"] {
@@ -84,4 +99,32 @@
   margin: 0 0 var(--space-1);
   color: var(--text);
   font: var(--type-ui);
+}
+
+/* 当前步骤通过强调色区分，完成勾沿用 success；不从配色推断任务成功。 */
+.ui-plan-steps > li[data-status="running"] .ui-trace-line {
+  color: var(--accent-text);
+}
+
+.ui-plan-steps > li[data-status="pending"] .ui-trace-line {
+  color: var(--muted);
+}
+
+.ui-plan-steps > li[data-status="completed"] .ui-trace-title {
+  color: var(--text);
+}
+
+.ui-plan-note {
+  margin-top: var(--space-2);
+}
+
+.ui-plan-note-trigger,
+.ui-plan-note-trigger > .ui-trace-line {
+  min-height: var(--inspector-dense-row-height);
+  font: var(--type-caption);
+  color: var(--muted);
+}
+
+.ui-plan-note .ui-trace-collapsible-content-inner {
+  padding: 0;
 }

@@ -1,0 +1,34 @@
+# Archer UI
+
+面向 AI Agent 的界面组件与交互示例。公开地址：<https://ypconfig-17.github.io/archer-harness/>。
+
+## 使用与范围
+
+访问者直接用浏览器体验，无需启动项目、安装桌面端、登录或提供模型密钥。组件数据与交互仅为固定演示，不执行真实命令、不连接 Agent、不写入业务配置。组件页提供 Preview、Code、Usage、Source；完整场景展示计划、工具、人工确认和终态。公开目录中的组件入口包含组合子部件，不代表同等数量的独立组件家族。
+
+代码保留在 Archer Harness 仓库。此目录负责独立 HTML 入口和静态构建，直接复用 `apps/desktop/renderer/src/ui/ai-ui/playground` 与 `packages/ui`，不维护第二套组件实现。展示站当前沿用桌面主题与样式入口，尚未提供独立 npm 接入方案。第三方来源和许可见 [UI 来源说明](../../packages/ui/THIRD_PARTY.md) 与 [官方样板来源](../desktop/renderer/src/ui/ai-ui/playground/reference/README.md)。
+
+## 本地运行与验证
+
+在仓库根目录执行：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dev:ui-docs
+```
+
+打开 `http://127.0.0.1:5174/`。已有桌面开发入口 `/agent-ui.html` 继续可用。
+
+```bash
+pnpm build:ui-docs
+pnpm --filter @archer/ui-docs preview
+pnpm exec vitest run tests/ai-ui --maxWorkers=2
+```
+
+构建产物仅位于 `apps/ui-docs/dist`，包含首页、官方对照 iframe 与静态资源，不包含桌面主进程、preload、后端及本机数据；构建不会清空 Desktop 产物。使用相对资源路径与 hash 导航，支持 GitHub Pages 仓库子路径和直接打开组件链接，例如 `#/ai/plan`。浏览器验收应覆盖搜索、状态切换、代码页签、官方对照 iframe、明暗切换以及窄屏。
+
+## GitHub Pages 发布
+
+`.github/workflows/ui-pages.yml` 在相关文件合入 `main` 后独立构建并部署，也支持从 Actions 手动运行。首次启用需在仓库 Settings → Pages 将 Source 设为 GitHub Actions。工作流只上传展示站的 `dist`，构建使用只读仓库权限；部署 Job 使用 Pages 写入与 OIDC 权限，目标为 `github-pages` 环境，不需要额外密钥。
+
+访问地址由 GitHub Pages 部署返回；仓库名或所有者变更时需同步公开链接。部署失败可以在 Actions 的 Archer UI Pages 任务查看原因；同一时刻只保留一次发布，后续提交替换尚未完成的发布。

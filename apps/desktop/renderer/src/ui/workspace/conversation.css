@@ -1009,31 +1009,6 @@
   color: var(--muted);
   transition: transform var(--motion-feedback) ease;
 }
-/* 终态计划复用 Plan。外框不另加标题底，标题行保持控件高度。 */
-.turn-outcome-plan.archer-plan {
-  overflow: hidden;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-}
-.turn-outcome-plan .ui-plan-trigger {
-  min-height: var(--control-height);
-  padding: 0 var(--space-3);
-  border-radius: 0;
-  background: transparent;
-}
-.turn-outcome-plan .ui-plan-trigger:hover {
-  background: var(--surface-hover);
-}
-.turn-outcome-plan .ui-plan-trigger > .ui-trace-chevron {
-  margin-left: auto;
-}
-.turn-outcome-plan .ui-trace-collapsible-content-inner.ui-plan-content {
-  margin: 0;
-  padding: 0 var(--space-3) var(--space-2);
-  border-inline-start: 0;
-}
-
 .turn-outcome-chip[aria-expanded="true"] .turn-outcome-chip-chevron {
   transform: rotate(90deg);
 }

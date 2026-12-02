@@ -1,0 +1,53 @@
+name: Archer UI Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/ui-docs/**'
+      - 'apps/desktop/renderer/**'
+      - 'packages/ui/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/ui-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: archer-ui-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+          cache: pnpm
+      - name: 安装展示站依赖
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: 构建 Archer UI
+        run: pnpm build:ui-docs
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: apps/ui-docs/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 发布公开展示站
+        id: deployment
+        uses: actions/deploy-pages@v4

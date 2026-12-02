@@ -12,6 +12,7 @@ export default function Example({ state = 'pending' }: { state?: string }) {
       <Plan
         title="计划：核对当前对话"
         defaultOpen
+        explanation="已核对会话记录与设计文档，步骤进度来自模型提交的计划声明；具体执行结果以工具记录为准。"
         steps={[
           {
             id: 'locate',

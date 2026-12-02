@@ -395,3 +395,13 @@ it('图片附件提供独立键盘预览入口，普通文件不提供图片预�
   expect(file).toContain('aria-label="移除example"');
   expect(file).toContain('class="ui-prompt-attachment-name"');
 });
+
+it('计划更新说明默认收起且没有说明时不展示入口', () => {
+  const props = { title: '核对展示', steps: [], defaultOpen: true };
+  const html = renderToStaticMarkup(
+    createElement(Plan, { ...props, explanation: '保留模型更新原因' }),
+  );
+  expect(html).toContain('更新说明');
+  expect(html).toContain('aria-expanded="false"');
+  expect(renderToStaticMarkup(createElement(Plan, props))).not.toContain('更新说明');
+});
