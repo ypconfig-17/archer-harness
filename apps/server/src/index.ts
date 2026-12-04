@@ -1,3 +1,4 @@
+import { workspaceMemoryProvider } from '@archer/memory';
 import { createSkillLibrary } from './skill-library.js';
 /**
  * Archer Harness — Server 入口
@@ -45,9 +46,10 @@ async function main(): Promise<void> {
     providers: [
       toolsProvider(),
       historyProvider(),
+      workspaceMemoryProvider({ directory: path.join(dataDir, 'memory'), namespace: 'archer' }),
       shellProvider(),
       projectContextProvider(),
-      skillsProvider({ roots: defaultSkillsRoots(dataDir) }),
+      { id: 'skills', create: () => skillsProvider({ roots: defaultSkillsRoots(dataDir) }) },
       journalProvider(dataDir),
       createSubagentProvider({ camp: () => camp, scope: { readOnlyTools: true } }),
       modelSettings.definition,
@@ -76,9 +78,12 @@ async function main(): Promise<void> {
   try {
     app = await buildServer({
       archer,
+      memoryProviderId: 'memory',
       modelSettings,
       recoveryRecords,
-      skillLibrary: createSkillLibrary(defaultSkillsRoots(dataDir)),
+      skillLibrary: createSkillLibrary(defaultSkillsRoots(dataDir), () =>
+        camp.refreshProvider('skills'),
+      ),
       token,
       logger: { level: process.env.LOG_LEVEL ?? 'info' },
     });

@@ -17,6 +17,7 @@ import { registerErrorHandler } from './error-handler.js';
 import { registerAgentRoutes } from './routes/agents.js';
 import { registerEventsSseRoute } from './routes/events-sse.js';
 import { registerHealthRoute } from './routes/health.js';
+import { registerMemoryRoutes } from './routes/memory.js';
 import { registerSkillRoutes } from './routes/skills.js';
 import { registerWorkspaceGitRoute } from './routes/workspace-git.js';
 import { registerWorkspaceFilesRoute } from './routes/workspace-files.js';
@@ -25,6 +26,8 @@ export interface ServerOptions {
   archer: Archer;
   modelSettings?: ModelSettingsService;
   skillLibrary?: SkillLibrary;
+  /** 显式选择供宿主管理的作用域记忆 Provider。 */
+  memoryProviderId?: string;
   /** 启动恢复诊断，不参与会话事实或调度。 */
   recoveryRecords?: RecoveryRecords;
   token?: string;
@@ -81,6 +84,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   });
   app.get('/api/providers', { preHandler: auth }, async () => options.archer.camp.providers());
   registerSkillRoutes(app, { archer: options.archer, auth, library: options.skillLibrary });
+  registerMemoryRoutes(app, { archer: options.archer, auth, providerId: options.memoryProviderId });
   registerWorkspaceGitRoute(app, { archer: options.archer, auth });
   registerWorkspaceFilesRoute(app, { archer: options.archer, auth });
   registerAgentRoutes(app, { archer: options.archer, auth });

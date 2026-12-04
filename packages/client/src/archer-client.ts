@@ -5,6 +5,15 @@
  */
 
 import type {
+  MemoryScope,
+  MemoryForgetInput,
+  MemoryKind,
+  MemoryMutateResult,
+  MemoryRecallResult,
+  MemoryReadResult,
+  MemoryRememberInput,
+  MemoryRememberResult,
+  MemoryRevise,
   ModelSettings,
   ModelSettingsUpdate,
   Agent,
@@ -50,17 +59,88 @@ export class ArcherClient implements AgentManager {
     this.http = new HttpClient(options);
   }
 
+  recallMemory(
+    agentId: string,
+    scope: MemoryScope,
+    query = '',
+    options?: { kind?: MemoryKind; includeInvalidated?: boolean; includeFaded?: boolean },
+  ): Promise<MemoryRecallResult> {
+    const params = new URLSearchParams({ scope, query, limit: '20' });
+    if (options?.kind) params.set('kind', options.kind);
+    if (options?.includeInvalidated !== undefined) {
+      params.set('includeInvalidated', String(options.includeInvalidated));
+    }
+    if (options?.includeFaded !== undefined) {
+      params.set('includeFaded', String(options.includeFaded));
+    }
+    return this.http.request(`/api/agents/${encodeURIComponent(agentId)}/memory?${params}`);
+  }
+
+  readMemory(agentId: string, scope: MemoryScope, id: string): Promise<MemoryReadResult> {
+    return this.http.request(
+      `/api/agents/${encodeURIComponent(agentId)}/memory/${encodeURIComponent(id)}?${new URLSearchParams({ scope })}`,
+    );
+  }
+
+  rememberMemory(
+    agentId: string,
+    scope: MemoryScope,
+    input: Omit<MemoryRememberInput, 'origins'>,
+  ): Promise<MemoryRememberResult> {
+    return this.http.request(`/api/agents/${encodeURIComponent(agentId)}/memory`, {
+      method: 'POST',
+      body: JSON.stringify({ ...input, scope }),
+    });
+  }
+
+  reviseMemory(
+    agentId: string,
+    scope: MemoryScope,
+    id: string,
+    input: Omit<MemoryRevise, 'id' | 'origins'>,
+  ): Promise<MemoryMutateResult> {
+    return this.http.request(
+      `/api/agents/${encodeURIComponent(agentId)}/memory/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ ...input, scope }),
+      },
+    );
+  }
+
+  forgetMemory(
+    agentId: string,
+    scope: MemoryScope,
+    id: string,
+    input: Omit<MemoryForgetInput, 'id'>,
+  ): Promise<MemoryMutateResult> {
+    return this.http.request(
+      `/api/agents/${encodeURIComponent(agentId)}/memory/${encodeURIComponent(id)}/forget`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ ...input, scope }),
+      },
+    );
+  }
+
   skillLibrary(): Promise<{ canAdd: boolean }> {
     return this.http.request('/api/skills/library');
   }
 
-  addSkill(
-    content: string,
-  ): Promise<{ name: string; path: string; activation: 'restart-required' }> {
+  addSkill(content: string): Promise<{
+    name: string;
+    path: string;
+    activation: 'active' | 'refresh-failed';
+    error?: string;
+  }> {
     return this.http.request('/api/skills/library', {
       method: 'POST',
       body: JSON.stringify({ content }),
     });
+  }
+
+  refreshSkills(): Promise<{ activation: 'active' }> {
+    return this.http.request('/api/skills/refresh', { method: 'POST' });
   }
 
   /** 技能预览固定到已注册引用，避免刷新后把旧选择静默换成新实现。 */

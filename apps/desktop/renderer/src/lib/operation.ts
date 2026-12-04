@@ -147,11 +147,50 @@ export function operationSummary(entry: EffectEntry): {
       entry.end?.type === 'effect.completed' && entry.end.data.effectType === 'CALL'
         ? record(entry.end.data.result.value)
         : {};
-    const childId = string(completedValue.agentId);
+    // 成功结果和失败事实共用统计投影；父调用状态仍由原始结束事实决定。
+    const failedDetails =
+      entry.end?.type === 'effect.failed' ? record(entry.end.data.error.details) : {};
+    const result = entry.end?.type === 'effect.failed' ? failedDetails : completedValue;
+    const childId = string(result.agentId);
+    const stats = record(result.stats);
+    const usage = record(stats.usage);
+    const details: string[] = [];
+    if (childId) details.push(`子会话 ${childId}`);
+    if (typeof stats.status === 'string') {
+      const labels: Record<string, string> = {
+        completed: '已完成',
+        failed: '已失败',
+        cancelled: '已取消',
+        incomplete: '结束未确认',
+      };
+      details.push(labels[stats.status] ?? stats.status);
+    }
+    if (typeof stats.durationMs === 'number') details.push(durationText(stats.durationMs));
+    if (typeof stats.inferenceSteps === 'number') details.push(`${stats.inferenceSteps} 次推理`);
+    if (typeof stats.toolCalls === 'number') details.push(`${stats.toolCalls} 次工具调用`);
+    if (
+      typeof usage.reportedRequests === 'number' &&
+      usage.reportedRequests > 0 &&
+      typeof usage.promptTokens === 'number' &&
+      typeof usage.completionTokens === 'number'
+    ) {
+      details.push(`已报告 Token ${usage.promptTokens + usage.completionTokens}`);
+    }
+    if (typeof usage.unknownRequests === 'number' && usage.unknownRequests > 0)
+      details.push(`${usage.unknownRequests} 次用量未知`);
+    if (typeof stats.stopReason === 'string') {
+      const reasons: Record<string, string> = {
+        done: '任务结束',
+        respond: '已答复',
+        cancelled: '已取消',
+        unconfirmed: '尚未确认',
+      };
+      details.push(`结束原因：${reasons[stats.stopReason] ?? stats.stopReason}`);
+    }
     return {
       title: '子 Agent 任务',
       target: task,
-      ...(childId ? { detail: `子会话 ${childId}` } : {}),
+      ...(details.length ? { detail: details.join(' · ') } : {}),
     };
   }
   const path = string(payload.path) ?? capabilityLabel(effect.target);

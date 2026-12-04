@@ -68,6 +68,9 @@ importers:
       '@archer/inference-pi':
         specifier: workspace:*
         version: link:../../packages/inference-pi
+      '@archer/memory':
+        specifier: workspace:*
+        version: link:../../packages/memory
       '@archer/providers':
         specifier: workspace:*
         version: link:../../packages/providers
@@ -196,6 +199,9 @@ importers:
       '@archer/inference-pi':
         specifier: workspace:*
         version: link:../../packages/inference-pi
+      '@archer/memory':
+        specifier: workspace:*
+        version: link:../../packages/memory
       '@archer/providers':
         specifier: workspace:*
         version: link:../../packages/providers

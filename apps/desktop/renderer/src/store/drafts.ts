@@ -20,6 +20,14 @@ export function clearSessionDraft(agentId: string): void {
   useDrafts.getState().setDraft(`agent:${agentId}`, '');
 }
 
+/** 阅读面追加引用时保留已有输入；不发起请求，不改变提交和权限状态。 */
+export function appendSessionDraft(agentId: string, reference: string): void {
+  const state = useDrafts.getState();
+  const key = `agent:${agentId}`;
+  const existing = state.drafts[key] ?? '';
+  state.setDraft(key, existing ? `${existing}\n\n${reference}` : reference);
+}
+
 export function useDraft(key: string): [string, (value: string) => void] {
   const value = useDrafts((state) => state.drafts[key] ?? '');
   const update = useDrafts((state) => state.setDraft);

@@ -1,3 +1,4 @@
+import { workspaceMemoryProvider } from '@archer/memory';
 import { historyProvider } from '@archer/providers';
 /** 本地装配 Camp 与 Archer；远程模式只使用公开客户端。 */
 import * as path from 'node:path';
@@ -43,6 +44,7 @@ export async function createCliRuntime(selection: RuntimeSelection): Promise<Cli
     providers: [
       toolsProvider(),
       historyProvider(),
+      workspaceMemoryProvider({ directory: path.join(dataDir, 'memory'), namespace: 'archer' }),
       shellProvider(),
       projectContextProvider(),
       skillsProvider({ roots: defaultSkillsRoots(dataDir) }),

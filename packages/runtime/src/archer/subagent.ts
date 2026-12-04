@@ -148,6 +148,64 @@ function withIsolatedJournal(
   return { camp, journalRef };
 }
 
+/** 只汇总已提交事实，不保存子任务正文，也不把缺失用量当成零消耗。 */
+function observeSubagent() {
+  const stats = {
+    status: 'incomplete',
+    stopReason: 'unconfirmed',
+    durationMs: null as number | null,
+    inferenceSteps: 0,
+    inferenceRequests: 0,
+    toolCalls: 0,
+    usage: { reportedRequests: 0, unknownRequests: 0, promptTokens: 0, completionTokens: 0 },
+  };
+  let startedAt: number | undefined;
+  const calls = new Map<string, number>();
+  return {
+    stats,
+    accept(event: AgentEvent) {
+      if (event.fact.scope !== 'turn') return;
+      const fact = event.fact.event;
+      if (fact.type === 'turn.created') startedAt = fact.data.createdAt;
+      if (fact.type === 'inference.started') stats.inferenceSteps += 1;
+      if (fact.type === 'inference.requested') {
+        stats.inferenceRequests += 1;
+        stats.usage.unknownRequests += 1;
+      }
+      if (fact.type === 'inference.responded' && fact.data.result.usage) {
+        const usage = fact.data.result.usage;
+        stats.usage.reportedRequests += 1;
+        stats.usage.unknownRequests -= 1;
+        stats.usage.promptTokens += usage.promptTokens;
+        stats.usage.completionTokens += usage.completionTokens;
+      }
+      if (fact.type === 'effect.created') {
+        const effect = fact.data.effect;
+        if (effect.type === 'CALL' || effect.type === 'CALL_BATCH') {
+          calls.set(fact.data.effectId, effect.type === 'CALL' ? 1 : effect.calls.length);
+        }
+      }
+      // 按实际开始的调用计数；批次按子项数计，不把模型提出但未执行的动作计入。
+      if (fact.type === 'effect.started') stats.toolCalls += calls.get(fact.data.effectId) ?? 0;
+      if (
+        fact.type === 'turn.completed' ||
+        fact.type === 'turn.failed' ||
+        fact.type === 'turn.cancelled'
+      ) {
+        stats.status = fact.type.slice('turn.'.length);
+        stats.stopReason =
+          fact.type === 'turn.completed'
+            ? fact.data.stopReason
+            : fact.type === 'turn.failed'
+              ? fact.data.error.message
+              : (fact.data.reason ?? 'cancelled');
+        if (startedAt !== undefined)
+          stats.durationMs = Math.max(0, fact.data.completedAt - startedAt);
+      }
+    },
+  };
+}
+
 /** 创建可挂载到 Camp 的同步子 Agent 委托 Provider。 */
 export function createSubagentProvider(options: SubagentProviderOptions): Provider {
   const providerId = options.id ?? 'subagent';
@@ -211,8 +269,13 @@ export function createSubagentProvider(options: SubagentProviderOptions): Provid
               : context.workspace
             : undefined;
 
-          await childArcher.start();
+          const observation = observeSubagent();
+          let unsubscribe = () => {};
+          let failure: unknown;
+          let failed = false;
+          let output = '';
           try {
+            await childArcher.start();
             const childAgent = await childArcher.agents.create({
               id: childId,
               instructions:
@@ -221,21 +284,35 @@ export function createSubagentProvider(options: SubagentProviderOptions): Provid
                 'You are a focused sub-agent. Complete the delegated task concisely using only your available tools.',
               ...(childWorkspace ? { workspace: childWorkspace } : {}),
             });
+            unsubscribe = childAgent.subscribe(observation.accept);
             await childAgent.prompt(payload.task, {
               signal: context.signal,
               allowShell: false,
               limits: { maxInferenceSteps: options.maxInferenceSteps ?? 12 },
             });
             const snapshot = await childAgent.getState();
-            const reply =
+            output =
               [...snapshot.messages].reverse().find((m) => m.role === 'assistant')?.content ?? '';
-            return {
-              agentId: childId,
-              output: reply,
-            } satisfies JsonObject;
+          } catch (error) {
+            failed = true;
+            failure = error;
           } finally {
-            await childArcher.stop({ timeoutMs: 2_000 }).catch(() => undefined);
+            // 取消 prompt 的等待不等于子任务停止；清理完成前继续持有父 Camp 借用。
+            // 不设提前返回的等待上限，避免父调用结束后子能力仍在后台运行。
+            try {
+              await childArcher.stop();
+            } finally {
+              unsubscribe();
+            }
           }
+          if (failed) {
+            throw new ArcherError(
+              failure instanceof ArcherError ? failure.code : 'INTERNAL',
+              failure instanceof Error ? failure.message : String(failure),
+              { agentId: childId, stats: observation.stats },
+            );
+          }
+          return { agentId: childId, output, stats: observation.stats } satisfies JsonObject;
         },
       }),
     },

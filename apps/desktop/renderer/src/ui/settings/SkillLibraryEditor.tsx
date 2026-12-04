@@ -1,7 +1,7 @@
 import { Input } from '@archer/ui';
-/** 新增技能只保存宿主文件，生效时间由宿主回执表达，不伪装为已注册能力。 */
+/** 新增技能区分文件保存与声明发布；失败后只重试刷新。 */
 import { useEffect, useRef, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { client } from '../../lib/api';
 import { Button, ConfirmDialog, FormField, Textarea } from '@archer/ui';
 import { Icon } from '@archer/ui';
@@ -25,7 +25,17 @@ export function SkillLibraryEditor({
   const [fileError, setFileError] = useState('');
   const [confirmBack, setConfirmBack] = useState(false);
   const dirty = !!(name || description || body || document);
-  const save = useMutation({ mutationFn: (content: string) => client.addSkill(content) });
+  const queries = useQueryClient();
+  const invalidate = () => queries.invalidateQueries({ queryKey: ['providers'] });
+  const save = useMutation({
+    mutationFn: (content: string) => client.addSkill(content),
+    onSuccess: () => invalidate(),
+  });
+  const refresh = useMutation({
+    mutationFn: () => client.refreshSkills(),
+    onSuccess: () => invalidate(),
+  });
+  const active = save.data?.activation === 'active' || refresh.isSuccess;
   return (
     <section className="skill-library-editor">
       <nav className="provider-browser-breadcrumb" aria-label="技能编辑路径">
@@ -63,9 +73,24 @@ export function SkillLibraryEditor({
       </header>
       {save.data ? (
         <div className="skill-editor-result" role="status">
-          <h4>{save.data.name} 已保存 · 待重启加载</h4>
+          <h4>
+            {save.data.name} 已保存 · {active ? '已生效' : '尚未生效'}
+          </h4>
           <p className="provider-browser-note">{save.data.path}</p>
-          <p>请在当前任务结束后自行重启应用。刷新能力列表不会加载新技能。</p>
+          {active ? (
+            <p>后续模型请求可使用新技能，无需重启应用。</p>
+          ) : (
+            <>
+              <p role="alert">{refresh.error?.message ?? save.data.error}</p>
+              <Button
+                variant="secondary"
+                disabled={refresh.isPending}
+                onClick={() => refresh.mutate()}
+              >
+                {refresh.isPending ? '正在刷新…' : '重试加载技能'}
+              </Button>
+            </>
+          )}
           <Button variant="secondary" onClick={onBack}>
             返回浏览
           </Button>
@@ -158,7 +183,7 @@ export function SkillLibraryEditor({
           <footer className="skill-editor-footer">
             <p>
               <Icon name="info" size="sm" />
-              保存到 Archer 技能目录，重启后加载。
+              保存到 Archer 技能目录，校验通过后立即生效。
             </p>
             <div>
               <Button

@@ -14,17 +14,18 @@
     "dev": "tsx src/index.ts"
   },
   "dependencies": {
+    "@archer/camp": "workspace:*",
     "@archer/client": "workspace:*",
     "@archer/contracts": "workspace:*",
     "@archer/inference-pi": "workspace:*",
+    "@archer/memory": "workspace:*",
+    "@archer/providers": "workspace:*",
     "@archer/runtime": "workspace:*",
+    "@archer/skills": "workspace:*",
     "@archer/storage": "workspace:*",
     "@clack/prompts": "^1.8.1",
     "commander": "^15.0.0",
-    "dotenv": "^17.2.4",
-    "@archer/providers": "workspace:*",
-    "@archer/skills": "workspace:*",
-    "@archer/camp": "workspace:*"
+    "dotenv": "^17.2.4"
   },
   "devDependencies": {
     "tsx": "^4.23.15"

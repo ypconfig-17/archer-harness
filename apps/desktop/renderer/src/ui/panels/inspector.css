@@ -825,3 +825,95 @@
   height: auto;
   white-space: normal;
 }
+
+/* 记忆复用现有工作台与单一滚动原语，正文和来源保持同一阅读层。 */
+.memory-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.memory-toolbar,
+.memory-content {
+  padding: var(--space-3);
+}
+.memory-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--border-soft);
+}
+.memory-toolbar p,
+.memory-content p {
+  margin: 0;
+  font: var(--type-ui);
+  overflow-wrap: anywhere;
+}
+.memory-scroll {
+  flex: 1;
+  min-height: 0;
+}
+.memory-content,
+.memory-content form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.memory-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.memory-record {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.memory-record small,
+.memory-source {
+  color: var(--muted);
+  font: var(--type-caption);
+}
+.memory-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-top: 1px solid var(--border-soft);
+  padding-top: var(--space-3);
+}
+.memory-detail h3 {
+  margin: 0;
+  font: var(--type-ui);
+}
+.memory-text {
+  white-space: pre-wrap;
+}
+
+.memory-scope {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.memory-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.memory-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font: var(--type-caption);
+  color: var(--muted);
+}

@@ -80,8 +80,10 @@ Contract 声明版本、可序列化元数据和进程内接口。Provider 通�
 ![Archer 设置中的能力来源页，按 Provider 显示工具、技能、子 Agent、推理准备、推理和日志能力。](showcase/images/desktop-capability-sources.jpg)
 
 - **能力来源观测**：桌面端「设置 → 能力来源」只读展示当前宿主已接入的 Provider、能力数量与用途，区分「已声明」与「当次已授权」。
-- **本地技能发现与加载**：CLI 与 Server 启动时扫描 `~/.agents/skills` 与 `<HARNESS_DATA_DIR>/skills`，每个子目录放置一个 `SKILL.md` 及可选的 `references/`、`scripts/`、`assets/`。对话中可直接点名使用技能（如「用 code-review 技能审查这次改动」），模型按需加载正文；在桌面端新建或导入技能后，重启即可生效。
+- **本地技能**：从 `~/.agents/skills` 与 `<HARNESS_DATA_DIR>/skills` 加载技能包，模型按需读取正文。桌面创建、导入或显式刷新后，无需重启即可用于后续请求；发布失败保留文件和当前声明，支持修复后重试。[使用与边界](showcase/daily-use.md#技能保存与刷新)。
 - **固定引用与热刷新保护**：模型按 Function Calling 名称发起调用，Runtime 将其绑定到含 Provider ID、能力 ID、Contract ID 和来源 revision 的 `CapabilityRef`。执行与恢复沿用该引用，原来源失效时明确阻塞。Camp 刷新 Provider 时先初始化候选实例，成功后才发布新声明，旧实例在已有借用排空后释放。 [能力引用与执行边界](showcase/architecture.md#能力引用与执行边界) · [刷新与借用导读](showcase/architecture.md#刷新时保持已有调用可用)
+
+日常功能还包括个人/项目记忆的显式保存、检索与来源查看，以及从文件、历史审阅或 Git 差异加入后续修改和验证草稿；都复用现有能力与任务流程。详见 [日常使用指南](showcase/daily-use.md)。
 
 ## 文件写入中断后的恢复验证
 
@@ -149,10 +151,7 @@ pnpm build
 pnpm dev:desktop
 ```
 
-- 桌面开发模式会热更新渲染进程。修改桌面主进程、preload 或内置 Server 接口后，完全退出 Archer 并重新运行 `pnpm dev:desktop`；内置服务目录由后端接口返回，未重启时「添加模型服务」里不会出现内置服务。
-- 首次启动若未配置模型服务，可在「设置 → 模型设置」点击「添加模型服务」，选择内置服务（协议与地址由目录提供）或自定义服务（自行填写协议、地址和模型 ID）。使用桌面内置服务时可将 API Key 存入本机系统加密存储；连接独立服务时填写服务端的密钥环境变量名。添加只创建草稿，仍需保存模型设置后生效。
-- 内置目录支持搜索，已添加的服务不再出现；全部添加与搜索无匹配分别提示。弹窗仅正文滚动，切换到目录时聚焦搜索，返回时聚焦服务选项；服务列表与详情切换时回到正文顶部。
-- 保存模型设置后，新 Turn 使用新配置，进行中的 Turn 保持原版本；进程内通过 `camp.resolve(ref, contract)` 固定同一版本的引用、元数据与实现。
+首次使用在「设置 → 模型设置」添加并保存模型服务。桌面内置服务支持本机系统加密密钥存储，独立服务使用密钥环境变量。新 Turn 使用保存后的配置，运行中 Turn 保持原版本。开发时修改主进程、preload 或 Server 后需完整重启；操作细节见 [模型设置](showcase/daily-use.md#模型设置)。
 
 ### 2. 启动独立服务（HTTP/SSE Server）
 
@@ -176,13 +175,11 @@ pnpm cli agents --remote http://127.0.0.1:3000
 
 还提供 `send <agentId> [task...]`、`turns <agentId>`、`show <agentId>`、`follow <agentId> <turnId>`、`abort <agentId> [turnId]` 与 `providers` 等子命令，与桌面端共享同一套 Agent / Turn 协议与 SSE 事件流。
 
-对话中的工具波标题（例如「修改文件」）表示调用动作；是否成功以具体调用结果为准。失败与结果未知保留独立提示，不由动作标题推断外部副作用已完成。
-
 桌面打包：[Windows / macOS 指南](docs/guides/desktop-packaging.md)。
 
 ## 开发与验证
 
-桌面对话回归可运行 `pnpm exec vitest run tests/desktop/renderer/execution-timeline.test.ts tests/desktop/renderer/model-service-add.test.ts tests/desktop/renderer/diff-layout.test.ts --maxWorkers=2`。时间线测试保留真实代码预览渲染，并检查展开后的正文；JSDOM 中的 `ResizeObserver` 与 `getAnimations` 仅补齐接口，不代表真实布局验证。
+桌面回归范围与 JSDOM 验证边界见 [验证说明](showcase/daily-use.md#验证)。
 
 ```bash
 pnpm typecheck

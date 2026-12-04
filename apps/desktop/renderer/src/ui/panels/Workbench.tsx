@@ -10,6 +10,7 @@ const TITLES: Record<WorkbenchView, string> = {
   workspace: '工作区',
   activity: '活动',
   overview: '会话概览',
+  memory: '记忆',
 };
 
 const ICONS: Record<WorkbenchView, IconName> = {
@@ -19,6 +20,7 @@ const ICONS: Record<WorkbenchView, IconName> = {
   workspace: 'git-branch',
   activity: 'list',
   overview: 'info',
+  memory: 'brain',
 };
 
 export function Workbench({

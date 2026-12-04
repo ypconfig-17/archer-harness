@@ -2121,6 +2121,17 @@
         (var(--artwork-top) + var(--artwork-row) * var(--artwork-step-y))
     );
 }
+.resource-artwork-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none !important;
+  width: var(--provider-card-icon-size);
+  height: var(--provider-card-icon-size);
+  border-radius: var(--radius-control);
+  background: var(--hover);
+  color: var(--foreground);
+}
 /* 官方 Item 只给链接行加 hover；Archer 的行多渲染为 button。 */
 .provider-capability-card:hover,
 .provider-browser-card:hover,
@@ -2141,6 +2152,7 @@
 
 .skill-library-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
   margin-bottom: var(--space-3);

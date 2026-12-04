@@ -1,7 +1,9 @@
+import { FileTaskMenu, type FileTaskProps } from './FileTaskMenu';
 /** 变更工作区只读取工具确认的历史内容，不读取或推测当前磁盘状态。 */
 import { useEffect, useId, useMemo, useState } from 'react';
 import { diffLines } from 'diff';
 import type { EffectEntry } from '../../lib/conversation';
+import { fileChange } from '../../lib/operation';
 import { taskChanges } from '../../lib/task-insights';
 import { CodeBlockCopyButton, HistoricalDiff, Icon, SearchInput } from '@archer/ui';
 import { useReviewScroll } from '../../hooks/use-review-scroll';
@@ -11,11 +13,13 @@ import { FileTreeToggle } from './FileTreeToggle';
 import { FileBreadcrumb, FileReaderLayout } from './FileReaderLayout';
 
 export function ChangesPanel({
+  onFileTask,
+  fileTaskDisabled,
   entries,
   hasEarlier,
   initialFile,
   initialTreeOpen = !initialFile,
-}: {
+}: FileTaskProps & {
   entries: readonly EffectEntry[];
   hasEarlier: boolean;
   /** 对话中的文件行传入；对象身份每次点击都会更新，便于重新定位同一文件。 */
@@ -66,6 +70,11 @@ export function ChangesPanel({
   const tree = changeTree(visible.map((file) => file.path));
   // 不连续的片段只采用最新快照，不拼接出没有记录的净差异。
   const latest = selected?.segments.at(-1);
+  // 交接只引用真实的最新写入调用，让模型可按 callId 重读历史，不附带整份旧文件。
+  const latestCall = [...entries]
+    .reverse()
+    .find((entry) => entry.effect?.type === 'CALL' && fileChange(entry)?.path === selected?.path);
+  const callId = latestCall?.effect?.type === 'CALL' ? latestCall.effect.toolCallId : undefined;
   const selectFile = (path: string) => {
     setSelection({ turnId: turnId!, path });
   };
@@ -97,6 +106,18 @@ export function ChangesPanel({
             value={latest.after}
             size="icon-sm"
             title="复制文件内容"
+          />
+        )}
+        {selected && (
+          <FileTaskMenu
+            fileTaskDisabled={fileTaskDisabled}
+            onFileTask={onFileTask}
+            reference={{
+              path: selected.path,
+              source: 'review',
+              turnId: latestCall?.turnId ?? turnId,
+              ...(callId ? { callId } : {}),
+            }}
           />
         )}
         <FileTreeToggle
