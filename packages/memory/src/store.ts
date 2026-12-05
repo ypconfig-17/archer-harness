@@ -39,6 +39,7 @@ interface RememberEvent {
   origins: ExperienceRef[];
   context?: string;
   pinned: boolean;
+  cognitionToken?: string | null;
   ts: number;
 }
 
@@ -190,6 +191,7 @@ export function normalizeRemember(input: {
   origins?: readonly ExperienceRef[];
   context?: string;
   pinned?: boolean;
+  cognitionToken?: string | null;
 }): MemoryRemember {
   const candidate = {
     id: input.id,
@@ -214,6 +216,14 @@ export function normalizeRemember(input: {
   if (candidate.context !== undefined && !candidate.context.trim()) {
     throw new OperationRejected('Memory context must not be blank.', 'INVALID_ARGUMENT');
   }
+  const token = input.cognitionToken;
+  if (
+    token !== undefined &&
+    token !== null &&
+    (typeof token !== 'string' || !token.length || token.length > 16_384)
+  ) {
+    throw new OperationRejected('Memory cognitionToken is invalid.', 'INVALID_ARGUMENT');
+  }
   return {
     id: candidate.id,
     ...(candidate.operationId !== undefined ? { operationId: candidate.operationId } : {}),
@@ -224,6 +234,7 @@ export function normalizeRemember(input: {
     origins: normalizeOrigins(candidate.origins),
     ...(candidate.context !== undefined ? { context: candidate.context.trim() } : {}),
     pinned: candidate.pinned ?? false,
+    ...(token !== undefined ? { cognitionToken: token } : {}),
   };
 }
 
@@ -369,6 +380,7 @@ function applyEvent(projection: StoreProjection, event: MemoryEvent, fromLog: bo
       recallHistory: { count: 0 },
       createdAt: event.ts,
       updatedAt: event.ts,
+      ...(event.cognitionToken !== undefined ? { cognitionToken: event.cognitionToken } : {}),
     };
     const snapshot = cloneTrace(trace);
     const fingerprint = rememberFingerprint({
@@ -519,6 +531,7 @@ function parseLogEvent(line: string, expectedSeq: number): MemoryEvent {
       'origins',
       'context',
       'pinned',
+      'cognitionToken',
       'ts',
     ]);
     if (
@@ -541,6 +554,9 @@ function parseLogEvent(line: string, expectedSeq: number): MemoryEvent {
         origins: raw.origins as ExperienceRef[],
         ...(raw.context !== undefined ? { context: raw.context as string } : {}),
         pinned: raw.pinned,
+        ...(raw.cognitionToken !== undefined
+          ? { cognitionToken: raw.cognitionToken as string | null }
+          : {}),
       });
       if (canonicalJson(normalized.tags) !== canonicalJson(raw.tags)) {
         corrupt('Memory journal tags are not normalized.');
@@ -566,6 +582,7 @@ function parseLogEvent(line: string, expectedSeq: number): MemoryEvent {
       'origins',
       'context',
       'pinned',
+      'cognitionToken',
       'ts',
     ]);
     if (Object.keys(raw).some((key) => !allowed.has(key))) {

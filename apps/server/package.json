@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@archer/camp": "workspace:*",
+    "@archer/cognition": "workspace:*",
     "@archer/contracts": "workspace:*",
     "@archer/inference-pi": "workspace:*",
     "@archer/memory": "workspace:*",

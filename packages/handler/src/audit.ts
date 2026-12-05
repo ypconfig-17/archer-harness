@@ -1,26 +1,31 @@
-import type { EffectExecutionRecord, EffectMiddleware } from './pipeline.js';
+/** 审计观测：只读记录 Effect 执行耗时与状态，遥测异常不得影响主流程。 */
+import type { Effect } from '@archer/contracts';
+import type { SessionEffectOutcome } from '@archer/agent';
+import type { EffectExecutionRecord, HandlerContext } from './pipeline.js';
 
-/**
- * 把 handler 的执行结果交给观测回调。
- * @param sink - 调用方提供的遥测入口；不得在其中写入事件日志。
- * @returns 不改变执行结果的中间件。
- */
-export function withAudit(sink: (record: EffectExecutionRecord) => void): EffectMiddleware {
-  return (next) => async (effect, context) => {
-    const startedAt = context.now();
-    const outcome = await next(effect, context);
-    try {
-      sink({
-        agentId: context.agentId,
-        turnId: context.turnId,
-        effectId: context.effectId,
-        type: effect.type,
-        status: outcome?.status ?? 'abandoned',
-        durationMs: Math.max(0, context.now() - startedAt),
-      });
-    } catch {
-      // 遥测失败不得影响已完成的执行事实
-    }
-    return outcome;
-  };
+export function recordEffectAudit(params: {
+  readonly effect: Effect;
+  readonly context: HandlerContext;
+  readonly outcome: SessionEffectOutcome | null;
+  readonly startedAt: number;
+  readonly sink?: (record: EffectExecutionRecord) => void;
+}): void {
+  const { effect, context, outcome, startedAt, sink } = params;
+  if (!sink) return;
+  try {
+    sink({
+      agentId: context.agentId,
+      turnId: context.turnId,
+      effectId: context.effectId,
+      type: effect.type,
+      status: outcome?.status ?? 'abandoned',
+      durationMs: Math.max(0, context.now() - startedAt),
+    });
+  } catch (error) {
+    context.logger?.warn('[Audit] 遥测回调执行异常（已隔离）', {
+      agentId: context.agentId,
+      effectId: context.effectId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }

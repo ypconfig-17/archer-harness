@@ -1,11 +1,20 @@
-/** 参数、交互形态和 Shell 准入由 Runtime 固定保证，Provider 不接管决策。 */
-import { validateInput } from '@archer/contracts';
-import type { EffectMiddleware } from './pipeline.js';
-export const withAuthorization: EffectMiddleware = (next) => async (effect, context) => {
-  const reject = (code: string, message: string) => ({
-    status: 'failed' as const,
+/** 参数、交互形态和 Shell 准入由线性管线固定保证，Provider 不接管决策。 */
+import { validateInput, type Effect } from '@archer/contracts';
+import type { SessionEffectOutcome } from '@archer/agent';
+import type { HandlerContext } from './pipeline.js';
+
+function reject(code: string, message: string): SessionEffectOutcome {
+  return {
+    status: 'failed',
     error: { code, message },
-  });
+  };
+}
+
+/** 校验 Effect 是否满足执行授权；返回 null 表示通过，否则返回确定失败结果。 */
+export function authorizeEffect(
+  effect: Effect,
+  context: HandlerContext,
+): SessionEffectOutcome | null {
   if (effect.type === 'CALL_BATCH') {
     for (let i = 0; i < effect.calls.length; i += 1) {
       const error = context.batchErrors?.[i];
@@ -23,20 +32,24 @@ export const withAuthorization: EffectMiddleware = (next) => async (effect, cont
         return reject('PERMISSION_DENIED', 'Capability requires a separate CALL.');
       }
     }
-    return next(effect, context);
+    return null;
   }
-  if (effect.type !== 'CALL') return next(effect, context);
+
+  if (effect.type !== 'CALL') return null;
   if (context.targetError) return reject(context.targetError.code, context.targetError.message);
+
   const target = context.target;
   if (!target) return reject('EFFECT_UNSUPPORTED', 'Capability is unavailable.');
-  if (target.metadata.interaction !== effect.interaction)
+  if (target.metadata.interaction !== effect.interaction) {
     return reject('PERMISSION_DENIED', 'Interaction declaration changed.');
-  if (target.metadata.execution === 'shell' && !context.allowShell)
+  }
+  if (target.metadata.execution === 'shell' && !context.allowShell) {
     return reject('PERMISSION_DENIED', 'Shell requires explicit turn authorization.');
+  }
   try {
     validateInput(target.metadata.inputSchema, effect.input);
   } catch (error) {
     return reject('INVALID_ARGUMENT', error instanceof Error ? error.message : String(error));
   }
-  return next(effect, context);
-};
+  return null;
+}

@@ -13,6 +13,7 @@ import {
 } from '@archer/contracts';
 import type { SessionEffectOutcome } from '@archer/agent';
 import type { EffectTarget, HandlerContext } from './pipeline.js';
+import { runAfterCallHooks, runBeforeCallHooks } from './call-hook.js';
 import { abortedOutcome, elapsedMs, toErrorData, unknownSideEffect } from './outcome.js';
 
 async function invokeTarget(
@@ -71,6 +72,53 @@ async function invokeTarget(
   });
 }
 
+/** 执行单次能力调用，并在前后串行织入 CallHook。 */
+async function executeCallWithHooks(
+  effect: CallEffect,
+  target: EffectTarget,
+  callId: string,
+  context: HandlerContext,
+): Promise<CallResult> {
+  const hooks = context.callHooks ?? [];
+  if (hooks.length === 0) {
+    return invokeTarget(target, effect.input, context);
+  }
+
+  const before = await runBeforeCallHooks({
+    hooks,
+    callId,
+    effect,
+    target,
+    initialInput: effect.input,
+    context,
+  });
+
+  if (before.action === 'skip') {
+    await runAfterCallHooks({
+      hooks,
+      callId,
+      effect,
+      target,
+      input: before.input,
+      result: before.result,
+      context,
+    });
+    return before.result;
+  }
+
+  const result = await invokeTarget(target, before.input, context);
+  await runAfterCallHooks({
+    hooks,
+    callId,
+    effect,
+    target,
+    input: before.input,
+    result,
+    context,
+  });
+  return result;
+}
+
 /** 能力调用失败按声明的执行语义归类，写入窗口异常保留未知。 */
 export async function call(
   effect: CallEffect,
@@ -79,8 +127,9 @@ export async function call(
   if (context.signal.aborted) return abortedOutcome(context);
   const startedAt = context.now();
   const target = context.target!;
+  const callId = effect.toolCallId ?? context.effectId;
   try {
-    const result = await invokeTarget(target, effect.input, context);
+    const result = await executeCallWithHooks(effect, target, callId, context);
     return { status: 'completed', result, durationMs: elapsedMs(startedAt, context) };
   } catch (error) {
     if (context.signal.aborted && context.isStopping()) return null;
@@ -126,7 +175,15 @@ export async function callBatch(
         };
       }
       try {
-        const result = await invokeTarget(target, item.input, context);
+        const itemEffect: CallEffect = {
+          type: 'CALL',
+          target: item.target,
+          input: item.input,
+          ...(item.toolCallId ? { toolCallId: item.toolCallId } : {}),
+          ...(item.toolName ? { toolName: item.toolName } : {}),
+        };
+        const callId = item.toolCallId ?? `${context.effectId}:${index}`;
+        const result = await executeCallWithHooks(itemEffect, target, callId, context);
         return { status: 'completed', result };
       } catch (error) {
         if (context.signal.aborted && context.isStopping()) {

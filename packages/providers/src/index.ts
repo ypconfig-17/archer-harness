@@ -7,3 +7,4 @@ export * from './shell-sandbox.js';
 export * from './tools.js';
 export * from './project-context.js';
 export * from './history.js';
+export * from './cognition/index.js';

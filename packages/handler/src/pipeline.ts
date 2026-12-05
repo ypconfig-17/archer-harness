@@ -20,6 +20,12 @@ import type {
   InferEffect,
   InferResult,
 } from '@archer/contracts';
+import type { CallHook, CallHookLogger } from './call-hook.js';
+import type { CognitionGatePort } from './cognition.js';
+import { authorizeEffect } from './authorization.js';
+import { recordEffectAudit } from './audit.js';
+import { call, callBatch } from './call.js';
+import { executeInference } from './inference-pipeline.js';
 import type {
   SessionEffectOutcome,
   SessionInferenceRequest,
@@ -89,6 +95,9 @@ export interface HandlerContext {
   readonly files?: FileAccess;
   readonly workspace?: Workspace;
   readonly prepare: (request: Preparation) => Promise<JsonValue>;
+  readonly cognition?: CognitionGatePort;
+  readonly callHooks?: readonly CallHook[];
+  readonly logger?: CallHookLogger;
   readonly target: EffectTarget | null;
   readonly targetError: KernelError | null;
   readonly batchTargets?: readonly (EffectTarget | null)[];
@@ -103,59 +112,53 @@ export interface HandlerContext {
 /**
  * 一次 Effect 执行的结果。
  *
- * null 表示人工等待或停止流程未产生收束结果，Runtime 不得提交完成事实。
+ * null 表示停止期间中止且结果未知，Runtime 不得提交完成事实。
  */
 export type EffectHandler = (
   effect: Effect,
   context: HandlerContext,
 ) => Promise<SessionEffectOutcome | null>;
 
-/** Handler 包装；可靠执行包装由宿主固定组装，观测包装不得改写事实 */
-export type EffectMiddleware = (next: EffectHandler) => EffectHandler;
-
-/** 按 Effect 类型索引的 handler 表；新增可执行类型时必须补齐 */
-export type HandlerTable = {
-  [K in DispatchedEffectType]: (
-    effect: Extract<Effect, { type: K }>,
-    context: HandlerContext,
-  ) => Promise<SessionEffectOutcome | null>;
-};
-
 /**
- * 从右到左组合中间件，最外层先执行。
- * @param handler - 管线末端的能力 handler。
- * @param middlewares - 按进入顺序声明的包装器；Runtime 的固定装配见 execution-pipeline.ts。
- * @returns 可直接调用的 handler。
+ * 线性执行单个 Effect：类型检查 → 授权校验 → 能力执行（INFER / CALL / CALL_BATCH）→ 审计观测。
+ * 不再使用多层洋葱中间件；提交先于执行由 Runtime 的 5 步主循环统一保证。
  */
-export function composeMiddleware(
-  handler: EffectHandler,
-  middlewares: readonly EffectMiddleware[],
-): EffectHandler {
-  return middlewares.reduceRight<EffectHandler>((next, middleware) => middleware(next), handler);
-}
+export async function executeEffect(
+  effect: Effect,
+  context: HandlerContext,
+  onEffectExecuted?: (record: import('@archer/contracts').EffectExecutionRecord) => void,
+): Promise<SessionEffectOutcome | null> {
+  const startedAt = context.now();
+  let outcome: SessionEffectOutcome | null;
 
-/**
- * 按 Effect 类型选择 handler 并套上中间件。
- * @param table - 覆盖全部可执行类型的 handler 表。
- * @param middlewares - 组合到表分发之外的中间件。
- * @returns 管线的统一入口。
- */
-export function createDispatcher(
-  table: HandlerTable,
-  middlewares: readonly EffectMiddleware[] = [],
-): EffectHandler {
-  const dispatch: EffectHandler = (effect, context) => {
-    if (!isDispatchedEffect(effect))
-      return Promise.resolve({
-        status: 'failed',
-        error: {
-          code: 'EFFECT_UNSUPPORTED',
-          message: `Effect 类型没有执行实现：${String((effect as { type: unknown }).type)}`,
-        },
-        durationMs: 0,
-      });
-    const handler = table[effect.type] as EffectHandler;
-    return handler(effect, context);
-  };
-  return composeMiddleware(dispatch, middlewares);
+  if (!isDispatchedEffect(effect)) {
+    outcome = {
+      status: 'failed',
+      error: {
+        code: 'EFFECT_UNSUPPORTED',
+        message: `Effect 类型没有执行实现：${String((effect as { type: unknown }).type)}`,
+      },
+      durationMs: 0,
+    };
+  } else {
+    const authError = authorizeEffect(effect, context);
+    if (authError) {
+      outcome = authError;
+    } else if (effect.type === 'INFER') {
+      outcome = await executeInference(effect, context);
+    } else if (effect.type === 'CALL') {
+      outcome = await call(effect, context);
+    } else {
+      outcome = await callBatch(effect, context);
+    }
+  }
+
+  recordEffectAudit({
+    effect,
+    context,
+    outcome,
+    startedAt,
+    sink: onEffectExecuted,
+  });
+  return outcome;
 }

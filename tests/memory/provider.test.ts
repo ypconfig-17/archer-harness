@@ -1,5 +1,5 @@
 /** 持久化记忆 Provider：MemoryTrace 领域契约、事件日志恢复、BM25 回忆与上下文预算边界。 */
-import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink } from 'node:fs/promises';
+import { appendFile, mkdtemp, readdir, readFile, rm, stat, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';

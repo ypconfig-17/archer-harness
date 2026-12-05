@@ -1,16 +1,15 @@
 /**
- * Effect 执行管线：组合顺序与观测扩展。
+ * 线性 Effect 执行管线：授权、审计隔离、人工挂起识别与未支持类型拒绝。
  */
 
 import { describe, expect, it } from 'vitest';
 import { defaultContextProfile } from '@archer/contracts';
 import type { Effect } from '@archer/contracts';
 import {
-  composeMiddleware,
-  withAudit,
+  authorizeEffect,
+  canSuspendHumanInteraction,
+  executeEffect,
   type EffectExecutionRecord,
-  type EffectHandler,
-  type EffectMiddleware,
   type HandlerContext,
 } from '@archer/handler';
 
@@ -56,285 +55,106 @@ function context(now: () => number = () => 0): HandlerContext {
   };
 }
 
-function marker(name: string, order: string[]): EffectMiddleware {
-  return (next) => async (effect, ctx) => {
-    order.push(`${name}:before`);
-    const outcome = await next(effect, ctx);
-    order.push(`${name}:after`);
-    return outcome;
-  };
-}
-
-describe('Effect 执行管线', () => {
-  it('中间件按声明顺序从外到内执行', async () => {
-    const order: string[] = [];
-    const terminal: EffectHandler = async () => {
-      order.push('handler');
-      return { status: 'failed', error: { code: 'INTERNAL', message: 'x' }, durationMs: 0 };
-    };
-    const pipeline = composeMiddleware(terminal, [marker('outer', order), marker('inner', order)]);
-
-    await pipeline(inferEffect, context());
-
-    expect(order).toEqual([
-      'outer:before',
-      'inner:before',
-      'handler',
-      'inner:after',
-      'outer:after',
-    ]);
-  });
-
-  it('审计扩展只观察结果，不改变 handler 返回值', async () => {
+describe('线性 Effect 执行管线', () => {
+  it('executeEffect 记录执行结果与耗时，并隔离审计回调异常', async () => {
+    let time = 10;
     const records: EffectExecutionRecord[] = [];
-    const handler: EffectHandler = async () => ({
+
+    const outcome = await executeEffect(inferEffect, context(() => {
+      time += 25;
+      return time;
+    }), (record) => {
+      records.push(record);
+    });
+
+    expect(outcome?.status).toBe('completed');
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      agentId: 'agent-1',
+      turnId: 'turn-1',
+      effectId: 'effect-1',
+      type: 'INFER',
       status: 'completed',
-      result: { content: 'ok' },
-      durationMs: 3,
     });
-    const pipeline = composeMiddleware(handler, [withAudit((record) => records.push(record))]);
 
-    const outcome = await pipeline(
-      inferEffect,
-      context(() => 20),
-    );
-
-    expect(outcome).toEqual({
-      status: 'completed',
-      result: { content: 'ok' },
-      durationMs: 3,
+    const isolated = await executeEffect(inferEffect, context(), () => {
+      throw new Error('telemetry sink crashed');
     });
-    expect(records).toEqual([
-      {
-        agentId: 'agent-1',
-        turnId: 'turn-1',
-        effectId: 'effect-1',
-        type: 'INFER',
-        status: 'completed',
-        durationMs: 0,
-      },
-    ]);
+    expect(isolated?.status).toBe('completed');
   });
 
-  it('审计回调异常不影响执行结果', async () => {
-    const handler: EffectHandler = async () => ({
-      status: 'completed',
-      result: { content: 'ok' },
-      durationMs: 1,
-    });
-    const pipeline = composeMiddleware(handler, [
-      withAudit(() => {
-        throw new Error('sink failed');
-      }),
-    ]);
-
-    const outcome = await pipeline(inferEffect, context());
-
-    if (!outcome) throw new Error('Expected a completed outcome');
-    expect(outcome.status).toBe('completed');
-    if (outcome.status === 'completed') {
-      expect(outcome.result).toEqual({ content: 'ok' });
-    }
-  });
-});
-
-describe('可靠执行包装', () => {
-  it('开始提交、能力调用、结果提交严格排序', async () => {
-    const { withJournal } = await import('@archer/handler');
-    const order: string[] = [];
-    const handler: EffectHandler = async () => {
-      order.push('execute');
-      return { status: 'completed', result: { content: 'ok' }, durationMs: 0 };
-    };
-    await composeMiddleware(handler, [withJournal])(inferEffect, {
-      ...context(),
-      journal: {
-        begin: async () => {
-          order.push('commit-start');
-          return true;
-        },
-        complete: async () => {
-          order.push('commit-result');
-        },
-        suspend: async () => {
-          throw new Error('unexpected');
-        },
-      },
-    });
-    expect(order).toEqual(['commit-start', 'execute', 'commit-result']);
-  });
-
-  it('开始提交失败时不调用能力；结果提交失败原样传播而不重试', async () => {
-    const { withJournal } = await import('@archer/handler');
-    let calls = 0;
-    const handler: EffectHandler = async () => {
-      calls++;
-      return { status: 'completed', result: { content: 'ok' }, durationMs: 0 };
-    };
-    const wrapped = composeMiddleware(handler, [withJournal]);
-    const journal = {
-      begin: async () => {
-        throw new Error('commit unknown');
-      },
-      complete: async () => {},
-      suspend: async () => {},
-    };
-    await expect(wrapped(inferEffect, { ...context(), journal })).rejects.toThrow('commit unknown');
-    expect(calls).toBe(0);
-    await expect(
-      wrapped(inferEffect, {
-        ...context(),
-        journal: {
-          ...journal,
-          begin: async () => true,
-          complete: async () => {
-            throw new Error('result commit unknown');
-          },
-        },
-      }),
-    ).rejects.toThrow('result commit unknown');
-    expect(calls).toBe(1);
-  });
-
-  it('人工交互 CALL 只持久化等待，不开始执行或向流程伪造完成结果', async () => {
-    const { withHumanInteraction, withJournal } = await import('@archer/handler');
-    const order: string[] = [];
-    const handler: EffectHandler = async () => {
-      order.push('execute');
-      return null;
-    };
-    const humanCall: Effect = {
+  it('非法人工交互声明不被挂起，由 authorizeEffect 确定拒绝', async () => {
+    const invalidHuman: Effect = {
       type: 'CALL',
       target: {
         providerId: 'human',
         capabilityId: 'ask',
         contractId: 'archer.tool@1',
-        revision: 'test',
+        revision: '1',
       },
-      input: { reason: 'Approve?' },
       interaction: 'human',
+      input: { question: 'Approve?' },
     };
-    const outcome = await composeMiddleware(handler, [withHumanInteraction, withJournal])(
-      humanCall,
-      {
-        ...context(),
-        target: {
-          ref: humanCall.target,
-          metadata: {
-            description: 'Ask user',
-            inputSchema: {
-              type: 'object',
-              properties: { reason: { type: 'string' } },
-              required: ['reason'],
-            },
-            execution: 'read',
-            interaction: 'human',
-          },
-          implementation: { invoke: async () => ({}) },
-        },
-        journal: {
-          begin: async () => {
-            order.push('begin');
-            return true;
-          },
-          complete: async () => {
-            order.push('complete');
-          },
-          suspend: async () => {
-            order.push('persist-wait');
-          },
-        },
-      },
-    );
-    expect(outcome).toBeNull();
-    expect(order).toEqual(['persist-wait']);
-  });
-});
-
-describe('Runtime 固定装配', () => {
-  it('开始提交后调用推理，观测之后才提交结果', async () => {
-    const { createExecutionPipeline } = await import('@archer/handler');
-    const order: string[] = [];
-    const pipeline = createExecutionPipeline(() => {
-      order.push('observe');
-    });
-    const outcome = await pipeline(inferEffect, {
+    const ctx: HandlerContext = {
       ...context(),
-      inference: {
-        infer: async () => {
-          order.push('infer');
-          return { content: 'ok' };
+      target: {
+        ref: invalidHuman.target,
+        metadata: {
+          description: 'Ask',
+          inputSchema: {
+            type: 'object',
+            properties: { reason: { type: 'string' } },
+            required: ['reason'],
+          },
+          execution: 'read',
+          interaction: 'human',
         },
+        invoke: async () => ({}),
       },
-      journal: {
-        begin: async () => {
-          order.push('begin');
-          return true;
-        },
-        complete: async () => {
-          order.push('complete');
-        },
-        suspend: async () => {
-          order.push('suspend');
-        },
-      },
-    });
-    expect(outcome?.status).toBe('completed');
-    expect(order).toEqual(['begin', 'infer', 'observe', 'complete']);
+    };
+
+    expect(canSuspendHumanInteraction(invalidHuman, ctx)).toBe(false);
+    const outcome = await executeEffect(invalidHuman, ctx);
+    expect(outcome).toMatchObject({ status: 'failed', error: { code: 'INVALID_ARGUMENT' } });
   });
 
-  it('目标不可用的 CALL 提交拒绝结果，不进入能力或观测回调', async () => {
-    const { createExecutionPipeline } = await import('@archer/handler');
-    const order: string[] = [];
-    const pipeline = createExecutionPipeline(() => {
-      order.push('observe');
-    });
-    const outcome = await pipeline(
-      { type: 'CALL', target: inferEffect.target, input: {} },
-      {
-        ...context(),
-        journal: {
-          begin: async () => {
-            order.push('begin');
-            return true;
-          },
-          complete: async (result) => {
-            order.push(result.status);
-          },
-          suspend: async () => {
-            order.push('suspend');
-          },
-        },
+  it('未授权 Shell 调用被 authorizeEffect 拦截', () => {
+    const shellCall: Effect = {
+      type: 'CALL',
+      target: {
+        providerId: 'shell',
+        capabilityId: 'exec',
+        contractId: 'archer.tool@1',
+        revision: '1',
       },
-    );
-    expect(outcome).toMatchObject({ status: 'failed', error: { code: 'EFFECT_UNSUPPORTED' } });
-    expect(order).toEqual(['begin', 'failed']);
-  });
-
-  it('开始未获确认时不调用模型、观测或提交结果', async () => {
-    const { createExecutionPipeline } = await import('@archer/handler');
-    const order: string[] = [];
-    const outcome = await createExecutionPipeline(() => {
-      order.push('observe');
-    })(inferEffect, {
+      input: { command: 'ls' },
+    };
+    const ctx: HandlerContext = {
       ...context(),
-      inference: {
-        infer: async () => {
-          order.push('infer');
-          return { content: 'ok' };
+      allowShell: false,
+      target: {
+        ref: shellCall.target,
+        metadata: {
+          description: 'Shell',
+          inputSchema: { type: 'object' },
+          execution: 'shell',
         },
+        invoke: async () => ({ output: 'ok' }),
       },
-      journal: {
-        begin: async () => false,
-        complete: async () => {
-          order.push('complete');
-        },
-        suspend: async () => {
-          order.push('suspend');
-        },
-      },
+    };
+
+    expect(authorizeEffect(shellCall, ctx)).toMatchObject({
+      status: 'failed',
+      error: { code: 'PERMISSION_DENIED' },
     });
-    expect(outcome).toBeNull();
-    expect(order).toEqual([]);
+  });
+
+  it('未知 Effect 类型返回 EFFECT_UNSUPPORTED', async () => {
+    const unknownEffect = { type: 'UNKNOWN_EFFECT' } as unknown as Effect;
+    const outcome = await executeEffect(unknownEffect, context());
+    expect(outcome).toMatchObject({
+      status: 'failed',
+      error: { code: 'EFFECT_UNSUPPORTED' },
+    });
   });
 });

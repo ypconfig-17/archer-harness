@@ -1,4 +1,6 @@
 import { workspaceMemoryProvider } from '@archer/memory';
+import { CognitionEngine } from '@archer/cognition';
+import { NodeFsStorageAdapter } from '@archer/cognition/storage/node';
 import { createSkillLibrary } from './skill-library.js';
 /**
  * Archer Harness — Server 入口
@@ -17,6 +19,7 @@ import {
   historyProvider,
   shellProvider,
   projectContextProvider,
+  cognitionProvider,
 } from '@archer/providers';
 import { skillsProvider, defaultSkillsRoots } from '@archer/skills';
 import { createModelSettings, type ModelSettingsService } from './model-settings.js';
@@ -42,6 +45,9 @@ async function main(): Promise<void> {
   );
 
   const recoveryRecords = new RecoveryRecords(dataDir);
+  const cognition = new CognitionEngine({
+    storage: new NodeFsStorageAdapter(path.join(dataDir, 'cognition')),
+  });
   const camp: Awaited<ReturnType<typeof createCamp>> = await createCamp({
     providers: [
       toolsProvider(),
@@ -49,6 +55,7 @@ async function main(): Promise<void> {
       workspaceMemoryProvider({ directory: path.join(dataDir, 'memory'), namespace: 'archer' }),
       shellProvider(),
       projectContextProvider(),
+      cognitionProvider({ engine: cognition }),
       { id: 'skills', create: () => skillsProvider({ roots: defaultSkillsRoots(dataDir) }) },
       journalProvider(dataDir),
       createSubagentProvider({ camp: () => camp, scope: { readOnlyTools: true } }),
@@ -79,6 +86,7 @@ async function main(): Promise<void> {
     app = await buildServer({
       archer,
       memoryProviderId: 'memory',
+      cognition,
       modelSettings,
       recoveryRecords,
       skillLibrary: createSkillLibrary(defaultSkillsRoots(dataDir), () =>
@@ -114,6 +122,11 @@ async function main(): Promise<void> {
     } catch (failure) {
       failures.push(failure);
     }
+    try {
+      await cognition.close();
+    } catch (failure) {
+      failures.push(failure);
+    }
     throw new AggregateError(failures, 'Server startup failed.');
   }
   const server = app;
@@ -127,6 +140,7 @@ async function main(): Promise<void> {
       void closing.catch(() => undefined);
       await archer.stop({ timeoutMs: SHUTDOWN_TIMEOUT_MS });
       await camp.close();
+      await cognition.close();
       server.server.closeAllConnections();
       await closing;
     })();

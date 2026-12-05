@@ -47,7 +47,7 @@ import {
   freezeSnapshot,
   isTerminalTurnStatus,
 } from '@archer/contracts';
-import { run } from '@archer/kernel';
+import { runCommandLoop } from '../execution/turn-loop.js';
 import type {
   AcceptedInput,
   PromptFrame,
@@ -60,7 +60,12 @@ import type {
   SessionTurn,
 } from '@archer/agent';
 import { activeTurnOf, agentSnapshot, turnSnapshot } from '@archer/agent';
-import { createExecutionPipeline, type EffectHandler } from '@archer/handler';
+import {
+  type CallHook,
+  type CognitionGatePort,
+  type EffectExecutionRecord,
+} from '@archer/handler';
+import type { MemoryCognitionTracker } from '../cognition/memory-gate-hook.js';
 import {
   abortDecision,
   acceptInputDecision,
@@ -107,7 +112,10 @@ export class SessionRuntime {
   private readonly lifecycle = new AbortController();
   private readonly clock: () => number;
   private readonly onError: (error: ArcherError) => void;
-  private readonly effectPipeline: EffectHandler;
+  private readonly onEffectExecuted?: (record: EffectExecutionRecord) => void;
+  private readonly cognition?: CognitionGatePort;
+  private readonly memoryCognition?: MemoryCognitionTracker;
+  private readonly callHooks: readonly CallHook[];
 
   private faultData: ErrorData | null = null;
   private admitted = false;
@@ -153,7 +161,10 @@ export class SessionRuntime {
     getCamp: () => this.camp,
     getClock: () => this.clock,
     getDecisionContext: () => this.decisionContext,
-    getEffectPipeline: () => this.effectPipeline,
+    getOnEffectExecuted: () => this.onEffectExecuted,
+    getCognition: () => this.cognition,
+    getCallHooks: () => this.callHooks,
+    getMemoryCognition: () => this.memoryCognition,
     isAdmitted: () => this.admitted,
     isStopping: () => this.stopping,
     hasFault: () => this.faultData !== null,
@@ -179,7 +190,10 @@ export class SessionRuntime {
     this.preparations = options.preparations;
     this.clock = options.clock;
     this.onError = options.onError;
-    this.effectPipeline = createExecutionPipeline(options.onEffectExecuted);
+    this.cognition = options.cognition;
+    this.memoryCognition = options.memoryCognition;
+    this.callHooks = options.memoryCognition ? [options.memoryCognition.createCallHook()] : [];
+    this.onEffectExecuted = options.onEffectExecuted;
   }
 
   get id(): string {
@@ -361,7 +375,15 @@ export class SessionRuntime {
         }
       }
       if (event.fact.scope === 'turn' && TERMINAL_TURN_FACTS.has(event.fact.event.type)) {
-        this.resolveWaiters(event.fact.turnId);
+        const turnId = event.fact.turnId;
+        const status = event.fact.event.type as 'turn.completed' | 'turn.failed' | 'turn.cancelled';
+        const turn = this.state.turns.get(turnId);
+        void this.memoryCognition?.settleTurnTerminal({
+          agentId: this.id,
+          turn,
+          status,
+        });
+        this.resolveWaiters(turnId);
       }
     }
     for (const wake of [...this.wakeups]) {
@@ -923,17 +945,7 @@ export class SessionRuntime {
       return;
     }
 
-    // Generator 保持命令顺序，执行时产生的后续命令追加到队尾。
-    function* program(): Generator<SessionCommand, void, readonly SessionCommand[]> {
-      const pending = [...commands];
-      while (pending.length > 0) {
-        const command = pending.shift()!;
-        const followups = yield command;
-        pending.push(...followups);
-      }
-    }
-
-    const execution = run(program(), async (command) => {
+    const execution = runCommandLoop(commands, async (command) => {
       if (command.type === 'abort_effect') {
         this.inFlight.get(command.effectId)?.controller.abort();
         return [];

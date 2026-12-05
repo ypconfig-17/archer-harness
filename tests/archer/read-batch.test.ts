@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Archer, CallBatchEffect, Effect, Inference } from '@archer/contracts';
 import { createArcher } from '@archer/runtime';
-import { withAuthorization, type HandlerContext } from '@archer/handler';
+import { authorizeEffect, type HandlerContext } from '@archer/handler';
 import { createCamp, INFERENCE, JOURNAL, offer, provider, tool } from '@archer/camp';
 import { MemoryAgentJournal } from '@archer/storage';
 import { testCamp } from '../helpers/application';
@@ -421,12 +421,7 @@ describe('只读工具批次并发', () => {
       isStopping: () => false,
     };
 
-    const handler = withAuthorization(async () => ({
-      status: 'completed',
-      result: { results: [] },
-      durationMs: 0,
-    }));
-    const outcome = await handler(batch as Effect, context);
+    const outcome = authorizeEffect(batch as Effect, context);
     expect(outcome).toMatchObject({ status: 'failed', error: { code: 'PERMISSION_DENIED' } });
   });
 });

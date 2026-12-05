@@ -1,17 +1,14 @@
-import { validateInput } from '@archer/contracts';
-import type { EffectMiddleware } from './pipeline.js';
+/** 人工交互检查：合法人工 CALL 先提交等待，不执行底层能力也不伪造完成结果。 */
+import { validateInput, type Effect } from '@archer/contracts';
+import type { HandlerContext } from './pipeline.js';
 
-/** 人工交互工具先持久化等待，再结束本次驱动；不向 Generator 伪造完成结果。 */
-export const withHumanInteraction: EffectMiddleware = (next) => async (effect, context) => {
-  if (effect.type !== 'CALL' || effect.interaction !== 'human') return next(effect, context);
-  if (!context.journal) throw new Error('Execution journal is required.');
-  if (context.targetError || context.target?.metadata.interaction !== 'human')
-    return next(effect, context);
+export function canSuspendHumanInteraction(effect: Effect, context: HandlerContext): boolean {
+  if (effect.type !== 'CALL' || effect.interaction !== 'human') return false;
+  if (context.targetError || context.target?.metadata.interaction !== 'human') return false;
   try {
     validateInput(context.target.metadata.inputSchema, effect.input);
+    return true;
   } catch {
-    return next(effect, context);
+    return false;
   }
-  await context.journal.suspend();
-  return null;
-};
+}

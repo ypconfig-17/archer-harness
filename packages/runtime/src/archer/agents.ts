@@ -49,6 +49,8 @@ import {
 import { replayAgent } from '@archer/agent';
 import { createAgentDecision } from '../execution/session-step.js';
 import type { SessionState } from '@archer/agent';
+import type { CognitionGatePort } from '@archer/handler';
+import type { MemoryCognitionTracker } from '../cognition/memory-gate-hook.js';
 import { SessionRuntime } from './session-runtime.js';
 import type { Camp, CapabilityRef } from '@archer/contracts';
 
@@ -60,6 +62,8 @@ export interface AgentManagerOptions {
   clock: () => number;
   onError: (error: ArcherError) => void;
   onEffectExecuted?: (record: EffectExecutionRecord) => void;
+  cognition?: CognitionGatePort;
+  memoryCognition?: MemoryCognitionTracker;
 }
 
 function declarationKey(
@@ -168,6 +172,8 @@ export class AgentRegistry implements AgentManager {
       clock: options.clock,
       onError: options.onError,
       onEffectExecuted: options.onEffectExecuted,
+      cognition: options.cognition,
+      memoryCognition: options.memoryCognition,
     });
     this.runtimeById.set(runtime.id, runtime);
 

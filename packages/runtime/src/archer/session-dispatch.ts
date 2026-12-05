@@ -33,7 +33,17 @@ import {
   type SessionState,
   type SessionTurn,
 } from '@archer/agent';
-import { ExecutionCommitError, type EffectHandler, type EffectTarget } from '@archer/handler';
+import {
+  canSuspendHumanInteraction,
+  executeEffect,
+  ExecutionCommitError,
+  type CallHook,
+  type CognitionGatePort,
+  type EffectExecutionRecord,
+  type EffectTarget,
+  type HandlerContext,
+} from '@archer/handler';
+import type { MemoryCognitionTracker } from '../cognition/memory-gate-hook.js';
 import { workspaceFiles } from '@archer/providers';
 import { committedHistory } from './history.js';
 import { automaticallyApproved } from '../execution/command-approval.js';
@@ -58,7 +68,10 @@ export interface DispatchHost {
   getCamp(): Camp;
   getClock(): () => number;
   getDecisionContext(): SessionContext;
-  getEffectPipeline(): EffectHandler;
+  getOnEffectExecuted?(): ((record: EffectExecutionRecord) => void) | undefined;
+  getCognition?(): CognitionGatePort | undefined;
+  getCallHooks?(): readonly CallHook[] | undefined;
+  getMemoryCognition?(): MemoryCognitionTracker | undefined;
   isAdmitted(): boolean;
   isStopping(): boolean;
   hasFault(): boolean;
@@ -442,9 +455,15 @@ async function performPlan(
   const camp = host.getCamp();
   const effect = plan.effect;
   const snapshot = committedHistory(state);
-  return host.getEffectPipeline()(effect, {
+  const cognition = host.getCognition?.();
+  const callHooks = host.getCallHooks?.();
+  const memoryCognition = host.getMemoryCognition?.();
+  const journal = executionJournal(host, plan);
+  const handlerContext: HandlerContext = {
     history: snapshot.history,
     executionFacts: snapshot.facts,
+    ...(cognition ? { cognition } : {}),
+    ...(callHooks?.length ? { callHooks } : {}),
     agentId: state.agentId,
     turnId: plan.turnId,
     effectId: plan.effectId,
@@ -469,7 +488,7 @@ async function performPlan(
         host.publishProgress(plan, chunk);
       }
     },
-    journal: executionJournal(host, plan),
+    journal,
     allowShell: state.turns.get(plan.turnId)?.allowShell === true,
     workspace: state.workspace,
     files: state.workspace ? workspaceFiles(state.workspace, plan.controller.signal) : undefined,
@@ -498,6 +517,16 @@ async function performPlan(
           : undefined,
       });
       assertJsonValue(value, 'Preparation result');
+      if (memoryCognition && request.ref.providerId === 'memory') {
+        await memoryCognition.recordRecalledFromPreparation({
+          agentId: state.agentId,
+          camp,
+          providerId: request.ref.providerId,
+          preparationValue: value,
+          workspace: state.workspace,
+          signal: plan.controller.signal,
+        });
+      }
       return freezeSnapshot(value);
     },
     target: plan.preflight,
@@ -505,5 +534,26 @@ async function performPlan(
     ...(plan.batchTargets ? { batchTargets: plan.batchTargets } : {}),
     ...(plan.batchErrors ? { batchErrors: plan.batchErrors } : {}),
     isStopping: () => host.isStopping(),
-  });
+  };
+
+  // 1. 合法人工交互先提交挂起等待，不执行底层能力也不伪造完成。
+  if (canSuspendHumanInteraction(effect, handlerContext)) {
+    await journal.suspend();
+    return null;
+  }
+
+  // 2. 提交先于执行（Commit-before-Execute）：确认开始后才调用 Handler。
+  if (!(await journal.begin())) {
+    return null;
+  }
+
+  // 3. 线性执行 Effect（含 CallHook）。
+  const outcome = await executeEffect(effect, handlerContext, host.getOnEffectExecuted?.());
+  if (!outcome) {
+    return null;
+  }
+
+  // 4. 提交执行结果，推进状态机并产出后续命令。
+  await journal.complete(outcome);
+  return outcome;
 }

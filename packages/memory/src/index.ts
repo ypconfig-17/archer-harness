@@ -74,6 +74,14 @@ function configOf(config: JsonObject) {
   return { directory: resolve(config.directory), namespace: config.namespace };
 }
 
+/** 从返回给模型或外部工具的 MemoryTrace 中剥离内部 cognitionToken，避免控制平面状态泄露进模型上下文。 */
+function stripCognitionToken(trace: MemoryTrace): MemoryTrace {
+  if (trace.cognitionToken === undefined) return trace;
+  const copy = { ...trace };
+  delete copy.cognitionToken;
+  return copy;
+}
+
 function inputOf(schema: SchemaDescriptor, input: JsonValue): JsonObject {
   try {
     validateInput(schema, input);
@@ -195,7 +203,20 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
         inputSchema: rememberSchema,
         execution: 'write',
         invoke: async (input, context) => {
-          const value = inputOf(rememberSchema, input);
+          // 允许 Runtime CallHook 内部注入 cognitionToken，但在用 REMEMBER_SCHEMA 校验前先剥离，保持对 LLM 零暴露。
+          let cognitionToken: string | null | undefined;
+          let sanitizedInput: JsonValue = input;
+          if (input && typeof input === 'object' && !Array.isArray(input) && 'cognitionToken' in input) {
+            const rawToken = (input as JsonObject).cognitionToken;
+            if (rawToken !== undefined && rawToken !== null && typeof rawToken !== 'string') {
+              throw new OperationRejected('Memory cognitionToken is invalid.', 'INVALID_ARGUMENT');
+            }
+            cognitionToken = rawToken;
+            const rest = { ...input };
+            delete rest.cognitionToken;
+            sanitizedInput = rest;
+          }
+          const value = inputOf(rememberSchema, sanitizedInput);
           const { store, namespace } = await select(value, context);
           const normalized = normalizeRemember({
             id: value.id as string,
@@ -207,8 +228,14 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
             origins: (value.origins ?? []) as ExperienceRef[],
             ...(value.context !== undefined ? { context: value.context as string } : {}),
             ...(value.pinned !== undefined ? { pinned: value.pinned as boolean } : {}),
+            ...(cognitionToken !== undefined ? { cognitionToken } : {}),
           });
-          return freezeSnapshot({ namespace, ...(await store.remember(normalized, context.signal)) });
+          const remembered = await store.remember(normalized, context.signal);
+          return freezeSnapshot({
+            namespace,
+            created: remembered.created,
+            trace: context.call ? stripCognitionToken(remembered.trace) : remembered.trace,
+          });
         },
       }),
       revise: tool({
@@ -231,7 +258,12 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
             ...(value.context !== undefined ? { context: value.context as string | null } : {}),
             ...(value.pinned !== undefined ? { pinned: value.pinned as boolean } : {}),
           });
-          return freezeSnapshot({ namespace, ...(await store.revise(normalized, context.signal)) });
+          const revised = await store.revise(normalized, context.signal);
+          return freezeSnapshot({
+            namespace,
+            applied: revised.applied,
+            trace: context.call ? stripCognitionToken(revised.trace) : revised.trace,
+          });
         },
       }),
       forget: tool({
@@ -249,9 +281,11 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
             ...(value.mode !== undefined ? { mode: value.mode as MemoryForgetMode } : {}),
             ...(value.reason !== undefined ? { reason: value.reason as string } : {}),
           });
+          const forgotten = await store.forget(normalized, context.signal);
           return freezeSnapshot({
             namespace,
-            ...(await store.forget(normalized, context.signal)),
+            applied: forgotten.applied,
+            trace: context.call ? stripCognitionToken(forgotten.trace) : forgotten.trace,
           });
         },
       }),
@@ -264,7 +298,10 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
           const value = inputOf(getSchema, input);
           const { store, namespace } = await select(value, context);
           const trace = await store.get(value.id as string, context.signal);
-          return freezeSnapshot({ namespace, trace });
+          return freezeSnapshot({
+            namespace,
+            trace: trace && context.call ? stripCognitionToken(trace) : trace,
+          });
         },
       }),
       recall: tool({
