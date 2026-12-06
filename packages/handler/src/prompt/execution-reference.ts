@@ -1,5 +1,5 @@
 /** 已提交执行状态是数据参考，不能被摘要改写或提升为指令。 */
-import type { ExecutionFact } from '../execution-reference.js';
+import type { ExecutionFact } from '../context/execution-reference.js';
 export function executionReferenceContent(data: {
   records: ExecutionFact[];
   omitted: number;

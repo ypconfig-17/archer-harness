@@ -1,6 +1,6 @@
 /** 容量线命中后只节选可从已提交历史读回的工具正文，原始事实与调用配对保持完整。 */
 import type { InferEffect } from '@archer/contracts';
-import type { HandlerContext } from './pipeline.js';
+import type { HandlerContext } from '../types.js';
 import { measureWindow } from './context-window.js';
 
 /** 收益按完整输入比较；单条正文最多保留 2048 个估算 token，且不超过有效工作区上限的四分之一，两者独立。 */

@@ -12,7 +12,7 @@ import { ArcherError } from '@archer/contracts';
 import { openDependency, type ResolvedDependency } from './dependencies.js';
 import { AgentRegistry } from './agents.js';
 import { CognitionGateService } from '../cognition/cognition-gate-service.js';
-import { MemoryCognitionTracker } from '../cognition/memory-gate-hook.js';
+import { MemoryCognitionTracker } from '../cognition/memory-gate-decorator.js';
 import {
   createArcherContext,
   ARCHER_CLOCK,

@@ -18,7 +18,7 @@ import type {
 import { ArcherError, isJsonValue } from '@archer/contracts';
 import type { SessionAgentPolicy, SessionCommand, SessionState, SessionTurn } from '@archer/agent';
 import type { CognitionGatePort, EffectExecutionRecord, EffectTarget } from '@archer/handler';
-import type { MemoryCognitionTracker } from '../cognition/memory-gate-hook.js';
+import type { MemoryCognitionTracker } from '../cognition/memory-gate-decorator.js';
 
 export const SUSPEND_TTL_MS = 24 * 60 * 60 * 1000;
 export const TERMINAL_TURN_FACTS = new Set(['turn.completed', 'turn.failed', 'turn.cancelled']);

@@ -1,6 +1,6 @@
 /** 人工交互检查：合法人工 CALL 先提交等待，不执行底层能力也不伪造完成结果。 */
 import { validateInput, type Effect } from '@archer/contracts';
-import type { HandlerContext } from './pipeline.js';
+import type { HandlerContext } from '../types.js';
 
 export function canSuspendHumanInteraction(effect: Effect, context: HandlerContext): boolean {
   if (effect.type !== 'CALL' || effect.interaction !== 'human') return false;

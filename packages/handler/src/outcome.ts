@@ -1,7 +1,7 @@
 /** 能力执行结果的共同归类规则，不负责提交或重试。 */
 import { JsonObjectSchema, type ErrorData } from '@archer/contracts';
 import { EFFECT_OPERATION_CANCELLED, type SessionEffectOutcome } from '@archer/agent';
-import type { HandlerContext } from './pipeline.js';
+import type { HandlerContext } from './types.js';
 
 /** 从任意异常提取可提交的错误事实；非领域错误统一归为 PROVIDER_ERROR。 */
 export function toErrorData(error: unknown): ErrorData {

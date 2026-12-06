@@ -1,4 +1,4 @@
-/** CALL / CALL_BATCH 末端：调用已解析能力，保留读失败与写入未知的区别。 */
+/** CALL 末端能力调用与 CALL_BATCH 并发扇出；保留读失败与写入未知的区别。 */
 import {
   CallBatchResultSchema,
   CallResultSchema,
@@ -9,12 +9,13 @@ import {
   type CallBatchItemResult,
   type CallEffect,
   type CallResult,
+  type JsonObject,
   type JsonValue,
 } from '@archer/contracts';
 import type { SessionEffectOutcome } from '@archer/agent';
-import type { EffectTarget, HandlerContext } from './pipeline.js';
-import { runAfterCallHooks, runBeforeCallHooks } from './call-hook.js';
-import { abortedOutcome, elapsedMs, toErrorData, unknownSideEffect } from './outcome.js';
+import { authorizeEffect } from './authorization.js';
+import type { EffectTarget, HandlerContext } from '../types.js';
+import { abortedOutcome, elapsedMs, toErrorData, unknownSideEffect } from '../outcome.js';
 
 async function invokeTarget(
   target: EffectTarget,
@@ -72,64 +73,40 @@ async function invokeTarget(
   });
 }
 
-/** 执行单次能力调用，并在前后串行织入 CallHook。 */
-async function executeCallWithHooks(
-  effect: CallEffect,
-  target: EffectTarget,
-  callId: string,
-  context: HandlerContext,
-): Promise<CallResult> {
-  const hooks = context.callHooks ?? [];
-  if (hooks.length === 0) {
-    return invokeTarget(target, effect.input, context);
+/**
+ * 最内层不可绕过的请求校验关口：
+ * 即使中间的 HandlerDecorator 改写了 input，实际执行前仍必须通过目标、交互、Shell 与 Schema 校验。
+ * memory:remember 内部透传的 cognitionToken 在校验业务 Schema 时自动剥离，避免向模型暴露。
+ */
+function guardInnerCall(effect: CallEffect, context: HandlerContext): SessionEffectOutcome | null {
+  if (
+    effect.target.providerId === 'memory' &&
+    effect.target.capabilityId === 'remember' &&
+    effect.input !== null &&
+    typeof effect.input === 'object' &&
+    !Array.isArray(effect.input) &&
+    'cognitionToken' in effect.input
+  ) {
+    const sanitized: JsonObject = { ...effect.input };
+    delete sanitized.cognitionToken;
+    return authorizeEffect({ ...effect, input: sanitized }, context);
   }
-
-  const before = await runBeforeCallHooks({
-    hooks,
-    callId,
-    effect,
-    target,
-    initialInput: effect.input,
-    context,
-  });
-
-  if (before.action === 'skip') {
-    await runAfterCallHooks({
-      hooks,
-      callId,
-      effect,
-      target,
-      input: before.input,
-      result: before.result,
-      context,
-    });
-    return before.result;
-  }
-
-  const result = await invokeTarget(target, before.input, context);
-  await runAfterCallHooks({
-    hooks,
-    callId,
-    effect,
-    target,
-    input: before.input,
-    result,
-    context,
-  });
-  return result;
+  return authorizeEffect(effect, context);
 }
 
-/** 能力调用失败按声明的执行语义归类，写入窗口异常保留未知。 */
+/** 受保护的 Base Handler call 实现；保证最终参数校验与写入未知归类。 */
 export async function call(
   effect: CallEffect,
   context: HandlerContext,
 ): Promise<SessionEffectOutcome | null> {
   if (context.signal.aborted) return abortedOutcome(context);
+  const guardError = guardInnerCall(effect, context);
+  if (guardError) return guardError;
+
   const startedAt = context.now();
   const target = context.target!;
-  const callId = effect.toolCallId ?? context.effectId;
   try {
-    const result = await executeCallWithHooks(effect, target, callId, context);
+    const result = await invokeTarget(target, effect.input, context);
     return { status: 'completed', result, durationMs: elapsedMs(startedAt, context) };
   } catch (error) {
     if (context.signal.aborted && context.isStopping()) return null;
@@ -144,12 +121,22 @@ export async function call(
   }
 }
 
-/** 并发执行只读能力批次；保留原顺序结果，停止中断时返回 null 以便安全重放。 */
-export async function callBatch(
+/**
+ * CALL_BATCH 默认扇出器：
+ * 先统一校验批次只读语义，再并发扇出到单个 handler.call()，使所有 HandlerDecorator 天然生效。
+ */
+export async function fanOutCallBatch(
   effect: CallBatchEffect,
   context: HandlerContext,
+  executeSingleCall: (
+    itemEffect: CallEffect,
+    itemContext: HandlerContext,
+  ) => Promise<SessionEffectOutcome | null>,
 ): Promise<SessionEffectOutcome | null> {
   if (context.signal.aborted) return abortedOutcome(context);
+  const authError = authorizeEffect(effect, context);
+  if (authError) return authError;
+
   const startedAt = context.now();
   const targets = context.batchTargets ?? [];
   let stoppingAborted = false;
@@ -174,23 +161,40 @@ export async function callBatch(
           },
         };
       }
-      try {
-        const itemEffect: CallEffect = {
-          type: 'CALL',
-          target: item.target,
-          input: item.input,
-          ...(item.toolCallId ? { toolCallId: item.toolCallId } : {}),
-          ...(item.toolName ? { toolName: item.toolName } : {}),
-        };
-        const callId = item.toolCallId ?? `${context.effectId}:${index}`;
-        const result = await executeCallWithHooks(itemEffect, target, callId, context);
-        return { status: 'completed', result };
-      } catch (error) {
+
+      const itemEffect: CallEffect = {
+        type: 'CALL',
+        target: item.target,
+        input: item.input,
+        ...(item.toolCallId ? { toolCallId: item.toolCallId } : {}),
+        ...(item.toolName ? { toolName: item.toolName } : {}),
+      };
+      // 使用 Object.create 继承原 context，保留 inference 等懒求值 getter，避免提前触发。
+      const itemContext = Object.assign(Object.create(context) as HandlerContext, {
+        effectId: item.toolCallId ?? `${context.effectId}:${index}`,
+        target,
+        targetError: context.batchErrors?.[index] ?? null,
+      });
+      const outcome = await executeSingleCall(itemEffect, itemContext);
+      if (!outcome) {
         if (context.signal.aborted && context.isStopping()) {
           stoppingAborted = true;
         }
-        return { status: 'failed', error: toErrorData(error) };
+        return {
+          status: 'failed',
+          error: { code: 'ABORTED', message: 'Call was interrupted.' },
+        };
       }
+      if (outcome.status === 'completed') {
+        return { status: 'completed', result: outcome.result as CallResult };
+      }
+      if (outcome.status === 'cancelled') {
+        return {
+          status: 'failed',
+          error: { code: 'ABORTED', message: outcome.reason },
+        };
+      }
+      return { status: 'failed', error: outcome.error };
     }),
   );
 

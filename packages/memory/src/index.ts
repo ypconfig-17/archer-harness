@@ -203,7 +203,7 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
         inputSchema: rememberSchema,
         execution: 'write',
         invoke: async (input, context) => {
-          // 允许 Runtime CallHook 内部注入 cognitionToken，但在用 REMEMBER_SCHEMA 校验前先剥离，保持对 LLM 零暴露。
+          // 允许 Runtime HandlerDecorator 内部注入 cognitionToken，但在用 REMEMBER_SCHEMA 校验前先剥离，保持对 LLM 零暴露。
           let cognitionToken: string | null | undefined;
           let sanitizedInput: JsonValue = input;
           if (input && typeof input === 'object' && !Array.isArray(input) && 'cognitionToken' in input) {

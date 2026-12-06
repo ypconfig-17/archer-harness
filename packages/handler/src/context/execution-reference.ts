@@ -1,6 +1,6 @@
 /** 事实参考来自提交状态，不能被模型摘要覆盖；有界投影明确声明遗漏数量。 */
 import { OperationRejected, type Message } from '@archer/contracts';
-import { executionReferenceContent } from './prompt/execution-reference.js';
+import { executionReferenceContent } from '../prompt/execution-reference.js';
 export interface ExecutionFact {
   turnId: string;
   effectId: string;

@@ -20,7 +20,7 @@ import type {
 } from '@archer/contracts';
 import { client } from '../../lib/api';
 
-type ScenarioGateId = 'context.compact' | 'memory.admission';
+type ScenarioGateId = 'context.compact' | 'memory.write';
 
 interface ScenarioPreset {
   id: string;
@@ -50,7 +50,7 @@ const PRESETS_BY_GATE: Record<ScenarioGateId, ScenarioPreset[]> = {
       expected: 1,
     },
   ],
-  'memory.admission': [
+  'memory.write': [
     {
       id: 'memory-save-pref',
       label: '用户明确偏好（应该记住）',
@@ -125,7 +125,7 @@ function evaluateBaselineRule(
   textInput: string,
   matchedTokens: string[],
 ): { trigger: boolean; reason: string } {
-  if (gateId === 'memory.admission') {
+  if (gateId === 'memory.write') {
     const normalized = textInput.toLowerCase();
     const matchedInTokens = matchedTokens.filter((t) =>
       MEMORY_KEYWORDS.includes(t.toLowerCase()),
@@ -204,22 +204,29 @@ export function IntuitionLab() {
 
   const persistedGates = state.data?.gates ?? [];
   const gateOptions = Array.from(
-    new Set(['context.compact', 'memory.admission', ...persistedGates.map((g) => g.gateId)]),
+    new Set(['context.compact', 'memory.write', ...persistedGates.map((g) => g.gateId)]),
   );
   const activeGate = persistedGates.find((g) => g.gateId === selectedGateId);
-  const isMemoryGate = selectedGateId === 'memory.admission';
+  const isMemoryGate = selectedGateId === 'memory.write';
   const presets =
     PRESETS_BY_GATE[selectedGateId as ScenarioGateId] ?? PRESETS_BY_GATE['context.compact'];
 
+  // 与 Runtime 保持完全一致的 5 维 L1 特征键集合，避免实验台试算触发 schemaHash 归档重建。
   const buildFeatures = (nextF1: number, nextF2: number): Record<string, number> =>
     isMemoryGate
       ? {
-          recoveryStrength: nextF1,
-          correctionStrength: nextF2,
+          contentLengthLog: Math.log1p(Math.max(1, Math.round(nextF1 * 200))),
+          hasTags: 1,
+          isPinned: nextF2 >= 0.5 ? 1 : 0,
+          hasKey: nextF2 >= 0.5 ? 1 : 0,
+          kindScore: nextF2 >= 0.5 ? 1 : 0.3,
         }
       : {
           contextRatio: nextF1,
-          consecutiveFailures: Math.min(1, nextF2 / 10),
+          deltaTokensLog: 6.5,
+          consecutiveFailures: nextF2,
+          isWritePhase: 1,
+          stepProgress: 0.4,
         };
 
   const textInspect = useQuery({
@@ -237,10 +244,7 @@ export function IntuitionLab() {
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
-      const features: Record<string, number> =
-        selectedGateId === 'memory.admission'
-          ? { recoveryStrength: f1, correctionStrength: f2 }
-          : { contextRatio: f1, consecutiveFailures: Math.min(1, f2 / 10) };
+      const features = buildFeatures(f1, f2);
       void client
         .decideCognition({
           gateId: selectedGateId,
@@ -427,8 +431,8 @@ export function IntuitionLab() {
                     <option key={id} value={id}>
                       {id === 'context.compact'
                         ? 'context.compact（上下文压缩门控）'
-                        : id === 'memory.admission'
-                          ? 'memory.admission（记忆准入门控）'
+                        : id === 'memory.write'
+                          ? 'memory.write（记忆写入门控）'
                           : id}
                     </option>
                   ))}

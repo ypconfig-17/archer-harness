@@ -5,7 +5,7 @@ import type {
   InferEffect,
   Message,
 } from '@archer/contracts';
-import type { HandlerContext } from './pipeline.js';
+import type { HandlerContext } from '../types.js';
 
 export type CognitionDecisionSource = 'fallback' | 'shadow' | 'neural';
 
@@ -154,6 +154,28 @@ function extractToolFilePaths(messages: readonly Message[], onlyReads = false): 
   return paths;
 }
 
+/** 检查自压缩时刻之后新增的助手交互中，是否立刻重读了被摘要覆盖的文件。 */
+function hasRereadDroppedFiles(
+  history: readonly Message[],
+  pending: PendingCompactionCheck,
+): boolean {
+  if (pending.droppedFilePaths.size === 0) return false;
+  let seenAssistants = 0;
+  const recentMessages: Message[] = [];
+  for (const message of history) {
+    if (message.role !== 'assistant') continue;
+    seenAssistants += 1;
+    if (seenAssistants > pending.compactedAtAssistantCount) {
+      recentMessages.push(message);
+    }
+  }
+  const rereadPaths = extractToolFilePaths(recentMessages, true);
+  for (const path of rereadPaths) {
+    if (pending.droppedFilePaths.has(path)) return true;
+  }
+  return false;
+}
+
 /**
  * 在推理前检查上一次压缩的 2 步观测窗口是否已满足结算条件。
  * 若 1~2 步内立刻重读被压缩文件或连续失败 >= 2，则上报负反馈；稳定度过 2 步上报正反馈。
@@ -168,31 +190,11 @@ export async function settleCompactionFeedback(
   if (!pending) return;
 
   const history = effect.messages.slice(effect.promptPrefixCount);
-  const currentAssistants = countAssistantMessages(history);
-  const stepsSinceCompaction = currentAssistants - pending.compactedAtAssistantCount;
+  const stepsSinceCompaction = countAssistantMessages(history) - pending.compactedAtAssistantCount;
   if (stepsSinceCompaction <= 0) return;
 
   const { consecutiveFailures } = countTailConsecutiveFailures(history);
-
-  // 找到自压缩时刻之后新增的助手消息，检查是否重读了被压缩掉的文件。
-  let seenAssistants = 0;
-  const recentMessages: Message[] = [];
-  for (const message of history) {
-    if (message.role === 'assistant') {
-      seenAssistants += 1;
-      if (seenAssistants > pending.compactedAtAssistantCount) {
-        recentMessages.push(message);
-      }
-    }
-  }
-  const rereadPaths = extractToolFilePaths(recentMessages, true);
-  let hasReread = false;
-  for (const path of rereadPaths) {
-    if (pending.droppedFilePaths.has(path)) {
-      hasReread = true;
-      break;
-    }
-  }
+  const hasReread = hasRereadDroppedFiles(history, pending);
 
   let actual: 0 | 1 | null = null;
   if (hasReread || consecutiveFailures >= 2) {
@@ -200,7 +202,6 @@ export async function settleCompactionFeedback(
   } else if (stepsSinceCompaction >= 2) {
     actual = 1;
   }
-
   if (actual === null) return;
 
   pendingCompactions.delete(context.agentId);
@@ -210,8 +211,12 @@ export async function settleCompactionFeedback(
       sampleToken: pending.sampleToken,
       actual,
     });
-  } catch {
-    /* 认知反馈为 best-effort 观测，绝不阻塞推理主流程。 */
+  } catch (error) {
+    context.logger?.warn('[Cognition] context.compact 反馈观测异常（已隔离）', {
+      agentId: context.agentId,
+      actual,
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 }
 

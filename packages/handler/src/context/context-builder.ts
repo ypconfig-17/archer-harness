@@ -1,7 +1,7 @@
 /** 只读取显式历史与已提交摘要，用户消息和原始事实保持完整。 */
 import type { InferEffect, Message } from '@archer/contracts';
 import type { SessionCompaction } from '@archer/agent';
-import { summaryReference } from './prompt/compaction.js';
+import { summaryReference } from '../prompt/compaction.js';
 
 export function buildContext(effect: InferEffect, summary?: SessionCompaction): InferEffect {
   const prefix = effect.messages.slice(0, effect.promptPrefixCount);

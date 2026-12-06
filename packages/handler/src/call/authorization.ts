@@ -1,7 +1,7 @@
 /** 参数、交互形态和 Shell 准入由线性管线固定保证，Provider 不接管决策。 */
 import { validateInput, type Effect } from '@archer/contracts';
 import type { SessionEffectOutcome } from '@archer/agent';
-import type { HandlerContext } from './pipeline.js';
+import type { HandlerContext } from '../types.js';
 
 function reject(code: string, message: string): SessionEffectOutcome {
   return {

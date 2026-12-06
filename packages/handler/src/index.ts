@@ -1,15 +1,35 @@
-/** 线性 Effect 执行器与 CallHook；会话提交和恢复由宿主负责。 */
-export * from './pipeline.js';
-export * from './call-hook.js';
-export * from './audit.js';
-export * from './human-interaction.js';
-export * from './authorization.js';
-export * from './context.js';
-export * from './context-window.js';
-export * from './usage.js';
-export * from './compaction.js';
-export * from './context-policy.js';
-export * from './cognition.js';
+/**
+ * @archer/handler — 线性 Effect 执行器、统一 I/O 装饰器与上下文治理
+ *
+ * 按职责分为四大块：
+ * - 核心调度与原语：types / execute / decorator / outcome
+ * - 能力调用域：call/（授权、人工交互识别、CALL 与 CALL_BATCH 扇出）
+ * - 模型推理域：infer/（预算准入、参考准备、模型调用与推理主流程）
+ * - 上下文治理域：context/（视图构建、策略引擎、窗口测量、摘要规划、认知门控与工具节选）
+ */
 
-export * from './execution-reference.js';
-export * from './handoff-report.js';
+export * from './types.js';
+export * from './execute.js';
+export * from './decorator.js';
+export * from './outcome.js';
+export * from './decorators/audit.js';
+export * from './decorators/memory-gate.js';
+
+export * from './call/call-handler.js';
+export * from './call/authorization.js';
+export * from './call/human-interaction.js';
+
+export * from './infer/infer-handler.js';
+export * from './infer/model-call.js';
+export * from './infer/preparation.js';
+export * from './infer/usage.js';
+
+export * from './context/context-manager.js';
+export * from './context/context-builder.js';
+export * from './context/context-policy.js';
+export * from './context/context-window.js';
+export * from './context/compaction.js';
+export * from './context/compaction-gate.js';
+export * from './context/tool-result-window.js';
+export * from './context/execution-reference.js';
+export * from './context/handoff-report.js';

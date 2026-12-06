@@ -1,7 +1,7 @@
 /** 执行固定准备引用并生成本次参考，注入由推理流程负责；不重建会话历史。 */
 import type { InferEffect } from '@archer/contracts';
-import type { HandlerContext } from './pipeline.js';
-import { preparationReference } from './prompt/preparation.js';
+import type { HandlerContext } from '../types.js';
+import { preparationReference } from '../prompt/preparation.js';
 
 export async function prepareInference(effect: InferEffect, context: HandlerContext) {
   const preparations = [];

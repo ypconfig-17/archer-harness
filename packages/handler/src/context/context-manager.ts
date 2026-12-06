@@ -11,7 +11,7 @@ import {
   type Message,
 } from '@archer/contracts';
 import type { SessionCompaction, SessionInferenceRequest } from '@archer/agent';
-import { buildContext } from './context.js';
+import { buildContext } from './context-builder.js';
 import { measureWindow } from './context-window.js';
 import { planCompaction, validateCompaction } from './compaction.js';
 import {
@@ -22,13 +22,13 @@ import {
   type ContextStepReason,
 } from './context-policy.js';
 import { executionReference } from './execution-reference.js';
-import type { HandlerContext } from './pipeline.js';
+import type { HandlerContext } from '../types.js';
 import { boundToolResults } from './tool-result-window.js';
 import {
   evaluateCompactionGate,
   recordPendingCompaction,
   settleCompactionFeedback,
-} from './cognition.js';
+} from './compaction-gate.js';
 
 const MAX_COMPACTIONS = 4;
 const MAX_PASSES = 16;

@@ -61,11 +61,12 @@ import type {
 } from '@archer/agent';
 import { activeTurnOf, agentSnapshot, turnSnapshot } from '@archer/agent';
 import {
-  type CallHook,
+  createAuditDecorator,
+  createEffectIOHandler,
   type CognitionGatePort,
-  type EffectExecutionRecord,
+  type EffectIOHandler,
 } from '@archer/handler';
-import type { MemoryCognitionTracker } from '../cognition/memory-gate-hook.js';
+import type { MemoryCognitionTracker } from '../cognition/memory-gate-decorator.js';
 import {
   abortDecision,
   acceptInputDecision,
@@ -112,10 +113,9 @@ export class SessionRuntime {
   private readonly lifecycle = new AbortController();
   private readonly clock: () => number;
   private readonly onError: (error: ArcherError) => void;
-  private readonly onEffectExecuted?: (record: EffectExecutionRecord) => void;
+  private readonly ioHandler: EffectIOHandler;
   private readonly cognition?: CognitionGatePort;
   private readonly memoryCognition?: MemoryCognitionTracker;
-  private readonly callHooks: readonly CallHook[];
 
   private faultData: ErrorData | null = null;
   private admitted = false;
@@ -161,9 +161,8 @@ export class SessionRuntime {
     getCamp: () => this.camp,
     getClock: () => this.clock,
     getDecisionContext: () => this.decisionContext,
-    getOnEffectExecuted: () => this.onEffectExecuted,
+    getIOHandler: () => this.ioHandler,
     getCognition: () => this.cognition,
-    getCallHooks: () => this.callHooks,
     getMemoryCognition: () => this.memoryCognition,
     isAdmitted: () => this.admitted,
     isStopping: () => this.stopping,
@@ -192,8 +191,11 @@ export class SessionRuntime {
     this.onError = options.onError;
     this.cognition = options.cognition;
     this.memoryCognition = options.memoryCognition;
-    this.callHooks = options.memoryCognition ? [options.memoryCognition.createCallHook()] : [];
-    this.onEffectExecuted = options.onEffectExecuted;
+    // 在此统一显式装配所有 HandlerDecorator，顺序一目了然。
+    this.ioHandler = createEffectIOHandler([
+      ...(options.onEffectExecuted ? [createAuditDecorator(options.onEffectExecuted)] : []),
+      ...(options.memoryCognition ? [options.memoryCognition.createDecorator()] : []),
+    ]);
   }
 
   get id(): string {

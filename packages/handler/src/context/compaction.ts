@@ -9,9 +9,9 @@ import {
   type ReasoningLevel,
 } from '@archer/contracts';
 import type { SessionCompaction } from '@archer/agent';
-import type { HandlerContext } from './pipeline.js';
+import type { HandlerContext } from '../types.js';
 import { measureWindow } from './context-window.js';
-import { COMPACTION_INSTRUCTIONS } from './prompt/compaction.js';
+import { COMPACTION_INSTRUCTIONS } from '../prompt/compaction.js';
 
 function boundaries(messages: readonly Message[]): number[] {
   const pending = new Set<string>();

@@ -1,8 +1,7 @@
 /** 请求节选必须可重读且不篡改事实、调用协议或 Unicode。 */
 import { expect, it } from 'vitest';
 import type { InferEffect } from '@archer/contracts';
-import type { HandlerContext } from '@archer/handler';
-import { boundToolResults } from '../../packages/handler/src/tool-result-window.js';
+import { boundToolResults, type HandlerContext } from '@archer/handler';
 
 const target = {
   providerId: 'model',

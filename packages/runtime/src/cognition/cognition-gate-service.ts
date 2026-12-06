@@ -181,24 +181,28 @@ export class CognitionGateService implements CognitionGatePort {
     }
   }
 
+  private fallbackDecision(input: CognitionGateDecideInput): CognitionGateDecision {
+    const decision: CognitionGateDecision = {
+      allow: input.fallbackAllow,
+      source: 'fallback',
+      sampleToken: null,
+    };
+    this.emitDecide({
+      kind: 'decide',
+      gateId: input.gateId,
+      sessionId: input.sessionId,
+      allow: decision.allow,
+      fallbackAllow: input.fallbackAllow,
+      source: decision.source,
+      sampleToken: null,
+    });
+    return decision;
+  }
+
   async decide(input: CognitionGateDecideInput): Promise<CognitionGateDecision> {
     const policy = this.policyFor(input.gateId);
     if (policy.mode === 'fallback') {
-      const decision: CognitionGateDecision = {
-        allow: input.fallbackAllow,
-        source: 'fallback',
-        sampleToken: null,
-      };
-      this.emitDecide({
-        kind: 'decide',
-        gateId: input.gateId,
-        sessionId: input.sessionId,
-        allow: decision.allow,
-        fallbackAllow: input.fallbackAllow,
-        source: decision.source,
-        sampleToken: null,
-      });
-      return decision;
+      return this.fallbackDecision(input);
     }
 
     try {
@@ -206,21 +210,7 @@ export class CognitionGateService implements CognitionGatePort {
       try {
         const implementation = this.resolveCapability(input.gateId, 'decide');
         if (!implementation) {
-          const decision: CognitionGateDecision = {
-            allow: input.fallbackAllow,
-            source: 'fallback',
-            sampleToken: null,
-          };
-          this.emitDecide({
-            kind: 'decide',
-            gateId: input.gateId,
-            sessionId: input.sessionId,
-            allow: decision.allow,
-            fallbackAllow: input.fallbackAllow,
-            source: decision.source,
-            sampleToken: null,
-          });
-          return decision;
+          return this.fallbackDecision(input);
         }
 
         const raw = await implementation.decide({
@@ -261,21 +251,7 @@ export class CognitionGateService implements CognitionGatePort {
       }
     } catch (error) {
       this.emitError(error, { gateId: input.gateId, operation: 'decide' });
-      const decision: CognitionGateDecision = {
-        allow: input.fallbackAllow,
-        source: 'fallback',
-        sampleToken: null,
-      };
-      this.emitDecide({
-        kind: 'decide',
-        gateId: input.gateId,
-        sessionId: input.sessionId,
-        allow: decision.allow,
-        fallbackAllow: input.fallbackAllow,
-        source: decision.source,
-        sampleToken: null,
-      });
-      return decision;
+      return this.fallbackDecision(input);
     }
   }
 

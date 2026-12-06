@@ -131,6 +131,14 @@ it('支持自动实时推理、多行文本透视、P(触发) 与 Before→After
   expect(host.textContent).toContain('1. 双轨决策对比');
   expect(host.textContent).toContain('P(触发) = 62.0%');
   expect(host.textContent).toContain('阈值 50.0%');
+  expect(host.textContent).toContain('memory.write（记忆写入门控）');
+  expect(vi.mocked(client.decideCognition).mock.calls[0]?.[0].features).toEqual({
+    contextRatio: 0.88,
+    deltaTokensLog: 6.5,
+    consecutiveFailures: 3,
+    isWritePhase: 1,
+    stepProgress: 0.4,
+  });
   expect(host.querySelector('textarea')).not.toBeNull();
 
   await click('教它：不该触发 (0)');

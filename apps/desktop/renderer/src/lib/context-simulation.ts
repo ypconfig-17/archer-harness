@@ -1,7 +1,7 @@
 /**
  * 上下文整理策略模拟投影（纯计算）。
  *
- * 严格对齐 packages/handler/src/context-policy.ts 的运行时边界规则：
+ * 严格对齐 packages/handler/src/context/context-policy.ts 的运行时边界规则：
  * - 容量预留上限为输入额度的 15%；
  * - 近期保护上限为输入额度的 25%；
  * - 工具结果节选从输入额度的 85% 容量线启动。

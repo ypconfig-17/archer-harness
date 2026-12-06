@@ -4,10 +4,10 @@
 import { expect, it, vi } from 'vitest';
 import type { ContextProfile, InferEffect, Inference, Message } from '@archer/contracts';
 import {
+  manageContext,
   type CognitionGatePort,
   type HandlerContext,
 } from '@archer/handler';
-import { manageContext } from '../../packages/handler/src/context-management.js';
 import { handoffFor } from '../helpers/handoff';
 
 function createProfile(): ContextProfile {

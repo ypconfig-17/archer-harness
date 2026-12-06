@@ -37,13 +37,12 @@ import {
   canSuspendHumanInteraction,
   executeEffect,
   ExecutionCommitError,
-  type CallHook,
   type CognitionGatePort,
-  type EffectExecutionRecord,
+  type EffectIOHandler,
   type EffectTarget,
   type HandlerContext,
 } from '@archer/handler';
-import type { MemoryCognitionTracker } from '../cognition/memory-gate-hook.js';
+import type { MemoryCognitionTracker } from '../cognition/memory-gate-decorator.js';
 import { workspaceFiles } from '@archer/providers';
 import { committedHistory } from './history.js';
 import { automaticallyApproved } from '../execution/command-approval.js';
@@ -68,9 +67,8 @@ export interface DispatchHost {
   getCamp(): Camp;
   getClock(): () => number;
   getDecisionContext(): SessionContext;
-  getOnEffectExecuted?(): ((record: EffectExecutionRecord) => void) | undefined;
+  getIOHandler?(): EffectIOHandler | undefined;
   getCognition?(): CognitionGatePort | undefined;
-  getCallHooks?(): readonly CallHook[] | undefined;
   getMemoryCognition?(): MemoryCognitionTracker | undefined;
   isAdmitted(): boolean;
   isStopping(): boolean;
@@ -456,14 +454,12 @@ async function performPlan(
   const effect = plan.effect;
   const snapshot = committedHistory(state);
   const cognition = host.getCognition?.();
-  const callHooks = host.getCallHooks?.();
   const memoryCognition = host.getMemoryCognition?.();
   const journal = executionJournal(host, plan);
   const handlerContext: HandlerContext = {
     history: snapshot.history,
     executionFacts: snapshot.facts,
     ...(cognition ? { cognition } : {}),
-    ...(callHooks?.length ? { callHooks } : {}),
     agentId: state.agentId,
     turnId: plan.turnId,
     effectId: plan.effectId,
@@ -547,8 +543,8 @@ async function performPlan(
     return null;
   }
 
-  // 3. 线性执行 Effect（含 CallHook）。
-  const outcome = await executeEffect(effect, handlerContext, host.getOnEffectExecuted?.());
+  // 3. 线性执行 Effect（使用预先装配好的 ioHandler）。
+  const outcome = await executeEffect(effect, handlerContext, host.getIOHandler?.());
   if (!outcome) {
     return null;
   }

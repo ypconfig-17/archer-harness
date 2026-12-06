@@ -8,6 +8,8 @@ import type { Effect } from '@archer/contracts';
 import {
   authorizeEffect,
   canSuspendHumanInteraction,
+  createAuditDecorator,
+  createEffectIOHandler,
   executeEffect,
   type EffectExecutionRecord,
   type HandlerContext,
@@ -60,12 +62,14 @@ describe('线性 Effect 执行管线', () => {
     let time = 10;
     const records: EffectExecutionRecord[] = [];
 
-    const outcome = await executeEffect(inferEffect, context(() => {
-      time += 25;
-      return time;
-    }), (record) => {
-      records.push(record);
-    });
+    const outcome = await executeEffect(
+      inferEffect,
+      context(() => {
+        time += 25;
+        return time;
+      }),
+      createEffectIOHandler([createAuditDecorator((record) => records.push(record))]),
+    );
 
     expect(outcome?.status).toBe('completed');
     expect(records).toHaveLength(1);
@@ -77,9 +81,15 @@ describe('线性 Effect 执行管线', () => {
       status: 'completed',
     });
 
-    const isolated = await executeEffect(inferEffect, context(), () => {
-      throw new Error('telemetry sink crashed');
-    });
+    const isolated = await executeEffect(
+      inferEffect,
+      context(),
+      createEffectIOHandler([
+        createAuditDecorator(() => {
+          throw new Error('telemetry sink crashed');
+        }),
+      ]),
+    );
     expect(isolated?.status).toBe('completed');
   });
 
