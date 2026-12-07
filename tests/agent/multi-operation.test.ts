@@ -13,6 +13,7 @@ import {
   buildAgentComputation,
   compose,
   DraftBuilder,
+  ExecutionSuspended,
   foldAgentDraft,
   recoverDecision,
   runAgent,
@@ -23,6 +24,7 @@ import { defaultContextProfile, type CallEffect, type Camp, type InferEffect, ty
 import {
   createBaseHandler,
   createReplayHandler,
+  ExecutionCommitError,
   withAdmission,
   withAuthorization,
   withDurability,
@@ -651,5 +653,55 @@ describe('第一阶段：0/1/N 普通 CALL 计算模型', () => {
     await expect(guardedHandler.call(stepTwo.pendingOperations[1]!)).rejects.toMatchObject({
       reason: 'stop',
     });
+  });
+
+  it('runSliceWithLimit 并发切片同时出现 ExecutionCommitError 与 ExecutionSuspended 时不掩盖提交级故障', async () => {
+    const baseState = makeInitialState();
+    const initial = buildAgentComputation(baseState, 't-1', { now: 110 }, promptFrame());
+    const inferOp = initial.pendingOperations[0]!;
+    const b = new DraftBuilder(initial.state);
+    b.turn('t-1', {
+      type: 'effect.started',
+      data: { effectId: inferOp.id, effectType: 'INFER', attempt: 1, startedAt: 111 },
+    });
+    const inferRes = {
+      content: '',
+      stopReason: 'toolUse' as const,
+      toolCalls: [
+        { id: 'c1', name: 'fs_read', input: { file: 'A' } },
+        { id: 'c2', name: 'fs_read', input: { file: 'B' } },
+      ],
+    };
+    b.turn('t-1', {
+      type: 'inference.requested',
+      data: { effectId: inferOp.id, requestId: `${inferOp.id}:request:1`, purpose: 'agent', request: inferOp.input as InferEffect, requestedAt: 112 },
+    });
+    b.turn('t-1', {
+      type: 'inference.responded',
+      data: { effectId: inferOp.id, requestId: `${inferOp.id}:request:1`, result: inferRes, respondedAt: 113 },
+    });
+    b.turn('t-1', {
+      type: 'effect.completed',
+      data: { effectId: inferOp.id, effectType: 'INFER', result: inferRes, durationMs: 1, finishedAt: 114 },
+    });
+    const step = buildAgentComputation(b.finish().state, 't-1', { now: 115 });
+
+    const racingHandler: Handler = {
+      infer: vi.fn(),
+      call: async (op) => {
+        if ((op.input as CallEffect).toolCallId === 'c1') {
+          throw new ExecutionSuspended('stop');
+        }
+        await new Promise((r) => setTimeout(r, 10));
+        throw new ExecutionCommitError(new Error('journal unknown'));
+      },
+    };
+
+    await expect(
+      runAgent(step, racingHandler, {
+        maxConcurrency: 2,
+        isConcurrentRead: () => true,
+      }),
+    ).rejects.toBeInstanceOf(ExecutionCommitError);
   });
 });

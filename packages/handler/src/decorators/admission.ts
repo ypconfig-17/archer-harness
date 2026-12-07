@@ -30,12 +30,34 @@ import type { HandlerContext } from '../types.js';
 function isConcurrentSafeReadEffect(effect: SessionEffect, turn: SessionTurn): boolean {
   if (effect.effect.type !== 'CALL' || effect.effect.interaction) return false;
   const callEffect = effect.effect;
-  const action = turn.plan?.actions.find(
-    (item) =>
-      (callEffect.toolCallId !== undefined && item.toolCallId === callEffect.toolCallId) ||
-      (item.target.providerId === callEffect.target.providerId &&
-        item.target.capabilityId === callEffect.target.capabilityId),
-  );
+  const action =
+    callEffect.toolCallId !== undefined
+      ? turn.plan?.actions.find((item) => item.toolCallId === callEffect.toolCallId)
+      : turn.plan?.actions.find(
+          (item) =>
+            item.toolCallId === undefined &&
+            item.target.providerId === callEffect.target.providerId &&
+            item.target.capabilityId === callEffect.target.capabilityId,
+        );
+  return action?.readOnly === true && !action.interaction;
+}
+
+function isConcurrentSafePlannedDraft(
+  draft: Extract<import('@archer/contracts').AgentDraft, { scope: 'turn' }>,
+  plan: SessionTurn['plan'],
+): boolean {
+  if (draft.event.type !== 'effect.created') return false;
+  const eff = draft.event.data.effect;
+  if (eff.type !== 'CALL' || eff.interaction) return false;
+  const action =
+    eff.toolCallId !== undefined
+      ? plan?.actions.find((item) => item.toolCallId === eff.toolCallId)
+      : plan?.actions.find(
+          (item) =>
+            item.toolCallId === undefined &&
+            item.target.providerId === eff.target.providerId &&
+            item.target.capabilityId === eff.target.capabilityId,
+        );
   return action?.readOnly === true && !action.interaction;
 }
 
@@ -45,11 +67,6 @@ function violatesExecutionBarrier(
   context: HandlerContext,
   alreadyCreated: boolean,
 ): boolean {
-  const myIndex = alreadyCreated
-    ? turn.effects.findIndex((item) => item.effectId === operation.id)
-    : turn.effects.length;
-  if (myIndex <= 0) return false;
-
   // 结合最新解析的 Camp ToolMetadata 与交互声明，不轻信过期规划快照。
   const selfConcurrentSafe =
     operation.input.type === 'CALL' &&
@@ -58,12 +75,47 @@ function violatesExecutionBarrier(
     !context.target.metadata.serial &&
     context.target.metadata.interaction !== 'human';
 
-  for (let i = 0; i < myIndex; i += 1) {
-    const earlier = turn.effects[i]!;
-    if (!isEffectPending(earlier)) continue;
-    if (!selfConcurrentSafe) return true;
-    if (earlier.status === 'suspended' || earlier.status === 'unknown') return true;
-    if (!isConcurrentSafeReadEffect(earlier, turn)) return true;
+  // 若公共 plannedFacts 尚未提交，禁止批次中较晚的非只读操作抢先准入并越过前置未提交意图。
+  if (!alreadyCreated) {
+    let effectivePlan = turn.plan;
+    for (const draft of operation.plannedFacts) {
+      if (draft.scope === 'turn' && draft.event.type === 'inference.planned') {
+        effectivePlan = {
+          actions: draft.event.data.actions,
+          nextIndex: 0,
+          ...(draft.event.data.terminal ? { terminal: draft.event.data.terminal } : {}),
+        };
+      }
+    }
+    for (const draft of operation.plannedFacts) {
+      if (draft.scope !== 'turn' || draft.event.type !== 'effect.created') continue;
+      if (draft.event.data.effectId === operation.id) break;
+      if (!selfConcurrentSafe || !isConcurrentSafePlannedDraft(draft, effectivePlan)) {
+        return true;
+      }
+    }
+  }
+
+  const myIndex = alreadyCreated
+    ? turn.effects.findIndex((item) => item.effectId === operation.id)
+    : turn.effects.length;
+  if (myIndex < 0) return true;
+
+  for (let i = 0; i < turn.effects.length; i += 1) {
+    if (i === myIndex) continue;
+    const other = turn.effects[i]!;
+    if (!isEffectPending(other)) continue;
+
+    if (i < myIndex) {
+      if (!selfConcurrentSafe) return true;
+      if (other.status === 'suspended' || other.status === 'unknown') return true;
+      if (!isConcurrentSafeReadEffect(other, turn)) return true;
+    } else if (other.status !== 'created') {
+      // 较晚操作已处于 started/resumed/suspended/unknown 时，禁止较早独占操作或跨状态并发准入。
+      if (!selfConcurrentSafe) return true;
+      if (other.status === 'suspended' || other.status === 'unknown') return true;
+      if (!isConcurrentSafeReadEffect(other, turn)) return true;
+    }
   }
   return false;
 }

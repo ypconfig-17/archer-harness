@@ -363,8 +363,8 @@ async function runSliceWithLimit<TContext>(
     }),
   );
 
-  if (suspended) throw suspended;
   if (firstError !== null) throw firstError;
+  if (suspended) throw suspended;
   return results;
 }
 

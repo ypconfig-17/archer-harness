@@ -102,6 +102,7 @@ import {
   type CognitionGatePort,
   type HandlerContext,
   type SessionStore,
+  type SessionTransaction,
 } from '@archer/handler';
 import { workspaceFiles } from '@archer/providers';
 import type { MemoryCognitionTracker } from '../cognition/memory-cognition-tracker.js';
@@ -120,6 +121,17 @@ import {
 } from './session-runtime-types.js';
 
 export type { SessionRuntimeOptions } from './session-runtime-types.js';
+
+const MAX_GROUP_COMMIT_BATCH = 64;
+
+interface PendingTransaction<T> {
+  readonly run: (
+    state: SessionState,
+    ctx: { readonly now: number; readonly decisionContext: SessionContext },
+  ) => SessionTransaction<T>;
+  readonly resolve: (value: T) => void;
+  readonly reject: (reason: unknown) => void;
+}
 
 export class SessionRuntime {
   private state: SessionState;
@@ -143,6 +155,9 @@ export class SessionRuntime {
   private readonly preparationTasks = new Set<Promise<PromptFrame>>();
   private readonly inFlightControllers = new Set<AbortController>();
   private readonly blocked = new Set<string>();
+  private readonly recoveredTurnIds = new Set<string>();
+  private readonly pendingTransactions: PendingTransaction<unknown>[] = [];
+  private flushScheduled = false;
   private readonly executions = new Set<Promise<void>>();
   private driving: Promise<void> | null = null;
   private readonly listeners = new Set<(event: AgentEvent) => void>();
@@ -200,20 +215,7 @@ export class SessionRuntime {
           stopping: this.stopping,
           fault: this.faultData,
         })),
-      transact: (run) =>
-        this.withLock(async () => {
-          if (this.faultData) {
-            throw new ArcherError('CONFLICT', '会话已隔离，不能继续提交事务');
-          }
-          const outcome = run(this.state, {
-            now: this.clock(),
-            decisionContext: this.decisionContext,
-          });
-          if (outcome.kind === 'commit') {
-            await this.commit(outcome.decision, outcome.preparationAbortReason);
-          }
-          return outcome.result;
-        }),
+      transact: (run) => this.enqueueTransaction(run),
     };
     const base = createBaseHandler([...audit, ...memory]);
     this.agentHandler = compose(base, [
@@ -326,6 +328,97 @@ export class SessionRuntime {
     const next = this.lock.then(task, task);
     this.lock = next.catch(() => undefined);
     return next;
+  }
+
+  private enqueueTransaction<T>(
+    run: (
+      state: SessionState,
+      ctx: { readonly now: number; readonly decisionContext: SessionContext },
+    ) => SessionTransaction<T>,
+  ): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      this.pendingTransactions.push({
+        run: run as PendingTransaction<unknown>['run'],
+        resolve: resolve as (value: unknown) => void,
+        reject,
+      });
+      if (!this.flushScheduled) {
+        this.flushScheduled = true;
+        queueMicrotask(() => {
+          this.flushScheduled = false;
+          void this.withLock(() => this.flushTransactions());
+        });
+      }
+    });
+  }
+
+  private async flushTransactions(): Promise<void> {
+    if (this.pendingTransactions.length === 0) return;
+    // 有界批处理，避免单次持锁时间过长；剩余请求在下一微任务继续排队。
+    const batch = this.pendingTransactions.splice(0, MAX_GROUP_COMMIT_BATCH);
+    if (this.pendingTransactions.length > 0 && !this.flushScheduled) {
+      this.flushScheduled = true;
+      queueMicrotask(() => {
+        this.flushScheduled = false;
+        void this.withLock(() => this.flushTransactions());
+      });
+    }
+
+    if (this.faultData) {
+      const error = new ArcherError('CONFLICT', '会话已隔离，不能继续提交事务');
+      for (const item of batch) item.reject(error);
+      return;
+    }
+
+    // 事务独立计算并按到达顺序串行演进临时状态，确保后者看到前者的未落盘变更。
+    let tempState = this.state;
+    const allDrafts: import('@archer/contracts').AgentDraft[] = [];
+    const settled: Array<{
+      readonly item: PendingTransaction<unknown>;
+      readonly result: unknown;
+    }> = [];
+    let preparationAbortReason: unknown = STALE_PROMPT;
+    let hasPreparationAbortReason = false;
+
+    for (const item of batch) {
+      try {
+        const decisionContext = this.decisionContext;
+        const outcome = item.run(tempState, {
+          now: decisionContext.now,
+          decisionContext,
+        });
+        if (outcome.kind === 'commit' && outcome.decision.drafts.length > 0) {
+          tempState = outcome.decision.state;
+          allDrafts.push(...outcome.decision.drafts);
+          if (outcome.preparationAbortReason !== undefined && !hasPreparationAbortReason) {
+            preparationAbortReason = outcome.preparationAbortReason;
+            hasPreparationAbortReason = true;
+          }
+        }
+        settled.push({ item, result: outcome.result });
+      } catch (error) {
+        item.reject(error);
+      }
+    }
+
+    if (settled.length === 0) return;
+
+    if (allDrafts.length > 0) {
+      try {
+        await this.commit(
+          { state: tempState, drafts: allDrafts },
+          hasPreparationAbortReason ? preparationAbortReason : STALE_PROMPT,
+        );
+      } catch (error) {
+        // 物理提交失败时不发布临时 State，并向所有依赖本次提交结果的事务返回失败。
+        for (const entry of settled) entry.item.reject(error);
+        return;
+      }
+    }
+
+    for (const entry of settled) {
+      entry.item.resolve(entry.result);
+    }
   }
 
   private requireOpen(): void {
@@ -740,6 +833,10 @@ export class SessionRuntime {
   // ─────────────────────────────────────────────
 
   async recover(signal?: AbortSignal): Promise<void> {
+    const existingActive = activeTurnOf(this.state);
+    if (existingActive && !isTerminalTurnStatus(existingActive.status)) {
+      this.recoveredTurnIds.add(existingActive.turnId);
+    }
     await withPreparedPrompt(
       this.promptHost,
       () => {
@@ -768,6 +865,7 @@ export class SessionRuntime {
     this.lifecycle.abort();
     for (const controller of this.inFlightControllers) controller.abort();
     await Promise.allSettled([...this.executions, ...this.preparationTasks]);
+    await this.withLock(async () => {});
   }
 
   retryBlocked(): void {
@@ -1028,9 +1126,11 @@ export class SessionRuntime {
   private isConcurrentSafeCall(operation: import('@archer/agent').AgentOperation): boolean {
     if (operation.input.type !== 'CALL' || operation.input.interaction) return false;
     const callInput = operation.input;
-    if (callInput.target.contractId === SKILL.id) return true;
-    if (callInput.target.contractId !== TOOL.id) return false;
     const targetJson = canonicalJson(callInput.target);
+    if (callInput.target.contractId === SKILL.id) {
+      return this.camp.list(SKILL).some((entry) => canonicalJson(entry.ref) === targetJson);
+    }
+    if (callInput.target.contractId !== TOOL.id) return false;
     const descriptor = this.camp
       .list(TOOL)
       .find((entry) => canonicalJson(entry.ref) === targetJson);
@@ -1137,9 +1237,9 @@ export class SessionRuntime {
           await this.commit(builder.finish());
         }
 
-        const isRecoveredTurn = turn.effects.some(
-          (item) => item.status === 'resumed' || item.attempt > 0,
-        );
+        const isRecoveredTurn =
+          this.recoveredTurnIds.has(turnId) ||
+          turn.effects.some((item) => item.status === 'resumed' || item.attempt > 0);
         return {
           computation: buildAgentComputation(this.state, turnId, this.decisionContext),
           isRecoveredTurn,
