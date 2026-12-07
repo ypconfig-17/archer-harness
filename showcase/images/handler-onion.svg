@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" width="980" height="560" role="img" aria-label="Archer HandlerDecorator Onion Pipeline">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1.5; }
+      .title { font: 700 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: #0f172a; }
+      .subtitle { font: 400 13px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #64748b; }
+      .core-text { font: 700 12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #ffffff; text-anchor: middle; dominant-baseline: central; }
+      .flow-label { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: #0f172a; }
+      .flow-sub { font: 400 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #64748b; }
+      .row-title { font: 700 13.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #0f172a; }
+      .row-desc { font: 400 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #475569; }
+      .badge-text { font: 700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: #ffffff; text-anchor: middle; dominant-baseline: central; }
+    </style>
+    <marker id="arrow-in" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f172a" />
+    </marker>
+    <marker id="arrow-out" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7" />
+    </marker>
+  </defs>
+
+  <!-- Card Background -->
+  <rect x="1" y="1" width="978" height="558" rx="16" class="bg" />
+
+  <!-- Header -->
+  <text x="32" y="42" class="title">HandlerDecorator Onion Pipeline</text>
+  <text x="32" y="65" class="subtitle">Decorator = (next: Handler) =&gt; Handler  ·  Outer layers guard facts &amp; leases before inner physical I/O</text>
+
+  <!-- Concentric Onion Rings (cx=322, cy=302, outer left edge = 132) -->
+  <circle cx="322" cy="302" r="190" fill="#eef2ff" stroke="#6366f1" stroke-width="2" />
+  <circle cx="322" cy="302" r="165" fill="#eff6ff" stroke="#3b82f6" stroke-width="2" />
+  <circle cx="322" cy="302" r="140" fill="#f0f9ff" stroke="#0284c7" stroke-width="2" />
+  <circle cx="322" cy="302" r="115" fill="#fffbeb" stroke="#d97706" stroke-width="2" />
+  <circle cx="322" cy="302" r="90" fill="#fff7ed" stroke="#ea580c" stroke-width="2" />
+  <circle cx="322" cy="302" r="65" fill="#fef2f2" stroke="#dc2626" stroke-width="2" />
+  <circle cx="322" cy="302" r="42" fill="#faf5ff" stroke="#9333ea" stroke-width="2" />
+  <circle cx="322" cy="302" r="22" fill="#0f172a" />
+  <text x="322" y="302" class="core-text">I/O</text>
+
+  <!-- Ring Number Badges along top vertical axis -->
+  <circle cx="322" cy="124" r="9" fill="#6366f1" />
+  <text x="322" y="124" class="badge-text">1</text>
+
+  <circle cx="322" cy="149" r="9" fill="#3b82f6" />
+  <text x="322" y="149" class="badge-text">2</text>
+
+  <circle cx="322" cy="174" r="9" fill="#0284c7" />
+  <text x="322" y="174" class="badge-text">3</text>
+
+  <circle cx="322" cy="199" r="9" fill="#d97706" />
+  <text x="322" y="199" class="badge-text">4</text>
+
+  <circle cx="322" cy="224" r="9" fill="#ea580c" />
+  <text x="322" y="224" class="badge-text">5</text>
+
+  <circle cx="322" cy="249" r="9" fill="#dc2626" />
+  <text x="322" y="249" class="badge-text">6</text>
+
+  <circle cx="322" cy="270" r="9" fill="#9333ea" />
+  <text x="322" y="270" class="badge-text">7</text>
+
+  <!-- Inward & Outward Flow Labels in clean left margin (x=24..122) -->
+  <text x="24" y="268" class="flow-label">Effect</text>
+  <text x="24" y="283" class="flow-sub">INFER / CALL</text>
+  <line x1="24" y1="293" x2="296" y2="293" stroke="#0f172a" stroke-width="2" marker-end="url(#arrow-in)" />
+
+  <line x1="296" y1="311" x2="28" y2="311" stroke="#0284c7" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrow-out)" />
+  <text x="24" y="330" class="flow-label" style="fill:#0284c7">Outcome</text>
+  <text x="24" y="345" class="flow-sub">Commit &amp; Return</text>
+
+  <!-- Right Side Legend Panel -->
+  <rect x="536" y="94" width="416" height="426" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+
+  <!-- Row 1 -->
+  <circle cx="562" cy="126" r="10" fill="#6366f1" />
+  <text x="562" y="126" class="badge-text">1</text>
+  <text x="582" y="122" class="row-title">withDurability</text>
+  <text x="582" y="140" class="row-desc">崩溃恢复复用、终态与 UNKNOWN 持久化提交</text>
+
+  <!-- Row 2 -->
+  <circle cx="562" cy="176" r="10" fill="#3b82f6" />
+  <text x="562" y="176" class="badge-text">2</text>
+  <text x="582" y="172" class="row-title">withResource</text>
+  <text x="582" y="190" class="row-desc">Camp 租约借用、工作区路径与文件端口隔离</text>
+
+  <!-- Row 3 -->
+  <circle cx="562" cy="226" r="10" fill="#0284c7" />
+  <text x="562" y="226" class="badge-text">3</text>
+  <text x="582" y="222" class="row-title">withModelAccounting</text>
+  <text x="582" y="240" class="row-desc">推理请求记账、Token 预算与上下文整理</text>
+
+  <!-- Row 4 -->
+  <circle cx="562" cy="276" r="10" fill="#d97706" />
+  <text x="562" y="276" class="badge-text">4</text>
+  <text x="582" y="272" class="row-title">withHumanInteraction</text>
+  <text x="582" y="290" class="row-desc">files_ask 与 Shell 命令审批原子挂起</text>
+
+  <!-- Row 5 -->
+  <circle cx="562" cy="326" r="10" fill="#ea580c" />
+  <text x="562" y="326" class="badge-text">5</text>
+  <text x="582" y="322" class="row-title">withAdmission</text>
+  <text x="582" y="340" class="row-desc">执行前提交 started 事实（未确认则阻断 I/O）</text>
+
+  <!-- Row 6 -->
+  <circle cx="562" cy="376" r="10" fill="#dc2626" />
+  <text x="562" y="376" class="badge-text">6</text>
+  <text x="582" y="372" class="row-title">withAuthorization</text>
+  <text x="582" y="390" class="row-desc">固定 CapabilityRef、Schema 校验与参数防篡改</text>
+
+  <!-- Row 7 -->
+  <circle cx="562" cy="426" r="10" fill="#9333ea" />
+  <text x="562" y="426" class="badge-text">7</text>
+  <text x="582" y="422" class="row-title">withAudit &amp; withProgress</text>
+  <text x="582" y="440" class="row-desc">执行审计观测与流式 Chunk 进度推送</text>
+
+  <!-- Row 8 -->
+  <circle cx="562" cy="476" r="10" fill="#0f172a" />
+  <text x="562" y="476" class="badge-text">8</text>
+  <text x="582" y="472" class="row-title">Base Handler (infer / call)</text>
+  <text x="582" y="490" class="row-desc">受保护的物理 I/O 端口（模型推理 / 工具调用）</text>
+</svg>
