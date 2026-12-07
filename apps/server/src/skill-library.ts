@@ -1,19 +1,25 @@
-/** 宿主技能文件管理：只新增数据目录中的包，不改变运行中 Camp 或执行技能。 */
+/** 宿主技能文件管理：串行保存技能包并显式刷新 Camp，不执行技能。 */
 import { mkdir, realpath, rmdir, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { ArcherError, SKILL_CONTENT_MAX_BYTES } from '@archer/contracts';
 import { discoverSkills, parseSkillFile, type SkillsRoot } from '@archer/skills';
 
-export function createSkillLibrary(roots: readonly SkillsRoot[]) {
+export function createSkillLibrary(roots: readonly SkillsRoot[], refresh: () => Promise<void>) {
   const destination = roots.find((root) => root.source === 'archer');
   if (!destination || !isAbsolute(destination.directory)) {
     throw new ArcherError('INVALID_ARGUMENT', '技能管理需要显式的 Archer 数据目录。');
   }
   let tail: Promise<unknown> = Promise.resolve();
+  const enqueue = <T>(work: () => Promise<T>): Promise<T> => {
+    const operation = tail.then(work);
+    tail = operation.catch(() => undefined);
+    return operation;
+  };
   return {
+    refresh: () => enqueue(refresh),
     async add(content: string) {
       // 同一宿主串行校验和创建；目标目录以排他 mkdir 防止覆盖已有包。
-      const operation = tail.then(async () => {
+      return enqueue(async () => {
         if (Buffer.byteLength(content, 'utf8') > SKILL_CONTENT_MAX_BYTES) {
           throw new ArcherError('INVALID_ARGUMENT', 'SKILL.md 不能超过 64 KiB。');
         }
@@ -43,10 +49,19 @@ export function createSkillLibrary(roots: readonly SkillsRoot[]) {
           await rmdir(directory).catch(() => undefined);
           throw error;
         }
-        return { name: parsed.name, path: directory, activation: 'restart-required' as const };
+        // 文件保存和候选发布是两个边界；发布失败保留文件，允许单独刷新，不能诱导重复创建。
+        try {
+          await refresh();
+          return { name: parsed.name, path: directory, activation: 'active' as const };
+        } catch (error) {
+          return {
+            name: parsed.name,
+            path: directory,
+            activation: 'refresh-failed' as const,
+            error: error instanceof Error ? error.message : String(error),
+          };
+        }
       });
-      tail = operation.catch(() => undefined);
-      return operation;
     },
   };
 }

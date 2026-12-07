@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@archer/agent": "workspace:*",
+    "@archer/camp": "workspace:*",
     "@archer/contracts": "workspace:*"
   }
 }

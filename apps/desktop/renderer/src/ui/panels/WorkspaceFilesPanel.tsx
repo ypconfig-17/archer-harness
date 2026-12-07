@@ -1,3 +1,4 @@
+import { FileTaskMenu, type FileTaskProps } from './FileTaskMenu';
 /** 工作区文件浏览器：展示完整工作区目录树与带行号的源文件只读视图。 */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -61,10 +62,12 @@ function normalizeSelectionPath(targetPath: string, workspaceRoot?: string): str
 }
 
 export function WorkspaceFilesPanel({
+  onFileTask,
+  fileTaskDisabled,
   agentId,
   initialFile,
   initialTreeOpen = !initialFile,
-}: {
+}: FileTaskProps & {
   agentId: string;
   initialFile?: WorkspaceFileFocus;
   initialTreeOpen?: boolean;
@@ -166,6 +169,18 @@ export function WorkspaceFilesPanel({
         >
           <Icon name="refresh" size="sm" />
         </Button>
+        {resolvedPath && (
+          <FileTaskMenu
+            fileTaskDisabled={fileTaskDisabled}
+            onFileTask={onFileTask}
+            reference={{
+              path: resolvedPath,
+              source: 'file',
+              root: workspaceRoot,
+              ...(focusLines ? { startLine: focusLines.start, endLine: focusLines.end } : {}),
+            }}
+          />
+        )}
         <FileTreeToggle
           expanded={treeOpen}
           treeId={treeId}

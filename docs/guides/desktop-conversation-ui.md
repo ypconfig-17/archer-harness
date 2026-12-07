@@ -1,6 +1,6 @@
 # 主对话组件映射
 
-本规范定义 Archer Desktop 主对话中“内容类型 → UI 组件 → 默认形态 → 点击去处”的唯一映射。视觉刻度与整体结构见 [desktop-ui-spec.md](desktop-ui-spec.md)，计划身份与提交边界见 [计划声明与连续执行流](../decisions/task-plan-declarations.md)，投影取舍见 [对话优先的首条消息呈现](../decisions/conversation-first-message-presentation.md)。
+本规范定义 Archer Desktop 主对话中“内容类型 → UI 组件 → 默认形态 → 点击去处”的映射。[交互展示](../../showcase/daily-use.md) 展示使用方式，[架构导读](../../showcase/architecture.md) 说明计划与工具调用的职责。
 
 规范只约束 Renderer 展示投影。事实、Turn、Effect、授权与恢复语义不因组件映射改变。
 
@@ -46,7 +46,7 @@
 
 ### 输出与验证
 
-简短问答通常为一至三句；常规实现直接回应请求，按任务与用户需要决定详略。用户明确要求的教程、详细分析和完整清单按需展开。详见[系统提示词](../prompts/agent-system.md)。界面完整渲染正式正文，无额外总结推理。
+简短问答通常为一至三句；常规实现直接回应请求，按任务与用户需要决定详略。用户明确要求的教程、详细分析和完整清单按需展开。详见[系统提示词源码](../../packages/agent/src/prompt/system.ts)。界面完整渲染正式正文，无额外总结推理。
 
 运行 `pnpm exec vitest run tests/desktop/renderer/{execution-timeline,conversation-patterns,reading-layout,process-presentation,context-status}.test.ts`。覆盖首次正文前成功、失败与结果未知工具波的折叠归属及展开后的需关注提示、阶段分段、跨用户输入的归属、未知结果、批次计数、运行中说明与工具按发生顺序交错、正文不进入工具滚动视口、展开前后无重复正文、流式预览及临时标记、终态状态行在答复上方且展开过程紧贴这一行；`reading-layout` 另校验阅读列与输入区的左右内距同源、间距简写引用的 Token 均已定义。实际窗口检查运行与完成状态、工具详情展开、长命令、省略提示及窄列滚动条与箭头间距。
 
@@ -138,7 +138,7 @@ Markdown 正文按文字和流式状态进行 React memo 比较，任务计时�
 
 Agent 事件缓存对按序增量直接追加，仅对传入批次排序去重；历史补齐及重连重叠使用完整合并，相同序号以后收到的事件为准。空批次和相同事件引用的重复补齐不发布状态变化。事实内容、游标及恢复语义保持不变。行为验证运行 `tests/desktop/renderer/agent-stream.test.ts`；界面验收在长会话运行任务时输入、滚动并切换主题，用 React Profiler 检查历史 Markdown 不随计时或其他正文增量重新渲染。以上优化不代表已有整机性能测量结论。
 
-面板可见性准入、原始 JSON 按需生成、独立耗时文字、自动行为验证及 Renderer / Backend 可执行采样方法见 [桌面性能边界与采样](desktop-performance.md)。
+面板可见性、原始 JSON 按需生成和渲染更新边界由 [Renderer 性能边界测试](../../tests/desktop/renderer/performance-boundaries.test.ts) 覆盖。
 
 ## 工具波标题与结果边界
 

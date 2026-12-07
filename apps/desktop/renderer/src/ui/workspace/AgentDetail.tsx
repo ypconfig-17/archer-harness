@@ -13,7 +13,8 @@ import { PendingInteraction } from './PendingInteraction';
 import { QueuePanel } from './QueuePanel';
 import { useSubmissions, type Submission } from '../../store/submissions';
 import { useWorkbench, type WorkbenchView } from '../../store/workbench';
-import { clearSessionDraft } from '../../store/drafts';
+import { fileTaskDraft, type FileTaskReference, type FileTaskIntent } from '../../lib/file-task';
+import { clearSessionDraft, appendSessionDraft } from '../../store/drafts';
 import { useProjectPreferences } from '../../store/project-preferences';
 import { ComposerControls, useModelSettings } from './ComposerControls';
 import { usePreferences, type WorkspaceAccess } from '../../store/preferences';
@@ -53,6 +54,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { client } from '../../lib/api';
 import { useSessionRemoval } from '../navigation/SessionRemoval';
 import {
+  useProviders,
   useAbortAgent,
   useAgentEvents,
   useAgentTurns,
@@ -74,6 +76,7 @@ import { EventTimeline } from './EventTimeline';
 import { EventPanel } from '../panels/EventPanel';
 import { ContextPanel } from '../panels/ContextPanel';
 import { taskChanges } from '../../lib/task-insights';
+import { MemoryPanel } from '../panels/MemoryPanel';
 import { ChangesPanel } from '../panels/ChangesPanel';
 import { WorkspaceFilesPanel, type WorkspaceFileFocus } from '../panels/WorkspaceFilesPanel';
 import { WorkspaceGitPanel } from '../panels/WorkspaceGitPanel';
@@ -95,6 +98,7 @@ export function AgentDetail({
   onNew(): void;
 }) {
   const queryClient = useQueryClient();
+  const providers = useProviders();
   const openNativeDocument = window.archerDesktop?.openWorkspaceDocument;
   const openDocument = useCallback(
     async (path: string) => {
@@ -279,7 +283,31 @@ export function AgentDetail({
     }
     return undefined;
   }, [events]);
+  const addFileTask = (reference: FileTaskReference, intent: FileTaskIntent) => {
+    if (queueDisabled) return;
+    appendSessionDraft(agentId, fileTaskDraft(reference, intent));
+    setCenterView('conversation');
+    setMaximized(false);
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLTextAreaElement>('.chat-page textarea[aria-label="消息"]')
+        ?.focus(),
+    );
+  };
   const workbenchEntries: readonly WorkbenchEntry[] = [
+    ...(providers.data?.some(
+      (provider) => provider.id === 'memory' && provider.identity.scopeFormat === 1,
+    )
+      ? [
+          {
+            view: 'memory' as const,
+            icon: 'brain' as const,
+            title: '打开记忆',
+            description: '管理个人与当前项目的认知记忆、修订与遗忘状态',
+            meta: '持久化',
+          },
+        ]
+      : []),
     {
       view: 'files',
       icon: 'folder',
@@ -1154,6 +1182,8 @@ export function AgentDetail({
                 )}
                 {inspectorView === 'files' && (
                   <WorkspaceFilesPanel
+                    fileTaskDisabled={queueDisabled}
+                    onFileTask={addFileTask}
                     agentId={agentId}
                     initialFile={workspaceFileFocus}
                     initialTreeOpen={!openedFromFile}
@@ -1161,6 +1191,8 @@ export function AgentDetail({
                 )}
                 {inspectorView === 'review' && (
                   <ChangesPanel
+                    fileTaskDisabled={queueDisabled}
+                    onFileTask={addFileTask}
                     entries={changeEntries}
                     hasEarlier={eventWindow.hasEarlier}
                     initialFile={changesFocus}
@@ -1168,7 +1200,12 @@ export function AgentDetail({
                   />
                 )}
                 {inspectorView === 'workspace' && (
-                  <WorkspaceGitPanel agentId={agentId} workspace={workspace} />
+                  <WorkspaceGitPanel
+                    fileTaskDisabled={queueDisabled}
+                    onFileTask={addFileTask}
+                    agentId={agentId}
+                    workspace={workspace}
+                  />
                 )}
                 {inspectorView === 'activity' && (
                   <div className="workbench-activity">
@@ -1179,6 +1216,9 @@ export function AgentDetail({
                       onSelect={setSelectedInvocation}
                     />
                   </div>
+                )}
+                {inspectorView === 'memory' && (
+                  <MemoryPanel key={agentId} agentId={agentId} workspace={state?.workspace?.cwd} />
                 )}
                 {inspectorView === 'overview' && (
                   <SessionOverview

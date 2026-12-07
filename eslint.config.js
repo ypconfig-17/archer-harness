@@ -19,7 +19,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/kernel/src/**/*.ts'],
+    files: ['packages/runtime/src/execution/turn-loop.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

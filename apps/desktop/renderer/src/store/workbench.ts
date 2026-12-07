@@ -9,7 +9,8 @@ export type WorkbenchView =
   | 'review'
   | 'workspace'
   | 'activity'
-  | 'overview';
+  | 'overview'
+  | 'memory';
 
 interface WorkbenchState {
   sidebarCollapsed: boolean;

@@ -29,3 +29,32 @@ it('HTTP 与客户端列出 Provider，入口鉴权覆盖能力声明', async ()
     await archer.stop();
   }
 });
+
+it('退役的实验接口返回未找到，不保留空壳路由', async () => {
+  const archer = createArcher({ camp: testCamp() });
+  await archer.start();
+  const server = await buildServer({ archer, token: 'admin' });
+  try {
+    for (const [method, endpoint] of [
+      ['GET', 'state'],
+      ['POST', 'decide'],
+      ['POST', 'feedback'],
+      ['POST', 'benchmark'],
+      ['POST', 'report'],
+      ['POST', 'reset'],
+      ['POST', 'freeze'],
+      ['POST', 'surface'],
+      ['POST', 'inspect-text'],
+    ] as const) {
+      const response = await server.inject({
+        method,
+        url: `/api/cognition/${endpoint}`,
+        headers: { authorization: 'Bearer admin' },
+      });
+      expect(response.statusCode).toBe(404);
+    }
+  } finally {
+    await server.close();
+    await archer.stop();
+  }
+});

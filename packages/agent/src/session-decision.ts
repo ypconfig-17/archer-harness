@@ -9,7 +9,12 @@ import type {
   TurnLimits,
 } from '@archer/contracts';
 import { ArcherError } from '@archer/contracts';
-import { foldAgentDraft, type SessionState, type SessionTurn } from './session.js';
+import {
+  foldAgentDraft,
+  type SessionState,
+  type SessionEffect,
+  type SessionTurn,
+} from './session.js';
 import type { SessionAgentPolicy } from './policies/function-call.js';
 export interface SessionContext {
   now: number;
@@ -17,17 +22,15 @@ export interface SessionContext {
   agentPolicy?: SessionAgentPolicy;
 }
 
-export type SessionCommand =
-  | { type: 'dispatch_effect'; effectId: string }
-  | { type: 'abort_effect'; effectId: string; reason: string };
-
 export interface SessionDecision {
   state: SessionState;
   drafts: AgentDraft[];
-  commands: SessionCommand[];
 }
 
-export type SessionEffectOutcome =
+export type SessionEffectOutcome = {
+  /** 持久化结算记录的时间，供实时推进和恢复重算使用。 */
+  readonly finishedAt?: number;
+} & (
   | {
       status: 'completed';
       result: EffectResult<Effect>;
@@ -35,7 +38,39 @@ export type SessionEffectOutcome =
     }
   | { status: 'failed'; error: ErrorData; durationMs?: number }
   | { status: 'cancelled'; reason: string }
-  | { status: 'unknown'; error: ErrorData };
+  | { status: 'unknown'; error: ErrorData }
+);
+
+/** 只将已确定的终态投影为可供 Agent 消费的结果。 */
+export function outcomeFromSettledEffect(
+  effect: SessionEffect,
+): Exclude<SessionEffectOutcome, { status: 'unknown' }> | null {
+  const time = effect.finishedAt === undefined ? {} : { finishedAt: effect.finishedAt };
+  if (effect.status === 'completed' && effect.result !== undefined) {
+    return {
+      ...time,
+      status: 'completed',
+      result: effect.result,
+      durationMs: effect.durationMs ?? 0,
+    };
+  }
+  if (effect.status === 'failed' && effect.error) {
+    return {
+      ...time,
+      status: 'failed',
+      error: effect.error,
+      ...(effect.durationMs !== undefined ? { durationMs: effect.durationMs } : {}),
+    };
+  }
+  if (effect.status === 'cancelled') {
+    return {
+      ...time,
+      status: 'cancelled',
+      reason: effect.reason ?? 'cancelled',
+    };
+  }
+  return null;
+}
 
 export interface AcceptedInput {
   command: 'prompt' | 'send' | 'followUp';
@@ -83,7 +118,6 @@ export class DraftBuilder {
   private current: SessionState | null;
   private readonly clonedTurns = new Set<string>();
   readonly drafts: AgentDraft[] = [];
-  readonly commands: SessionCommand[] = [];
 
   constructor(state: SessionState | null) {
     this.current = state ? shallowCloneSession(state) : null;
@@ -126,12 +160,12 @@ export class DraftBuilder {
     if (!this.current) {
       throw new ArcherError('INTERNAL', '决策没有产生任何事实');
     }
-    return { state: this.current, drafts: this.drafts, commands: this.commands };
+    return { state: this.current, drafts: this.drafts };
   }
 }
 
 export function decisionOf(state: SessionState): SessionDecision {
-  return { state, drafts: [], commands: [] };
+  return { state, drafts: [] };
 }
 
 export function requireTurn(state: SessionState, turnId: string): SessionTurn {

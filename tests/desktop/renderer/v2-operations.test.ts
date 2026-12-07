@@ -121,3 +121,57 @@ describe('桌面端 V2 操作投影', () => {
     expect(operationDisplay(entry).icon).toBe('spark');
   });
 });
+
+it('子任务统计展示已报告和未知用量，失败不改写成成功', () => {
+  const entry: EffectEntry = {
+    effectId: 'delegate',
+    turnId: 'parent:t1',
+    createdAt: 1,
+    attempt: 1,
+    effectType: 'CALL',
+    effect: {
+      type: 'CALL',
+      target: {
+        providerId: 'subagent',
+        capabilityId: 'delegate',
+        contractId: 'archer.tool@1',
+        revision: 'r1',
+      },
+      input: { task: 'Inspect' },
+      toolName: 'subagent_delegate',
+      toolCallId: 'd1',
+    },
+    end: {
+      type: 'effect.failed',
+      data: {
+        effectId: 'delegate',
+        effectType: 'CALL',
+        finishedAt: 100,
+        error: {
+          code: 'TURN_FAILED',
+          message: 'Step limit',
+          details: {
+            agentId: 'child',
+            stats: {
+              status: 'failed',
+              stopReason: 'MAX_INFERENCE_STEPS',
+              durationMs: 1200,
+              inferenceSteps: 2,
+              toolCalls: 1,
+              usage: {
+                reportedRequests: 1,
+                unknownRequests: 1,
+                promptTokens: 20,
+                completionTokens: 5,
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+  expect(operationSummary(entry).detail).toBe(
+    '子会话 child · 已失败 · 1.2 秒 · 2 次推理 · 1 次工具调用 · 已报告 Token 25 · 1 次用量未知 · 结束原因：MAX_INFERENCE_STEPS',
+  );
+  expect(operationState(entry)).toMatchObject({ label: '执行失败' });
+});

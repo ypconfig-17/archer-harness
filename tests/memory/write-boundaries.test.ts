@@ -64,19 +64,19 @@ it('同步确认丢失后冻结追加，允许读取观察，全部关闭重开�
     second = await boot();
   fault.loseSyncConfirmation = true;
   await expect(
-    first.invoke('append', { id: 'same', content: 'Persisted fact.' }),
+    first.invoke('remember', { id: 'same', content: 'Persisted fact.' }),
   ).rejects.toMatchObject({ code: 'COMMIT_UNKNOWN' });
-  expect(await second.invoke('get', { id: 'same' })).toMatchObject({ entry: { id: 'same' } });
+  expect(await second.invoke('get', { id: 'same' })).toMatchObject({ trace: { id: 'same' } });
   fault.loseSyncConfirmation = false;
   await expect(
-    second.invoke('append', { id: 'same', content: 'Persisted fact.' }),
+    second.invoke('remember', { id: 'same', content: 'Persisted fact.' }),
   ).rejects.toMatchObject({ code: 'COMMIT_UNKNOWN' });
   await first.resource.close?.();
   await second.resource.close?.();
   const restored = await boot();
-  expect(await restored.invoke('append', { id: 'same', content: 'Persisted fact.' })).toMatchObject(
-    { created: false, entry: { seq: 1 } },
-  );
+  expect(
+    await restored.invoke('remember', { id: 'same', content: 'Persisted fact.' }),
+  ).toMatchObject({ created: false, trace: { seq: 1 } });
   const file = join(root, (await readdir(root))[0]);
   expect((await readFile(file, 'utf8')).trim().split('\n')).toHaveLength(1);
 });
@@ -92,7 +92,7 @@ it('取消在写入和同步后到达，仍返回已确认成功结果', async (
   const controller = new AbortController();
   fault.abort = controller;
   expect(
-    await resource.capabilities.append!.implementation.invoke(
+    await resource.capabilities.remember!.implementation.invoke(
       { id: 'confirmed', content: 'Confirmed.' },
       { signal: controller.signal },
     ),
@@ -104,7 +104,7 @@ it('取消在写入和同步后到达，仍返回已确认成功结果', async (
       { id: 'confirmed' },
       { signal: context.signal },
     ),
-  ).toMatchObject({ entry: { seq: 1 } });
+  ).toMatchObject({ trace: { seq: 1 } });
 });
 
 describe('记忆写入与 Runtime 恢复', () => {
@@ -114,7 +114,7 @@ describe('记忆写入与 Runtime 恢复', () => {
     const infer = async (effect: Parameters<typeof toolReply>[0]) =>
       effect.messages.some((message) => message.role === 'tool')
         ? { content: 'done' }
-        : toolReply(effect, 'memory.append', { id: 'language', content: '用户希望中文回答。' });
+        : toolReply(effect, 'memory.remember', { id: 'language', content: '用户希望中文回答。' });
     const first = createArcher({
       camp: testCamp({
         journal,
@@ -143,7 +143,7 @@ describe('记忆写入与 Runtime 恢复', () => {
           TOOL,
         )
         .implementation.invoke({ id: 'language' }, { signal: first.camp.signal }),
-    ).toMatchObject({ entry: { seq: 1 } });
+    ).toMatchObject({ trace: { seq: 1 } });
     fault.loseSyncConfirmation = false;
     await first.stop();
     const second = createArcher({

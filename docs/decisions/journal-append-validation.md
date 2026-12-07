@@ -22,7 +22,7 @@ Journal 保留每个 Agent 一个 `agents/<agentId>.jsonl` 文件，每行是一
 
 ## 模型输入内容复用
 
-`effect.created` 中 INFER 意图与 `inference.requested` 中实际输入仍是两种独立事实，不删除任一种记录。Storage 只改变磁盘表示，公开 AgentEvent、Contract、Effect、Agent 折叠规则、Handler 和 Kernel 均不引入引用。Journal.read 与 append 的返回值、通知及模型输入仍包含完整内容。
+`effect.created` 中 INFER 意图与 `inference.requested` 中实际输入仍是两种独立事实，不删除任一种记录。Storage 只改变磁盘表示，公开 AgentEvent、Contract、Effect、Agent 折叠规则和 Handler 均不接收磁盘引用。Journal.read 与 append 的返回值、通知及模型输入仍包含完整内容。
 
 内容引用包为规范 JSON：`{"format":"archer-journal/1","values":[{"hash":"...","json":"..."}],"events":[...]}`。字段顺序及序列化使用 JSON.stringify；`json` 是原内容的 JSON 字符串，`hash` 是它的 UTF-8 SHA-256。可复用位置仅包括 `message.appended.data.message`、INFER 的每条 messages、整个 tools、config 和 preparations；这些位置在磁盘事件中写成 `{"ref":"内容摘要"}`。目标 CapabilityRef、消息数组顺序、固定前缀计数及其他事件字段仍直接记录。正文、工具参数内形似引用的对象没有特殊语义。
 
@@ -83,7 +83,7 @@ baseline 是调用方明确提供的外部 TypeScript 快照；脚本转译到�
 
 读取字节统计是文件 API 返回的 Journal 数据字节，不是物理磁盘流量，不包括 stat 等元数据系统调用。报告保留每次追加的读取字节和延迟、p50/p95、累计耗时、进程 CPU 时间、环境和两份源码摘要。计时包含系统调度、文件系统及 fsync 的波动，单机单轮数据不能推导所有环境的固定提升倍率。
 
-基准报告见 [Journal append 基准](../benchmarks/journal-append.json)，适用实现以报告中的源码摘要为准，不代替当前源码的性能测量。Renderer 进度订阅、历史投影、滚动和布局并未随这项存储优化一同修改，仍按 [桌面性能边界与采样](../guides/desktop-performance.md) 独立定位。
+使用 [公开基准脚本](../../scripts/benchmark-journal.mjs) 生成当前环境的报告，以报告中的源码摘要识别对应实现。桌面订阅、历史投影和布局可通过 [Renderer 性能边界测试](../../tests/desktop/renderer/performance-boundaries.test.ts) 独立验证。
 
 桌面启动器让 Electron 使用独立进程组，将 SIGINT / SIGTERM 转换为 IPC 退出请求；主进程转入 app.quit，统一经过 before-quit 等待后端停止。父进程 IPC 断开同样请求正常退出。
 信号处理不解除 Journal 锁，也不把未知提交转换为成功；强制终止、系统崩溃和后端停止超时仍可能需要上述离线核查。

@@ -35,6 +35,7 @@ it('设置主体不是模态，具有返回应用、搜索与独立分类导航'
   );
   expect(html).toContain('<section aria-label="设置工作区"');
   expect(html).toContain('返回应用');
+  expect(html).not.toContain('直觉实验台');
   expect(html).toContain('aria-label="搜索设置"');
   expect(html).toContain('aria-label="设置分类"');
   // 分类是页面级导航：复用包内 Sidebar 菜单原语，选中项同时给出 aria-current。

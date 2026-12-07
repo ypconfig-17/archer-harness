@@ -1,11 +1,12 @@
 /**
  * Archer Harness — 单个 Agent 的串行提交与执行
  *
- * 所有事实先经纯决策生成草稿，提交成功后才执行命令。
+ * 所有事实先经纯决策生成草稿，开始事实提交成功后才调用能力。
  * 每个 Agent 一把提交锁；Effect 执行在锁外进行，结果回到锁内收束。
  */
 
 import { channel } from 'node:diagnostics_channel';
+import { SKILL, TOOL } from '@archer/camp';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type {
   AbortOptions,
@@ -44,41 +45,65 @@ import {
   InferConfigSchema,
   InferenceChunkSchema,
   TurnLimitsSchema,
+  canonicalJson,
   freezeSnapshot,
   isTerminalTurnStatus,
 } from '@archer/contracts';
-import { run } from '@archer/kernel';
 import type {
   AcceptedInput,
   PromptFrame,
   SessionAgentPolicy,
-  SessionCommand,
   SessionContext,
   SessionDecision,
   SessionEffect,
   SessionState,
   SessionTurn,
 } from '@archer/agent';
-import { activeTurnOf, agentSnapshot, turnSnapshot } from '@archer/agent';
-import { createExecutionPipeline, type EffectHandler } from '@archer/handler';
 import {
   abortDecision,
   acceptInputDecision,
+  activeTurnOf,
+  agentSnapshot,
+  buildAgentComputation,
   canConsumeQueuedInput,
   clearQueueDecision,
+  compose,
   configureExecutionDecision,
   consumeQueuedDecision,
+  DraftBuilder,
+  ExecutionSuspended,
   humanReplyDecision,
+  pendingEffectsOf,
   previewInputAcceptance,
   reconcileDecision,
   recoverDecision,
   removeDecision,
   renameDecision,
   resumeQueueDecision,
+  runAgent,
+  settleTurnCancellation,
   steerDecision,
   suspendEffectDecision,
-} from '../execution/session-step.js';
-import { dispatchEffect, type DispatchHost } from './session-dispatch.js';
+  turnSnapshot,
+  unapplySteering,
+  type Handler,
+  type TurnResult,
+} from '@archer/agent';
+import {
+  createBaseHandler,
+  withAdmission,
+  withAudit,
+  withAuthorization,
+  withDurability,
+  withHumanInteraction,
+  withModelAccounting,
+  withProgress,
+  withResource,
+  type HandlerContext,
+  type SessionStore,
+  type SessionTransaction,
+} from '@archer/handler';
+import { workspaceFiles } from '@archer/providers';
 import { withPreparedPrompt, type PromptCoordinatorHost } from './session-prompt.js';
 import {
   STALE_PROMPT,
@@ -88,14 +113,23 @@ import {
   mapError,
   turnEventsOf,
   turnFailure,
-  type DispatchPlan,
-  type InFlight,
   type PromptPreparation,
   type SessionRuntimeOptions,
   type Waiter,
 } from './session-runtime-types.js';
 
 export type { SessionRuntimeOptions } from './session-runtime-types.js';
+
+const MAX_GROUP_COMMIT_BATCH = 64;
+
+interface PendingTransaction<T> {
+  readonly run: (
+    state: SessionState,
+    ctx: { readonly now: number; readonly decisionContext: SessionContext },
+  ) => SessionTransaction<T>;
+  readonly resolve: (value: T) => void;
+  readonly reject: (reason: unknown) => void;
+}
 
 export class SessionRuntime {
   private state: SessionState;
@@ -107,7 +141,7 @@ export class SessionRuntime {
   private readonly lifecycle = new AbortController();
   private readonly clock: () => number;
   private readonly onError: (error: ArcherError) => void;
-  private readonly effectPipeline: EffectHandler;
+  private readonly agentHandler: Handler<HandlerContext>;
 
   private faultData: ErrorData | null = null;
   private admitted = false;
@@ -115,9 +149,12 @@ export class SessionRuntime {
   private lock: Promise<unknown> = Promise.resolve();
   private readonly promptPreparations = new Set<PromptPreparation>();
   private readonly preparationTasks = new Set<Promise<PromptFrame>>();
-  private readonly inFlight = new Map<string, InFlight>();
+  private readonly inFlightControllers = new Set<AbortController>();
   private readonly blocked = new Set<string>();
+  private readonly recoveredTurnIds = new Set<string>();
+  private pendingBatch: PendingTransaction<unknown>[] | null = null;
   private readonly executions = new Set<Promise<void>>();
+  private driving: Promise<void> | null = null;
   private readonly listeners = new Set<(event: AgentEvent) => void>();
   private readonly wakeups = new Set<() => void>();
   private readonly waiters = new Set<Waiter>();
@@ -143,29 +180,6 @@ export class SessionRuntime {
     getPreparationTasks: () => this.preparationTasks,
   };
 
-  private readonly dispatchHost: DispatchHost = {
-    get id() {
-      return this.getState().agentId;
-    },
-    withLock: (task) => this.withLock(task),
-    commit: (decision) => this.commit(decision),
-    getState: () => this.state,
-    getCamp: () => this.camp,
-    getClock: () => this.clock,
-    getDecisionContext: () => this.decisionContext,
-    getEffectPipeline: () => this.effectPipeline,
-    isAdmitted: () => this.admitted,
-    isStopping: () => this.stopping,
-    hasFault: () => this.faultData !== null,
-    getInFlight: () => this.inFlight,
-    getBlocked: () => this.blocked,
-    locateEffect: (effectId) => this.locateEffect(effectId),
-    publishProgress: (plan, chunk, phase) => this.publishProgress(plan, chunk, phase),
-    getLatestProgress: () => this.latestProgress,
-    suspend: (effectId) => this.suspend(effectId),
-    maybeConsumeQueue: () => this.maybeConsumeQueue(),
-  };
-
   constructor(options: SessionRuntimeOptions) {
     this.agentPolicy = options.agentPolicy;
     if ((options.agentPolicy?.id ?? 'function-call') !== options.state.policyId) {
@@ -179,7 +193,53 @@ export class SessionRuntime {
     this.preparations = options.preparations;
     this.clock = options.clock;
     this.onError = options.onError;
-    this.effectPipeline = createExecutionPipeline(options.onEffectExecuted);
+    // 最外层先确认开始事实、授权与借用，内层才开放物理 I/O。批次子项复用可选装饰器。
+    const audit = options.onEffectExecuted
+      ? [withAudit(options.onEffectExecuted, { agentId: this.id, now: this.clock })]
+      : [];
+    const store: SessionStore = {
+      snapshot: () =>
+        this.withLock(async () => ({
+          state: this.state,
+          admitted: this.admitted,
+          stopping: this.stopping,
+          fault: this.faultData,
+        })),
+      transact: (run) => this.enqueueTransaction(run),
+    };
+    // 生产装配保持执行与观测职责，领域调用参数只由已准入意图确定。
+    const base = createBaseHandler(audit);
+    this.agentHandler = compose(base, [
+      withDurability(store),
+      withResource(this.camp, {
+        openFiles: workspaceFiles,
+        clock: this.clock,
+        isStopping: () => this.stopping,
+        registerInFlight: (controller) => {
+          this.inFlightControllers.add(controller);
+          return () => {
+            this.inFlightControllers.delete(controller);
+          };
+        },
+        markBlocked: (turnId) => {
+          this.blocked.add(turnId);
+        },
+        clearBlocked: (turnId) => {
+          this.blocked.delete(turnId);
+        },
+      }),
+      withModelAccounting(store, {
+        clock: this.clock,
+        isStopping: () => this.stopping,
+      }),
+      withHumanInteraction(store, this.clock),
+      withAdmission(store),
+      withAuthorization(),
+      ...audit,
+      withProgress((turnId, effectId, chunk, phase, signal) => {
+        this.publishProgress(turnId, effectId, chunk, phase, signal);
+      }),
+    ]);
   }
 
   get id(): string {
@@ -239,9 +299,100 @@ export class SessionRuntime {
   // ─────────────────────────────────────────────
 
   private withLock<T>(task: () => Promise<T>): Promise<T> {
+    // 任意直接锁操作（abort / steer / snapshot / shutdown）封口当前尾批，确保严格 FIFO 顺序。
+    this.pendingBatch = null;
     const next = this.lock.then(task, task);
     this.lock = next.catch(() => undefined);
     return next;
+  }
+
+  private enqueueTransaction<T>(
+    run: (
+      state: SessionState,
+      ctx: { readonly now: number; readonly decisionContext: SessionContext },
+    ) => SessionTransaction<T>,
+  ): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const entry: PendingTransaction<unknown> = {
+        run: run as PendingTransaction<unknown>['run'],
+        resolve: resolve as (value: unknown) => void,
+        reject,
+      };
+      if (this.pendingBatch && this.pendingBatch.length < MAX_GROUP_COMMIT_BATCH) {
+        this.pendingBatch.push(entry);
+        return;
+      }
+      const batch: PendingTransaction<unknown>[] = [entry];
+      // 同步挂入 this.lock 队尾，既不持锁等待他方，又保证不与后续 abort/steer/snapshot 乱序。
+      const next = this.lock.then(
+        () => this.flushBatch(batch),
+        () => this.flushBatch(batch),
+      );
+      this.lock = next.catch(() => undefined);
+      this.pendingBatch = batch;
+    });
+  }
+
+  private async flushBatch(batch: PendingTransaction<unknown>[]): Promise<void> {
+    if (this.pendingBatch === batch) {
+      this.pendingBatch = null;
+    }
+
+    if (this.faultData) {
+      const error = new ArcherError('CONFLICT', '会话已隔离，不能继续提交事务');
+      for (const item of batch) item.reject(error);
+      return;
+    }
+
+    // 事务独立计算并按到达顺序串行演进临时状态，确保后者看到前者的未落盘变更。
+    let tempState = this.state;
+    const allDrafts: import('@archer/contracts').AgentDraft[] = [];
+    const settled: Array<{
+      readonly item: PendingTransaction<unknown>;
+      readonly result: unknown;
+    }> = [];
+    let preparationAbortReason: unknown = STALE_PROMPT;
+    let hasPreparationAbortReason = false;
+
+    for (const item of batch) {
+      try {
+        const decisionContext = this.decisionContext;
+        const outcome = item.run(tempState, {
+          now: decisionContext.now,
+          decisionContext,
+        });
+        if (outcome.kind === 'commit' && outcome.decision.drafts.length > 0) {
+          tempState = outcome.decision.state;
+          allDrafts.push(...outcome.decision.drafts);
+          if (outcome.preparationAbortReason !== undefined && !hasPreparationAbortReason) {
+            preparationAbortReason = outcome.preparationAbortReason;
+            hasPreparationAbortReason = true;
+          }
+        }
+        settled.push({ item, result: outcome.result });
+      } catch (error) {
+        item.reject(error);
+      }
+    }
+
+    if (settled.length === 0) return;
+
+    if (allDrafts.length > 0) {
+      try {
+        await this.commit(
+          { state: tempState, drafts: allDrafts },
+          hasPreparationAbortReason ? preparationAbortReason : STALE_PROMPT,
+        );
+      } catch (error) {
+        // 物理提交失败时不发布临时 State，并向所有依赖本次提交结果的事务返回失败。
+        for (const entry of settled) entry.item.reject(error);
+        return;
+      }
+    }
+
+    for (const entry of settled) {
+      entry.item.resolve(entry.result);
+    }
   }
 
   private requireOpen(): void {
@@ -289,7 +440,7 @@ export class SessionRuntime {
     } catch {
       // 宿主错误回调不能反向破坏 Agent 状态
     }
-    for (const flight of this.inFlight.values()) flight.controller.abort();
+    for (const controller of this.inFlightControllers) controller.abort();
     for (const waiter of [...this.waiters]) {
       this.waiters.delete(waiter);
       waiter.reject(this.isolatedError());
@@ -361,7 +512,8 @@ export class SessionRuntime {
         }
       }
       if (event.fact.scope === 'turn' && TERMINAL_TURN_FACTS.has(event.fact.event.type)) {
-        this.resolveWaiters(event.fact.turnId);
+        const turnId = event.fact.turnId;
+        this.resolveWaiters(turnId);
       }
     }
     for (const wake of [...this.wakeups]) {
@@ -481,12 +633,14 @@ export class SessionRuntime {
       );
       if (!decision.ok) throw decision.error;
       await this.commit(decision.value);
+      const active = activeTurnOf(this.state);
+      if (active) this.blocked.delete(active.turnId);
     });
+    this.driveTurn();
   }
 
   async abort(options: AbortOptions = {}): Promise<void> {
     const requestId = options.requestId ?? randomUUID();
-    let commands: SessionCommand[] = [];
     await this.withLock(async () => {
       this.requireOpen();
       this.requireWritable();
@@ -500,10 +654,10 @@ export class SessionRuntime {
         this.decisionContext,
       );
       if (!decision.ok) throw decision.error;
-      commands = decision.value.commands;
       await this.commit(decision.value, new ArcherError('ABORTED', '输入准备已取消'));
+      for (const controller of this.inFlightControllers) controller.abort();
     });
-    this.runCommands(commands);
+    this.driveTurn();
   }
 
   async wait(turnId: string, options: WaitOptions = {}): Promise<void> {
@@ -518,6 +672,7 @@ export class SessionRuntime {
         if (failure) throw failure;
         return;
       }
+      if (this.faultData) throw this.isolatedError();
       if (signal?.aborted) throw new ArcherError('ABORTED', '等待已取消');
       await new Promise<void>((resolve, reject) => {
         const waiter: Waiter = { turnId, resolve, reject };
@@ -553,7 +708,7 @@ export class SessionRuntime {
     workspaceAccess?: import('@archer/contracts').Workspace['access'],
     commandAuthorization?: import('@archer/contracts').ConfigureExecutionInput['commandAuthorization'],
   ): Promise<void> {
-    const commands = await this.withLock(async () => {
+    await this.withLock(async () => {
       this.requireWritable();
       const now = this.clock();
       const approval = commandAuthorization?.approveCommand;
@@ -584,10 +739,9 @@ export class SessionRuntime {
       );
       if (!decision.ok) throw decision.error;
       await this.commit(decision.value);
-      return decision.value.commands;
     });
-    // 提交成功后才调度当前命令；提交失败或未知沿用 Runtime 的隔离规则。
-    this.runCommands(commands);
+    // 提交成功后驱动主循环继续执行；提交失败或未知沿用 Runtime 的隔离规则。
+    this.driveTurn();
   }
 
   async rename(title: string): Promise<void> {
@@ -597,7 +751,10 @@ export class SessionRuntime {
       const decision = renameDecision(this.state, title, this.decisionContext);
       if (!decision.ok) throw decision.error;
       await this.commit(decision.value);
+      const active = activeTurnOf(this.state);
+      if (active) this.blocked.delete(active.turnId);
     });
+    this.driveTurn();
   }
 
   async remove(): Promise<void> {
@@ -607,23 +764,21 @@ export class SessionRuntime {
       const decision = removeDecision(this.state, this.decisionContext);
       if (!decision.ok) throw decision.error;
       await this.commit(decision.value);
-      for (const flight of this.inFlight.values()) flight.controller.abort();
+      for (const controller of this.inFlightControllers) controller.abort();
     });
   }
 
   async resumeQueue(): Promise<void> {
     const requestId = randomUUID();
-    let commands: SessionCommand[] = [];
     await this.withLock(async () => {
       this.requireOpen();
       this.requireWritable();
       const decision = resumeQueueDecision(this.state, requestId, this.decisionContext);
       if (!decision.ok) throw decision.error;
-      commands = decision.value.commands;
       await this.commit(decision.value);
     });
-    this.runCommands(commands);
     await this.maybeConsumeQueue();
+    this.driveTurn();
   }
 
   async clearQueue(): Promise<void> {
@@ -634,7 +789,10 @@ export class SessionRuntime {
       const decision = clearQueueDecision(this.state, requestId);
       if (!decision.ok) throw decision.error;
       await this.commit(decision.value);
+      const active = activeTurnOf(this.state);
+      if (active) this.blocked.delete(active.turnId);
     });
+    this.driveTurn();
   }
 
   // ─────────────────────────────────────────────
@@ -642,48 +800,54 @@ export class SessionRuntime {
   // ─────────────────────────────────────────────
 
   async recover(signal?: AbortSignal): Promise<void> {
-    const commands = await withPreparedPrompt(
+    const existingActive = activeTurnOf(this.state);
+    if (existingActive && !isTerminalTurnStatus(existingActive.status)) {
+      this.recoveredTurnIds.add(existingActive.turnId);
+    }
+    await withPreparedPrompt(
       this.promptHost,
       () => {
         if (this.state.removed || this.stopping || this.faultData) return false;
         return canConsumeQueuedInput(this.state);
       },
       async (promptFrame) => {
-        if (this.state.removed || this.stopping || this.faultData) return [];
+        if (this.state.removed || this.stopping || this.faultData) return false;
         const decision = recoverDecision(
           this.state,
           promptFrame ?? { prefix: [], tools: [], preparations: [] },
           this.decisionContext,
         );
         await this.commit(decision);
-        return decision.commands;
+        return true;
       },
       false,
       signal,
     );
-    this.runCommands(commands);
+    this.driveTurn();
   }
 
   async shutdown(): Promise<void> {
     this.admitted = false;
     this.stopping = true;
     this.lifecycle.abort();
-    for (const flight of this.inFlight.values()) flight.controller.abort();
+    for (const controller of this.inFlightControllers) controller.abort();
     await Promise.allSettled([...this.executions, ...this.preparationTasks]);
+    await this.withLock(async () => {});
   }
 
   retryBlocked(): void {
     if (this.faultData || this.stopping || this.state.removed || !this.admitted) return;
-    for (const effectId of [...this.blocked]) {
-      const located = this.locateEffect(effectId);
-      if (
-        !located ||
-        (located.effect.status !== 'created' && located.effect.status !== 'resumed')
-      ) {
-        this.blocked.delete(effectId);
+    let hasRetryable = false;
+    for (const turnId of [...this.blocked]) {
+      const turn = this.state.turns.get(turnId);
+      if (!turn || isTerminalTurnStatus(turn.status) || turn.cancel) {
+        this.blocked.delete(turnId);
         continue;
       }
-      this.runCommands([{ type: 'dispatch_effect', effectId }]);
+      hasRetryable = true;
+    }
+    if (hasRetryable) {
+      this.driveTurn();
     }
   }
 
@@ -722,25 +886,33 @@ export class SessionRuntime {
   }
 
   private publishProgress(
-    plan: DispatchPlan,
-    chunk: InferenceChunk,
-    phase: InferenceProgress['phase'] = 'generating',
+    turnId: string,
+    effectId: string,
+    chunk: InferenceChunk | null,
+    phase: InferenceProgress['phase'],
+    signal: AbortSignal,
   ): void {
-    if (plan.effect.type !== 'INFER' || !this.admitted) return;
-    if (
-      phase === 'generating' &&
-      (this.inFlight.get(plan.effectId)?.controller !== plan.controller ||
-        this.locateEffect(plan.effectId)?.effect.status !== 'started')
+    if (!this.admitted) return;
+    if (phase === 'generating') {
+      const active = [...this.inFlightControllers].some((c) => c.signal === signal);
+      if (!active || this.locateEffect(effectId)?.effect.status !== 'started') {
+        return;
+      }
+    } else if (
+      this.latestProgress?.effectId !== effectId ||
+      this.latestProgress.phase !== 'generating'
     ) {
       return;
     }
-    const parsed = InferenceChunkSchema.safeParse(chunk);
+    const source = chunk ?? this.latestProgress;
+    if (!source) return;
+    const parsed = InferenceChunkSchema.safeParse(source);
     if (!parsed.success) return;
     const frame = freezeSnapshot({
       ...parsed.data,
       agentId: this.id,
-      turnId: plan.turnId,
-      effectId: plan.effectId,
+      turnId,
+      effectId,
       phase,
     });
     // 临时通道诊断只观察实际发布时机，不改变锁、提交或慢消费者合并规则。
@@ -749,7 +921,7 @@ export class SessionRuntime {
       diagnostics.publish({
         stage: 'Runtime',
         agentId: this.id,
-        effectId: plan.effectId,
+        effectId,
         event: phase,
         content: frame.content.length,
         reasoning: frame.reasoning?.length ?? 0,
@@ -915,38 +1087,178 @@ export class SessionRuntime {
   }
 
   // ─────────────────────────────────────────────
-  // 命令执行与人工交互
+  // 纯计算 Agent 循环驱动
   // ─────────────────────────────────────────────
 
-  private runCommands(commands: readonly SessionCommand[]): void {
-    if (this.faultData || commands.length === 0) {
+  private isConcurrentSafeCall(operation: import('@archer/agent').AgentOperation): boolean {
+    if (operation.input.type !== 'CALL' || operation.input.interaction) return false;
+    const callInput = operation.input;
+    const targetJson = canonicalJson(callInput.target);
+    if (callInput.target.contractId === SKILL.id) {
+      return this.camp.list(SKILL).some((entry) => canonicalJson(entry.ref) === targetJson);
+    }
+    if (callInput.target.contractId !== TOOL.id) return false;
+    const descriptor = this.camp
+      .list(TOOL)
+      .find((entry) => canonicalJson(entry.ref) === targetJson);
+    return Boolean(
+      descriptor &&
+      descriptor.metadata.execution === 'read' &&
+      !descriptor.metadata.serial &&
+      descriptor.metadata.interaction !== 'human',
+    );
+  }
+
+  private async nextTurnToRun(): Promise<string | null> {
+    const activeId = await this.withLock(async () => {
+      const turn = activeTurnOf(this.state);
+      if (!turn || isTerminalTurnStatus(turn.status) || turn.cancel) return null;
+      if (
+        pendingEffectsOf(turn).some(
+          (item) => item.status === 'suspended' || item.status === 'unknown',
+        )
+      ) {
+        return null;
+      }
+      if (this.blocked.has(turn.turnId)) return null;
+      return turn.turnId;
+    });
+    if (activeId) return activeId;
+    const consumed = await this.consumeNextQueuedInput();
+    if (!consumed) return null;
+    return this.withLock(async () => activeTurnOf(this.state)?.turnId ?? null);
+  }
+
+  private async finishTurn(
+    turnId: string,
+    result: TurnResult,
+  ): Promise<'finished' | 'stale_basis'> {
+    return this.withLock(async () => {
+      if (this.faultData || this.state.removed) {
+        return 'finished';
+      }
+      const turn = this.state.turns.get(turnId);
+      if (!turn || isTerminalTurnStatus(turn.status)) {
+        return 'finished';
+      }
+      if (turn.cancel || turn.status === 'cancelling') {
+        const builder = new DraftBuilder(this.state);
+        settleTurnCancellation(
+          builder,
+          turn,
+          turn.cancel?.reason ?? 'aborted',
+          this.decisionContext,
+        );
+        await this.commit(builder.finish());
+        return 'finished';
+      }
+      // 新 steer 可以替换成功结论。确定失败已终止本轮计算，反复重算也不会消费输入。
+      if (
+        result.status === 'completed' &&
+        this.state.pendingSteering.some((item) => item.turnId === turnId)
+      ) {
+        return 'stale_basis';
+      }
+      const builder = new DraftBuilder(this.state);
+      for (const draft of result.drafts) {
+        if (draft.scope === 'turn' && draft.event.type === 'turn.failed') {
+          // 先折叠策略已消费的输入，再随失败事实收束仍待处理的 steer，保证回放不会遗留待办。
+          unapplySteering(builder, turn, draft.event.data.error.message);
+        }
+        builder.add(draft);
+      }
+      await this.commit(builder.finish());
+      return 'finished';
+    });
+  }
+
+  private async runLoop(): Promise<void> {
+    while (!this.stopping && !this.faultData) {
+      const turnId = await this.nextTurnToRun();
+      if (!turnId) return;
+
+      const initial = await this.withLock(async () => {
+        if (this.stopping || this.faultData || this.state.removed) return null;
+        const turn = this.state.turns.get(turnId);
+        if (!turn || isTerminalTurnStatus(turn.status) || turn.cancel) return null;
+
+        // 若存在尚未开始的遗留操作且同时有新 steer，先收束这些操作为已取消，让重建后的计算立即消费 steering。
+        const unstarted = pendingEffectsOf(turn).filter(
+          (item) => item.status === 'created' || item.status === 'resumed',
+        );
+        if (
+          unstarted.length > 0 &&
+          this.state.pendingSteering.some((item) => item.turnId === turnId)
+        ) {
+          const builder = new DraftBuilder(this.state);
+          for (const item of unstarted) {
+            builder.turn(turnId, {
+              type: 'effect.cancelled',
+              data: {
+                effectId: item.effectId,
+                reason: 'Skipped because the user supplied new steering.',
+                finishedAt: this.clock(),
+              },
+            });
+          }
+          await this.commit(builder.finish());
+        }
+
+        const isRecoveredTurn =
+          this.recoveredTurnIds.has(turnId) ||
+          turn.effects.some((item) => item.status === 'resumed' || item.attempt > 0);
+        return {
+          computation: buildAgentComputation(this.state, turnId, this.decisionContext),
+          isRecoveredTurn,
+        };
+      });
+      if (!initial) return;
+
+      let result: TurnResult;
+      try {
+        result = await runAgent(initial.computation, this.agentHandler, {
+          readAuthoritativeState: () => this.withLock(async () => this.state),
+          maxConcurrency: initial.isRecoveredTurn ? 1 : 4,
+          isConcurrentRead: (operation) => this.isConcurrentSafeCall(operation),
+        });
+      } catch (error) {
+        if (error instanceof ExecutionSuspended) {
+          if (error.reason === 'stale_basis') continue;
+          return;
+        }
+        throw error;
+      }
+
+      const finished = await this.finishTurn(turnId, result);
+      if (finished === 'stale_basis') continue;
+    }
+  }
+
+  private driveTurn(): void {
+    if (this.faultData || this.stopping || this.driving) {
       return;
     }
 
-    // Generator 保持命令顺序，执行时产生的后续命令追加到队尾。
-    function* program(): Generator<SessionCommand, void, readonly SessionCommand[]> {
-      const pending = [...commands];
-      while (pending.length > 0) {
-        const command = pending.shift()!;
-        const followups = yield command;
-        pending.push(...followups);
-      }
-    }
-
-    const execution = run(program(), async (command) => {
-      if (command.type === 'abort_effect') {
-        this.inFlight.get(command.effectId)?.controller.abort();
-        return [];
-      }
-      if (this.stopping || this.faultData) {
-        return [];
-      }
-      return dispatchEffect(this.dispatchHost, command.effectId);
-    })
+    const execution = (this.driving = this.runLoop()
       .catch((error: unknown) => this.isolate(error))
       .finally(() => {
+        if (this.driving === execution) {
+          this.driving = null;
+        }
         this.executions.delete(execution);
-      });
+        // 防止退出前的微任务间隙有新 Turn 或恢复提交导致唤醒丢失（Missed Wakeup）；等待/未知/阻塞条目不自旋。
+        const turn = activeTurnOf(this.state);
+        const pending = turn ? pendingEffectsOf(turn) : [];
+        const canResumeActive =
+          turn &&
+          !isTerminalTurnStatus(turn.status) &&
+          !turn.cancel &&
+          !pending.some((item) => item.status === 'suspended' || item.status === 'unknown') &&
+          !this.blocked.has(turn.turnId);
+        if (!this.stopping && !this.faultData && canResumeActive) {
+          this.driveTurn();
+        }
+      }));
 
     this.executions.add(execution);
   }
@@ -963,12 +1275,12 @@ export class SessionRuntime {
     this.requireOpen();
     this.requireWritable();
     const turn = activeTurnOf(this.state);
-    const effect = turn && turn.effects.at(-1);
+    const effect = turn?.effects.find((candidate) => candidate.effectId === input.effectId);
     if (
       !turn ||
       turn.turnId !== input.turnId ||
       !effect ||
-      effect.effectId !== input.effectId ||
+      turn.pending?.effectId !== input.effectId ||
       turn.pending?.kind !== kind
     ) {
       throw new ArcherError('CONFLICT', '待处理的 Turn 或 Effect 已经改变');
@@ -996,7 +1308,7 @@ export class SessionRuntime {
   }
 
   async reply(input: HumanReply): Promise<void> {
-    const commands = await this.withLock(async () => {
+    await this.withLock(async () => {
       const effect = this.pendingTarget(input, 'human');
       const now = this.clock();
       const expected = Buffer.from(effect.suspended?.resumeTokenHash ?? '', 'hex');
@@ -1019,14 +1331,13 @@ export class SessionRuntime {
       );
       if (!decision.ok) throw decision.error;
       await this.commit(decision.value);
-      return decision.value.commands;
     });
-    this.runCommands(commands);
     await this.maybeConsumeQueue();
+    this.driveTurn();
   }
 
   async reconcile(input: ReconcileInput): Promise<void> {
-    const commands = await this.withLock(async () => {
+    await this.withLock(async () => {
       this.pendingTarget(input, 'reconcile');
       const decision = reconcileDecision(
         this.state,
@@ -1036,35 +1347,8 @@ export class SessionRuntime {
       );
       if (!decision.ok) throw decision.error;
       await this.commit(decision.value);
-      return decision.value.commands;
     });
-    this.runCommands(commands);
-  }
-
-  private async suspend(effectId: string): Promise<void> {
-    await this.withLock(async () => {
-      if (!this.admitted || this.faultData || this.stopping || this.state.removed) return;
-      const located = this.locateEffect(effectId);
-      if (
-        !located ||
-        located.effect.effect.type !== 'CALL' ||
-        located.effect.effect.interaction !== 'human' ||
-        located.turn.cancel
-      ) {
-        return;
-      }
-      const token = randomBytes(32);
-      const hash = createHash('sha256').update(token).digest('hex');
-      const now = this.clock();
-      const decision = suspendEffectDecision(this.state, effectId, hash, now + SUSPEND_TTL_MS, {
-        now,
-      });
-      if (!decision.ok) {
-        if (decision.error.code === 'CONFLICT') return;
-        throw decision.error;
-      }
-      await this.commit(decision.value);
-    });
+    this.driveTurn();
   }
 
   // ─────────────────────────────────────────────
@@ -1072,22 +1356,28 @@ export class SessionRuntime {
   // ─────────────────────────────────────────────
 
   private async maybeConsumeQueue(): Promise<void> {
-    const commands = await withPreparedPrompt(
+    const consumed = await this.consumeNextQueuedInput();
+    if (consumed) {
+      this.driveTurn();
+    }
+  }
+
+  private async consumeNextQueuedInput(): Promise<boolean> {
+    return withPreparedPrompt(
       this.promptHost,
       () => {
         if (!this.admitted || this.faultData || this.stopping || this.state.removed) return false;
         return canConsumeQueuedInput(this.state);
       },
       async (promptFrame) => {
-        if (!this.admitted || this.faultData || this.stopping || this.state.removed) return [];
-        if (!promptFrame) return [];
+        if (!this.admitted || this.faultData || this.stopping || this.state.removed) return false;
+        if (!promptFrame) return false;
         const decision = consumeQueuedDecision(this.state, promptFrame, this.decisionContext);
-        if (!decision) return [];
+        if (!decision) return false;
         await this.commit(decision);
-        return decision.commands;
+        return true;
       },
       false,
     );
-    this.runCommands(commands);
   }
 }

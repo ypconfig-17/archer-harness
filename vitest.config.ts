@@ -14,7 +14,6 @@ export default defineConfig({
       '@archer/skills': resolveWorkspace('./packages/skills/src/index.ts'),
       '@archer/contracts': resolveWorkspace('./packages/contracts/src/index.ts'),
       '@archer/agent': resolveWorkspace('./packages/agent/src/index.ts'),
-      '@archer/kernel': resolveWorkspace('./packages/kernel/src/index.ts'),
       '@archer/inference-pi': resolveWorkspace('./packages/inference-pi/src/index.ts'),
       '@archer/handler': resolveWorkspace('./packages/handler/src/index.ts'),
       '@archer/runtime': resolveWorkspace('./packages/runtime/src/index.ts'),

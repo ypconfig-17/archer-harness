@@ -1,6 +1,6 @@
 {
   "name": "@archer/server",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Fastify 适配器：把 Archer Runtime 暴露为 HTTP + SSE 服务",
@@ -12,17 +12,18 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
+    "@archer/camp": "workspace:*",
     "@archer/contracts": "workspace:*",
     "@archer/inference-pi": "workspace:*",
+    "@archer/memory": "workspace:*",
+    "@archer/providers": "workspace:*",
     "@archer/runtime": "workspace:*",
+    "@archer/skills": "workspace:*",
     "@archer/storage": "workspace:*",
     "@fastify/cors": "^11.3.1",
     "dotenv": "^17.2.4",
     "fastify": "^5.12.7",
-    "zod": "^4.6.7",
-    "@archer/providers": "workspace:*",
-    "@archer/skills": "workspace:*",
-    "@archer/camp": "workspace:*"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "tsx": "^4.23.15"

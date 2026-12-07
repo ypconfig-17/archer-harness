@@ -1,23 +1,20 @@
-/** 记忆条目独立于 Agent 会话事实，序号只在所属命名空间内递增。 */
-export interface MemoryEntry {
-  seq: number;
-  id: string;
-  content: string;
-  tags: string[];
-  source?: string;
-  createdAt: number;
-}
-export interface MemoryAppend {
-  id: string;
-  content: string;
-  tags: string[];
-  source?: string;
-}
-export interface MemoryMatch {
-  id: string;
-  excerpt: string;
-  tags: string[];
-  source?: string;
-  createdAt: number;
-  score: number;
-}
+/** 记忆领域类型由 contracts 统一定义，Provider 与宿主使用相同结构。 */
+export type {
+  ExperienceRef,
+  MemoryForget,
+  MemoryForgetInput,
+  MemoryForgetMode,
+  MemoryKind,
+  MemoryMatch,
+  MemoryMutateResult,
+  MemoryReadResult,
+  MemoryRecallResult,
+  MemoryRemember,
+  MemoryRememberInput,
+  MemoryRememberResult,
+  MemoryRetention,
+  MemoryRevise,
+  MemoryTrace,
+  MemoryValidity,
+  RecallStatistics,
+} from '@archer/contracts';

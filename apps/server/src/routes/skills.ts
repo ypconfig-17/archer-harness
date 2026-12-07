@@ -1,7 +1,7 @@
 /**
- * Archer Harness — 技能只读预览
+ * Archer Harness — 技能管理与只读预览
  *
- * 只按已注册的固定引用读取正文或资源；不产生 Agent Effect，也不写任何事实。
+ * 预览固定已注册引用；管理操作显式刷新 Camp，不产生 Agent Effect。
  */
 
 import type { FastifyInstance } from 'fastify';
@@ -53,6 +53,11 @@ export function registerSkillRoutes(app: FastifyInstance, options: SkillRoutesOp
   app.get('/api/skills/library', { preHandler: options.auth }, async () => ({
     canAdd: !!options.library,
   }));
+  app.post('/api/skills/refresh', { preHandler: options.auth }, async () => {
+    if (!options.library) throw new ArcherError('INVALID_ARGUMENT', '当前宿主未启用技能管理。');
+    await options.library.refresh();
+    return { activation: 'active' as const };
+  });
   app.post('/api/skills/library', { preHandler: options.auth }, async (request) => {
     if (!options.library) throw new ArcherError('INVALID_ARGUMENT', '当前宿主未启用技能管理。');
     const input = z

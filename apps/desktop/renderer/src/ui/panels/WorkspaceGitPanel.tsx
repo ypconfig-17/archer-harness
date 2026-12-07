@@ -1,3 +1,4 @@
+import { FileTaskMenu, type FileTaskProps } from './FileTaskMenu';
 /** 工作区视图只读本地 Git 的 HEAD 与当前文件差异，和任务审阅的历史事实分开。 */
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { diffLines } from 'diff';
@@ -43,10 +44,12 @@ interface ListedFile {
 }
 
 export function WorkspaceGitPanel({
+  onFileTask,
+  fileTaskDisabled,
   agentId,
   workspace,
   initialFile,
-}: {
+}: FileTaskProps & {
   agentId: string;
   workspace: string;
   initialFile?: { path: string };
@@ -174,6 +177,18 @@ export function WorkspaceGitPanel({
         >
           <Icon name="refresh" size="sm" />
         </Button>
+        {selected && (
+          <FileTaskMenu
+            fileTaskDisabled={fileTaskDisabled}
+            onFileTask={onFileTask}
+            reference={{
+              path: selected.file.path,
+              source: 'git',
+              root: changes.root,
+              comparison: scope,
+            }}
+          />
+        )}
         <FileTreeToggle
           expanded={treeOpen}
           treeId={treeId}

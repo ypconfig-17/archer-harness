@@ -33,3 +33,5 @@ export * from './context-handoff.js';
 export * from './history.js';
 export * from './task-activity.js';
 export * from './task-plan.js';
+
+export * from './memory.js';

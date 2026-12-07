@@ -1,8 +1,8 @@
 import { SearchInput } from '@archer/ui';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@archer/ui';
-/** 设置中的只读来源浏览：小卡片、能力列表、契约详情共用一个内容区域。 */
+/** 来源浏览与显式技能管理：来源、能力和契约详情共用一个内容区域。 */
 import { useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { client } from '../../lib/api';
 import { Button } from '@archer/ui';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@archer/ui';
@@ -26,6 +26,11 @@ type Selection = { providerId: string; capability?: string; fromSearch?: boolean
 
 export function ProviderBrowser() {
   const query = useProviders();
+  const queries = useQueryClient();
+  const refresh = useMutation({
+    mutationFn: () => client.refreshSkills(),
+    onSuccess: () => queries.invalidateQueries({ queryKey: ['providers'] }),
+  });
   const library = useQuery({ queryKey: ['skill-library'], queryFn: () => client.skillLibrary() });
   const [editor, setEditor] = useState<'create' | 'import' | null>(null);
   const [search, setSearch] = useState('');
@@ -108,6 +113,13 @@ export function ProviderBrowser() {
       {library.data?.canAdd &&
         (!selection || (source?.id === 'skills' && !selection.capability)) && (
           <div className="skill-library-actions">
+            <Button
+              variant="secondary"
+              disabled={refresh.isPending}
+              onClick={() => refresh.mutate()}
+            >
+              {refresh.isPending ? '正在刷新…' : '刷新技能'}
+            </Button>
             <Button variant="secondary" onClick={() => setEditor('import')}>
               导入 SKILL.md
             </Button>
@@ -116,6 +128,7 @@ export function ProviderBrowser() {
             </Button>
           </div>
         )}
+      {refresh.error && <p role="alert">技能刷新失败，当前声明保持不变。{refresh.error.message}</p>}
       {library.error && (
         <p className="provider-browser-note">
           技能管理入口读取失败。
