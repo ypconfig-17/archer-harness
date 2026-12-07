@@ -150,13 +150,13 @@ describe('只读工具批次并发', () => {
     );
     expect(
       events.filter((event) => event.type === 'effect.created').map(({ data }) => data.effect.type),
-    ).toEqual(['INFER', 'CALL', 'CALL', 'CALL', 'CALL', 'CALL_BATCH', 'INFER']);
+    ).toEqual(['INFER', 'CALL', 'CALL', 'CALL', 'CALL', 'CALL', 'CALL', 'INFER']);
     const declarations = events.flatMap((event) =>
       event.type === 'effect.completed' && event.data.effectType === 'CALL'
         ? [event.data.result.value]
         : [],
     );
-    expect(declarations).toMatchObject([
+    expect(declarations.slice(0, 4)).toMatchObject([
       { metadata: { activity: { activityId: 'act-1', revision: 1 } } },
       { metadata: { activity: { activityId: 'act-1', revision: 2 } } },
       { metadata: { plan: { planId: 'work', revision: 1 } } },
@@ -164,7 +164,7 @@ describe('只读工具批次并发', () => {
     ]);
   });
 
-  it('连续只读调用并发执行为单个 CALL_BATCH，并按原 toolCallId 顺序折叠结果', async () => {
+  it('连续只读调用经逻辑屏障有限并发执行为多个普通 CALL，并按原 toolCallId 顺序投影结果', async () => {
     const journal = new MemoryAgentJournal();
     let inFlight = 0;
     let maxInFlight = 0;
@@ -183,7 +183,6 @@ describe('只读工具批次并发', () => {
         maxInFlight = Math.max(maxInFlight, inFlight);
         if (inFlight === 3) releaseBarrier();
         await allThreeEntered;
-        // 故意错开返回时机，验证最终消息历史仍按原调用顺序对齐。
         if (key === 'a') await new Promise((r) => setTimeout(r, 15));
         if (key === 'b') await new Promise((r) => setTimeout(r, 5));
         inFlight -= 1;
@@ -231,7 +230,7 @@ describe('只读工具批次并发', () => {
           ? e.fact.event.data.effect.type
           : '',
       );
-    expect(createdEffects).toEqual(['INFER', 'CALL_BATCH', 'INFER']);
+    expect(createdEffects).toEqual(['INFER', 'CALL', 'CALL', 'CALL', 'INFER']);
 
     const state = await agent.getState();
     const toolMessages = state.messages.filter((m) => m.role === 'tool');
@@ -309,7 +308,7 @@ describe('只读工具批次并发', () => {
           ? e.fact.event.data.effect.type
           : '',
       );
-    expect(createdEffects).toEqual(['INFER', 'CALL_BATCH', 'CALL', 'CALL', 'INFER']);
+    expect(createdEffects).toEqual(['INFER', 'CALL', 'CALL', 'CALL', 'CALL', 'INFER']);
     expect(executionOrder.slice(2)).toEqual(['write:3', 'read:4']);
   });
 

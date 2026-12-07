@@ -297,6 +297,9 @@ importers:
       '@archer/agent':
         specifier: workspace:*
         version: link:../agent
+      '@archer/camp':
+        specifier: workspace:*
+        version: link:../camp
       '@archer/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -312,8 +315,6 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
-
-  packages/kernel: {}
 
   packages/memory:
     dependencies:
@@ -353,9 +354,6 @@ importers:
       '@archer/handler':
         specifier: workspace:*
         version: link:../handler
-      '@archer/kernel':
-        specifier: workspace:*
-        version: link:../kernel
       '@archer/providers':
         specifier: workspace:*
         version: link:../providers

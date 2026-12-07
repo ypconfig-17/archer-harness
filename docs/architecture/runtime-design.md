@@ -6,17 +6,39 @@ Runtime 是 Archer 内部的 Agent 提交与执行机制，不是额外的顶级
 
 SessionRuntime 的锁覆盖输入接收、幂等检查、队列消费、纯决策、日志提交和状态读取。用户输入先单独提交接受事实，再在锁外编译 Prompt；锁内捕获版本与显式快照，提交前重验版本，通过后才消费队列并创建 Turn。过期结果重新准备。取消、移除或停止会使旧准备失效。进程在两步之间退出时，已接受的输入留在队列，恢复时再开轮。
 
-AgentJournal.append 接受 expectedSeq 与草稿，由唯一写入方赋值信封、Agent 序号和 Turn 子序列序号。提交确认后更新内存状态，再通知订阅者并执行命令。提交失败或确认丢失隔离 Agent，不基于未确认状态继续运行。Storage 按字节块扫描 JSONL，以内容摘要复用重复消息和模型声明；Journal 交给 Runtime 的仍是完整事件，不把磁盘引用传给 Agent 或模型。意图和实际请求分别保留，恢复不重新生成输入。JSONL 的内容编码、提交锁、已确认前缀摘要缓存、外部修改边界及遗留锁处理见 [Journal 追加校验与缓存边界](../decisions/journal-append-validation.md)。
+AgentJournal.append 接受 expectedSeq 与草稿，由唯一写入方赋值信封、Agent 序号和 Turn 子序列序号。提交确认后更新内存状态并通知订阅者。持久化 Handler 以已确认的开始事实作为实际调用的前提。提交失败或确认丢失隔离 Agent。Storage 按字节块扫描 JSONL，以内容摘要复用重复消息和模型声明，向 Runtime 返回完整事件。意图和实际请求分别保留，恢复可复用已经确认的输入和响应。JSONL 的内容编码、提交锁、已确认前缀摘要缓存、外部修改边界及遗留锁处理见 [Journal 追加校验与缓存边界](../decisions/journal-append-validation.md)。
 
-## 分发
+## Handler 装配与运行
 
-Runtime 使用 `runTurnLoop` / `runCommandLoop` 显式线性循环（位于 `packages/runtime/src/execution/turn-loop.ts`）驱动状态机与命令队列，并在 `SessionRuntime` 初始化时通过 `createEffectIOHandler([...])` 显式装配受约束的 `HandlerDecorator` 链，再交由 `@archer/handler` 的线性 `executeEffect` 执行具体意图。Handler 包不直接访问 Camp、AgentJournal 或会话锁，不承担恢复与调度。
+生产会话在 [SessionRuntime](../../packages/runtime/src/archer/session-runtime.ts) 显式装配同一套 `Handler { infer, call }`。数组靠前的装饰器位于外层。调用方自行构造 `Handler` 实例后传入 `runAgent(initial, handler)`，Agent 不再负责 Handler 的构造与装配。[Handler 契约](../../packages/agent/src/handler.ts) · [Agent 计算循环](../../packages/agent/src/run-agent.ts)
 
-1. 查找已提交且可执行的 Effect，拒绝重复在途执行。
-2. 用已提交 CapabilityRef 从 Camp 解析同版本的元数据和实现；需要执行且版本不可用时进入 blocked。
-3. 校验输入与命令审批，在锁内提交必要等待事实。
-4. 固定管线提交 started，重验配置与取消状态，然后调用接口。
-5. 结果重新进入同一锁，纯决策生成收束和后续事实，同批提交后继续执行。
+```mermaid
+flowchart TD
+  A["runAgent · 计算并发出操作"] --> D["withDurability · 历史复用、retry 与结果结算"]
+  D --> R["withResource · Camp 解析、借用与作用域守卫"]
+  R --> M["withModelAccounting · 模型请求与摘要记账"]
+  M --> H["withHumanInteraction · 人工/Shell 审批挂起"]
+  H --> AD["withAdmission · 版本重验与开始提交"]
+  AD --> AU["withAuthorization · 授权与防篡改校验"]
+  AU --> EX["withAudit / withMemory / withProgress · 扩展观测"]
+  EX --> B["Base Handler · 真实 I/O 执行"]
+  B --> D
+  D -->|已有确定结果| A
+  H -->|等待审批| S["受控挂起"]
+```
+
+`AgentOperation.plannedFacts` 是纯策略产出的操作意图、消息、复核标记等领域事实。它们与待执行的 `input` 一起传给统一协议。`@archer/handler` 定义 `SessionStore` 事务端口，各独立装饰器通过显式 `HandlerContext` 逐层传递作用域与借用，由 `withResource` 在退出时吊销作用域并归还借用。`SessionRuntime` 只负责实现 `SessionStore`、装配装饰器链及调度恢复。[持久化组合](../../packages/handler/src/decorators/durability.ts) · [Base Handler](../../packages/handler/src/execute.ts)
+
+- **恢复计算位置**。`buildAgentComputation` 从已提交的 `SessionState` 定位最后一个 Effect。待执行意图直接继续；若只写入了上一操作的结果，就按结算事实及其中的 `finishedAt` 重新计算下一步。正常运行从 `withDurability` 返回的已提交投影走同一计算路径。
+- **准入与结果复用**。`withDurability` 查询本次明确请求的操作，在同一 Turn 内核对 ID、固定意图和执行状态。已确认结果直接返回；等待和未知停止推进；其余操作固定 Camp 能力与借用。再次加锁检查 Turn、取消、`steer` 和配置修订，开始事实确认后才开放一次 Base 调用。Base 复检固定引用和最终参数。只读批次的子项共享父操作的借用和提交，按原序聚合。
+- **提交和继续**。`withDurability` 锁内结算并在退出时释放借用。Agent 在结果确认后纯计算下一步，Turn 终态由 `SessionRuntime.finishTurn()` 提交。提交错误隔离 Agent；`WAIT`、`UNKNOWN`、`CANCELLED` 和依据失效通过受控中断返回 Runtime。
+- **只读重演**。`createReplayHandler` 从历史投影按 Turn、ID 和完整意图返回已确认结果。它可从相同的计算入口重演已记录的 I/O。遇到缺失或请求变化时报告冲突，遇到等待和未知则挂起。生产恢复从最新投影定位，保留输入、配置和人工决定等已提交事实。[回放 Handler](../../packages/handler/src/replay.ts)
+
+已确认的操作结果可按操作标识和固定输入复用。待执行操作按固定 `CapabilityRef` 从 Camp 解析。基准能力不可用时，当前 Turn 进入 `blocked`，普通唤醒不会反复解析。执行仅在开始事实确认后进行，后续意图基于已提交结果计算。
+
+未应用的 `steer` 会使旧的成功结论失效，Agent 从最新事实继续。模型请求等确定失败仍按策略结束 Turn，剩余 `steer` 随 `turn.failed` 同批记录为 `steering.unapplied`，供订阅和回放观察。取消请求优先走取消结算，未知写入继续等待对账。
+
+运行 `pnpm exec vitest run tests/runtime/run-loop.test.ts tests/handler tests/archer/recovery.test.ts`，验证同一协议的基础、持久化、只读回放与 Mock 执行，覆盖装饰顺序、批次、未知和审批。故障注入在真实 CALL 的结果提交之后拒绝下一步追加，换用不同时钟重启，确认恢复生成同一操作 ID 和计划时间，已完成的写入只执行一次。
 
 CALL 解析 Tool.invoke 或 Skill.load；技能适配仅存在于 Runtime，不要求 Skill 实现 Tool。连续多个 `execution: 'read'` 且非人工交互的调用可由策略聚合成单个 `CALL_BATCH` Effect 在一次借用窗口内并发执行，并按原 `toolCallId` 顺序折叠结果；`write`、`shell` 与人工交互保持单条 `CALL` 串行与独立对账。INFER 使用固定 Inference.infer。Journal 由 Context 解析后直接提供提交端口，绝不通过 CALL 自我记录。
 
@@ -66,7 +88,7 @@ Server 针对本次启动报告的失败标识保存原因，提供受管理令�
 
 ## 计划声明的提交边界
 
-计划继续使用普通 CALL 和结果元数据，协议与取舍见 [计划声明与连续执行流](../decisions/task-plan-declarations.md)。Runtime 不管理独立的 Plan 生命周期或 Task / Run 状态，Kernel 不认识计划。Provider 从已提交历史重建本轮声明，以 planId 和 expectedRevision 校验创建、修订及顺序切换，不能保存独立可变进度。
+计划使用普通 CALL 和结果元数据。[计划 Provider](../../packages/providers/src/tools/plan.ts) 从已提交历史重建本轮声明，以 `planId` 和 `expectedRevision` 校验创建、修订及顺序切换。计划进度来自工具结果事实，Runtime 以普通 CALL 的方式提交这些结果。
 
 Handler 为 Tool.invoke 的 OperationContext 提供当前调用的 turnId 与固定 CapabilityRef。已有 HistoryReader 增加精确 Turn、精确来源的只读分页 list，单页最多 128 项；read 仍提供有界结果正文。只列举成功收束且有模型调用身份的 CALL，不包含失败、未知或尚未提交的执行。来源版本不同不能借用旧结果推进新计划版本。该端口不暴露 Journal、写入或执行能力。
 
@@ -76,17 +98,17 @@ Handler 为 Tool.invoke 的 OperationContext 提供当前调用的 turnId 与固
 
 Server 默认在 `createCamp` 中装配 `createSubagentProvider`（桌面端「能力来源」自动展示 `subagent` 及其 `delegate` 工具）；CLI 第一版暂不默认接入。
 
-- **能力形态**：`subagent` 通过标准 Tool（`delegate`）暴露给模型，走普通 `CALL` Effect，不修改 Kernel 或新增原生 Effect。
+- **能力形态**：`subagent` 通过标准 Tool（`delegate`）暴露给模型，走普通 `CALL` Effect。
 - **延迟引用**：`SubagentProviderOptions.camp` 支持 `Camp | (() => Camp)`，在工具 `invoke` 时解析父容器，避免宿主装配时的循环代理代码。
 - **隔离边界**：默认通过 `scopeCamp` 裁剪为只读且非人工交互的 Tool，工作区降为只读，自动禁止递归调用 `${providerId}:delegate`，禁用 Shell（`allowShell: false`），单次最多 12 步推理，并使用独立内存日志（不污染父会话日志）。
 - **验证方法**：`tests/archer/subagent.test.ts` 与 `tests/camp/scope.test.ts` 验证只读能力裁剪、防递归屏蔽与父子日志隔离；`pnpm typecheck` 验证全仓构建与类型检查。
 
 ## 认知门控服务（CognitionGateService）
 
-Runtime 通过 `CognitionGateService` 实现 `CognitionGatePort`，经 `HandlerContext.cognition` 注入 `@archer/handler`，而不扩展 `@archer/agent` 或 `@archer/kernel` 的 Effect 协议：
+Runtime 通过 `CognitionGateService` 实现 `CognitionGatePort`，经 `HandlerContext.cognition` 注入 `@archer/handler`。门控用于推理上下文整理和记忆写入。
 
 - **动态解析与热刷新兼容**：每次 `decide` / `feedback` 均在 `camp.acquire()` 保护期内动态查询 `COGNITION` (`archer.cognition@1`)，天然兼容 `camp.refreshProvider('cognition')` 热刷新与借用排空。仅单候选时可省略 `ref`；多候选且未显式指定 `ref` 时拒绝按扫描顺序猜测，显式上报错误并降级为 `fallback`。Server 入口已将共享 `CognitionEngine` 通过 `cognitionProvider` 挂载进 `Camp`。
 - **路由与静默降级**：支持 `auto` / `shadow` / `fallback` 策略。`sampleCount < warmupSamples`（默认 40）或 `mode === 'shadow'` 时对外返回 `fallbackAllow` 但保留 `sampleToken`；未挂载 `cognitionProvider` 或内部异常时静默回落 `fallbackAllow`（`source: 'fallback'`），绝不阻塞主循环。
 - **观测隔离**：决策、反馈与错误观测通过 `node:diagnostics_channel`（`archer:cognition`）发布，绝不写入 `AgentJournal`。
-- **记忆写入门控与延迟反馈（`memory.write`）**：`MemoryCognitionTracker` 通过 `HandlerDecorator`（`id: 'memory.write-gate'`）拦截 `memory:remember`（按 `CapabilityRef` 识别），拒绝时返回 `skipped` 成功回执，放行时将 `sampleToken` 内部注入持久化，并在模型 `CALL` 返回及 `INFERENCE_PREPARE` 注入上下文中严格剥离 `cognitionToken`；后续会话召回该记忆后，宿主侧读取内部 `cognitionToken`，若当轮触发 `forget`/`revise` 则上报负反馈 `0`，若无错完成 Turn 则上报正反馈 `1`。
+- **记忆写入门控与延迟反馈（`memory.write`）**：`MemoryCognitionTracker` 通过 `withMemory`拦截 `memory:remember`（按 `CapabilityRef` 识别），拒绝时返回 `skipped` 成功回执，放行时将 `sampleToken` 内部注入持久化，并在模型 `CALL` 返回及 `INFERENCE_PREPARE` 注入上下文中严格剥离 `cognitionToken`；后续会话召回该记忆后，宿主侧读取内部 `cognitionToken`，若当轮触发 `forget`/`revise` 则上报负反馈 `0`，若无错完成 Turn 则上报正反馈 `1`。
 - **验证方法**：`tests/runtime/cognition-gate.test.ts` 与 `tests/runtime/memory-cognition-gate.test.ts` 验证降级、多候选显式 `ref`、`memory.write` 拦截隔离及 `camp.refreshProvider('cognition')` 热刷新延迟训练闭环。

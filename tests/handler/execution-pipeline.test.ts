@@ -3,19 +3,19 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { compose } from '@archer/agent';
 import { defaultContextProfile } from '@archer/contracts';
-import type { Effect } from '@archer/contracts';
+import type { CallEffect, InferEffect } from '@archer/contracts';
 import {
   authorizeEffect,
   canSuspendHumanInteraction,
-  createAuditDecorator,
-  createEffectIOHandler,
-  executeEffect,
+  createBaseHandler,
+  withAudit,
   type EffectExecutionRecord,
   type HandlerContext,
 } from '@archer/handler';
 
-const inferEffect: Effect = {
+const inferEffect: InferEffect = {
   promptPrefixCount: 0,
   type: 'INFER',
   target: {
@@ -58,43 +58,38 @@ function context(now: () => number = () => 0): HandlerContext {
 }
 
 describe('线性 Effect 执行管线', () => {
-  it('executeEffect 记录执行结果与耗时，并隔离审计回调异常', async () => {
+  it('审计记录执行结果和耗时，并隔离回调异常', async () => {
     let time = 10;
     const records: EffectExecutionRecord[] = [];
-
-    const outcome = await executeEffect(
-      inferEffect,
-      context(() => {
-        time += 25;
-        return time;
-      }),
-      createEffectIOHandler([createAuditDecorator((record) => records.push(record))]),
-    );
-
-    expect(outcome?.status).toBe('completed');
-    expect(records).toHaveLength(1);
-    expect(records[0]).toMatchObject({
-      agentId: 'agent-1',
-      turnId: 'turn-1',
-      effectId: 'effect-1',
-      type: 'INFER',
-      status: 'completed',
+    const ctx = context(() => {
+      time += 25;
+      return time;
     });
+    const op = { id: ctx.effectId, turnId: ctx.turnId, input: inferEffect, plannedFacts: [] };
+    const base = createBaseHandler();
+    const handler = compose(base, [withAudit((record) => records.push(record), ctx)]);
+    expect((await handler.infer(op, ctx)).status).toBe('completed');
+    expect(records).toEqual([
+      expect.objectContaining({
+        agentId: 'agent-1',
+        turnId: 'turn-1',
+        effectId: 'effect-1',
+        type: 'INFER',
+        status: 'completed',
+        durationMs: expect.any(Number),
+      }),
+    ]);
 
-    const isolated = await executeEffect(
-      inferEffect,
-      context(),
-      createEffectIOHandler([
-        createAuditDecorator(() => {
-          throw new Error('telemetry sink crashed');
-        }),
-      ]),
-    );
-    expect(isolated?.status).toBe('completed');
+    const isolated = compose(base, [
+      withAudit(() => {
+        throw new Error('telemetry sink crashed');
+      }, ctx),
+    ]);
+    expect((await isolated.infer(op, ctx)).status).toBe('completed');
   });
 
   it('非法人工交互声明不被挂起，由 authorizeEffect 确定拒绝', async () => {
-    const invalidHuman: Effect = {
+    const invalidHuman: CallEffect = {
       type: 'CALL',
       target: {
         providerId: 'human',
@@ -124,12 +119,20 @@ describe('线性 Effect 执行管线', () => {
     };
 
     expect(canSuspendHumanInteraction(invalidHuman, ctx)).toBe(false);
-    const outcome = await executeEffect(invalidHuman, ctx);
+    const outcome = await createBaseHandler().call(
+      {
+        id: ctx.effectId,
+        turnId: ctx.turnId,
+        input: invalidHuman,
+        plannedFacts: [],
+      },
+      ctx,
+    );
     expect(outcome).toMatchObject({ status: 'failed', error: { code: 'INVALID_ARGUMENT' } });
   });
 
   it('未授权 Shell 调用被 authorizeEffect 拦截', () => {
-    const shellCall: Effect = {
+    const shellCall: CallEffect = {
       type: 'CALL',
       target: {
         providerId: 'shell',
@@ -160,8 +163,12 @@ describe('线性 Effect 执行管线', () => {
   });
 
   it('未知 Effect 类型返回 EFFECT_UNSUPPORTED', async () => {
-    const unknownEffect = { type: 'UNKNOWN_EFFECT' } as unknown as Effect;
-    const outcome = await executeEffect(unknownEffect, context());
+    const unknownEffect = { type: 'UNKNOWN_EFFECT' } as unknown as CallEffect;
+    const ctx = context();
+    const outcome = await createBaseHandler().call(
+      { id: ctx.effectId, turnId: ctx.turnId, input: unknownEffect, plannedFacts: [] },
+      ctx,
+    );
     expect(outcome).toMatchObject({
       status: 'failed',
       error: { code: 'EFFECT_UNSUPPORTED' },

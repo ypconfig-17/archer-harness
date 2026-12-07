@@ -25,8 +25,8 @@ import {
 } from '../prompt/index.js';
 import { agentInputText, agentInputMessage, isTerminalTurnStatus } from '@archer/contracts';
 import { toolResultContent } from '../prompt/tool-result.js';
-import type { SessionState, SessionTurn } from '../session.js';
-import { lastEffectOf } from '../session.js';
+import type { SessionEffect, SessionState, SessionTurn } from '../session.js';
+import { pendingEffectsOf } from '../session.js';
 import {
   DraftBuilder,
   closeToolCalls,
@@ -234,84 +234,45 @@ function createInferEffect(builder: DraftBuilder, turn: SessionTurn, ctx: Sessio
       createdAt: ctx.now,
     },
   });
-  builder.commands.push({ type: 'dispatch_effect', effectId });
 }
-function isBatchableReadAction(action: ActionPlan): boolean {
-  return action.readOnly === true && !action.interaction;
-}
-
-function createActionEffect(
+function createActionEffects(
   builder: DraftBuilder,
-  turn: SessionTurn,
+  turnId: string,
   actions: readonly ActionPlan[],
-  index: number,
+  startIndex: number,
   ctx: SessionContext,
 ): void {
-  const first = actions[index]!;
-  const effectId = effectIdFor(turn);
-  let effect: Effect;
-  let idempotencyKey: string;
-
-  if (isBatchableReadAction(first)) {
-    const batch: ActionPlan[] = [first];
-    for (let cursor = index + 1; cursor < actions.length; cursor += 1) {
-      const candidate = actions[cursor]!;
-      if (!isBatchableReadAction(candidate)) break;
-      batch.push(candidate);
-    }
-    if (batch.length >= 2) {
-      effect = {
-        type: 'CALL_BATCH',
-        calls: batch.map((item) => ({
-          target: item.target,
-          input: item.input,
-          toolCallId: item.toolCallId,
-          toolName: item.toolName,
-        })),
-      };
-      idempotencyKey = `${effectId}:batch:${index}:${batch.length}`;
-    } else {
-      effect = {
-        type: 'CALL',
-        target: first.target,
-        input: first.input,
-        toolCallId: first.toolCallId,
-        toolName: first.toolName,
-        ...(first.interaction ? { interaction: first.interaction } : {}),
-      };
-      idempotencyKey = `${effectId}:action:${index}:${first.kind}`;
-    }
-  } else {
-    effect = {
-      type: 'CALL',
-      target: first.target,
-      input: first.input,
-      toolCallId: first.toolCallId,
-      toolName: first.toolName,
-      ...(first.interaction ? { interaction: first.interaction } : {}),
-    };
-    idempotencyKey = `${effectId}:action:${index}:${first.kind}`;
+  // 领域层只负责把当前计划中的全部待执行动作生成普通 CALL 意图，不预设运行时并发分组。
+  for (let index = startIndex; index < actions.length; index += 1) {
+    const action = actions[index]!;
+    const currentTurn = requireTurn(builder.state, turnId);
+    const effectId = effectIdFor(currentTurn);
+    builder.turn(turnId, {
+      type: 'effect.created',
+      data: {
+        effectId,
+        effect: {
+          type: 'CALL',
+          target: action.target,
+          input: action.input,
+          toolCallId: action.toolCallId,
+          toolName: action.toolName,
+          ...(action.interaction ? { interaction: action.interaction } : {}),
+        },
+        idempotencyKey: `${effectId}:action:${index}:${action.kind}`,
+        createdAt: ctx.now,
+      },
+    });
   }
-
-  builder.turn(turn.turnId, {
-    type: 'effect.created',
-    data: {
-      effectId,
-      effect,
-      idempotencyKey,
-      createdAt: ctx.now,
-    },
-  });
-
-  builder.commands.push({ type: 'dispatch_effect', effectId });
 }
 function continuePlan(builder: DraftBuilder, turnId: string, ctx: SessionContext): void {
   let turn = requireTurn(builder.state, turnId);
   if (isTerminalTurnStatus(turn.status)) return;
 
   if (turn.cancel || turn.status === 'cancelling') {
-    const last = lastEffectOf(turn);
-    if (last && (last.status === 'unknown' || last.status === 'started')) return;
+    if (pendingEffectsOf(turn).some((e) => e.status === 'unknown' || e.status === 'started')) {
+      return;
+    }
     settleTurnCancellation(builder, turn, turn.cancel?.reason ?? 'aborted', ctx);
     return;
   }
@@ -354,7 +315,7 @@ function continuePlan(builder: DraftBuilder, turnId: string, ctx: SessionContext
   }
 
   if (plan.nextIndex < plan.actions.length) {
-    createActionEffect(builder, turn, plan.actions, plan.nextIndex, ctx);
+    createActionEffects(builder, turn.turnId, plan.actions, plan.nextIndex, ctx);
     return;
   }
 
@@ -381,6 +342,120 @@ function continuePlan(builder: DraftBuilder, turnId: string, ctx: SessionContext
 
   createInferEffect(builder, turn, ctx);
 }
+function projectSettledCallMessages(
+  builder: DraftBuilder,
+  turn: SessionTurn,
+  ctx: SessionContext,
+): boolean {
+  const stepEffects = turn.effects.filter(
+    (item) => item.inferenceStep === turn.inferenceSteps && item.effect.type === 'CALL',
+  );
+  if (stepEffects.length === 0) return true;
+
+  // 定位本轮推理追加的 assistant 消息之后的 toolCallId，保证崩溃重算时严格幂等。
+  let lastAssistantIndex = -1;
+  for (let i = builder.state.messages.length - 1; i >= 0; i -= 1) {
+    if (builder.state.messages[i]?.role === 'assistant') {
+      lastAssistantIndex = i;
+      break;
+    }
+  }
+  const projectedIds = new Set<string>();
+  for (let i = lastAssistantIndex + 1; i < builder.state.messages.length; i += 1) {
+    const msg = builder.state.messages[i];
+    if (msg?.role === 'tool' && msg.toolCallId) projectedIds.add(msg.toolCallId);
+  }
+
+  let inferEffect: SessionEffect | undefined;
+  for (let i = turn.effects.length - 1; i >= 0; i -= 1) {
+    const candidate = turn.effects[i]!;
+    if (candidate.inferenceStep === turn.inferenceSteps && candidate.effect.type === 'INFER') {
+      inferEffect = candidate;
+      break;
+    }
+  }
+  const toolCalls = (inferEffect?.result as InferResult | undefined)?.toolCalls ?? [];
+  const byToolCallId = new Map<string, SessionEffect>();
+  for (const eff of stepEffects) {
+    if (eff.effect.type === 'CALL' && eff.effect.toolCallId) {
+      byToolCallId.set(eff.effect.toolCallId, eff);
+    }
+  }
+
+  // 按原始 toolCallId 顺序投影已完成工具结果，再补齐无对应 toolCallId 的收束项。
+  const ordered: SessionEffect[] = [];
+  const seen = new Set<string>();
+  for (const call of toolCalls) {
+    const eff = byToolCallId.get(call.id);
+    if (eff && !seen.has(eff.effectId)) {
+      ordered.push(eff);
+      seen.add(eff.effectId);
+    }
+  }
+  for (const eff of stepEffects) {
+    if (!seen.has(eff.effectId)) {
+      ordered.push(eff);
+      seen.add(eff.effectId);
+    }
+  }
+
+  for (const eff of ordered) {
+    if (eff.effect.type !== 'CALL') continue;
+    if (eff.effect.toolCallId && projectedIds.has(eff.effect.toolCallId)) continue;
+
+    if (eff.status === 'completed') {
+      const result = eff.result as CallResult;
+      builder.turn(turn.turnId, {
+        type: 'message.appended',
+        data: {
+          message: {
+            role: 'tool',
+            content: toolResultContent(result),
+            ...(result.isError ? { isError: true } : {}),
+            toolCallId: eff.effect.toolCallId,
+            toolName: eff.effect.toolName,
+          },
+        },
+      });
+      if (
+        eff.effect.interaction === 'human' &&
+        result.value &&
+        typeof result.value === 'object' &&
+        (result.value as { approved?: boolean }).approved === false
+      ) {
+        failTurn(
+          builder,
+          requireTurn(builder.state, turn.turnId),
+          { code: 'PERMISSION_DENIED', message: '用户拒绝了本次请求，剩余计划未执行。' },
+          ctx,
+        );
+        return false;
+      }
+    } else if (eff.status === 'failed') {
+      builder.turn(turn.turnId, {
+        type: 'message.appended',
+        data: {
+          message: {
+            role: 'tool',
+            content: JSON.stringify({ outcome: 'failed', error: eff.error }),
+            toolCallId: eff.effect.toolCallId,
+            toolName: eff.effect.toolName,
+            isError: true,
+          },
+        },
+      });
+    } else if (eff.status === 'cancelled') {
+      addObservation(
+        builder,
+        turn.turnId,
+        'call',
+        formatObservationCancelled(eff.reason ?? 'cancelled'),
+      );
+    }
+  }
+  return true;
+}
+
 function decide(
   state: SessionState,
   input: SessionPolicyInput,
@@ -408,7 +483,6 @@ function decide(
         createdAt: ctx.now,
       },
     });
-    builder.commands.push({ type: 'dispatch_effect', effectId });
     return builder.finish();
   }
   const effect = turn.effects.find((item) => item.effectId === input.effectId);
@@ -602,30 +676,11 @@ function decide(
     }
 
     if (effect.effect.type === 'CALL') {
-      builder.turn(turn.turnId, {
-        type: 'message.appended',
-        data: {
-          message: {
-            role: 'tool',
-            content: toolResultContent(outcome.result as CallResult),
-            ...((outcome.result as CallResult).isError ? { isError: true } : {}),
-            toolCallId: effect.effect.toolCallId,
-            toolName: effect.effect.toolName,
-          },
-        },
-      });
-      if (
-        effect.effect.interaction === 'human' &&
-        (outcome.result as CallResult).value &&
-        typeof (outcome.result as CallResult).value === 'object' &&
-        ((outcome.result as CallResult).value as { approved?: boolean }).approved === false
-      ) {
-        failTurn(
-          builder,
-          turn,
-          { code: 'PERMISSION_DENIED', message: '用户拒绝了本次请求，剩余计划未执行。' },
-          ctx,
-        );
+      // 同批仍有兄弟 CALL 未收束时暂不投影也不推进计划，等待全部收束后按 toolCallId 原序统一投影。
+      if (pendingEffectsOf(turn).length > 0) {
+        return builder.finish();
+      }
+      if (!projectSettledCallMessages(builder, turn, ctx)) {
         return builder.finish();
       }
     } else if (effect.effect.type === 'CALL_BATCH') {
@@ -675,18 +730,14 @@ function decide(
       return builder.finish();
     }
     if (effect.effect.type === 'CALL') {
-      builder.turn(turn.turnId, {
-        type: 'message.appended',
-        data: {
-          message: {
-            role: 'tool',
-            content: JSON.stringify({ outcome: 'failed', error: outcome.error }),
-            toolCallId: effect.effect.toolCallId,
-            toolName: effect.effect.toolName,
-            isError: true,
-          },
-        },
-      });
+      if (pendingEffectsOf(turn).length > 0) {
+        return builder.finish();
+      }
+      if (!projectSettledCallMessages(builder, turn, ctx)) {
+        return builder.finish();
+      }
+      continuePlan(builder, turn.turnId, ctx);
+      return builder.finish();
     } else if (effect.effect.type === 'CALL_BATCH') {
       for (const call of effect.effect.calls) {
         builder.turn(turn.turnId, {
@@ -704,6 +755,16 @@ function decide(
       }
     }
   } else {
+    if (effect.effect.type === 'CALL') {
+      if (pendingEffectsOf(turn).length > 0) {
+        return builder.finish();
+      }
+      if (!projectSettledCallMessages(builder, turn, ctx)) {
+        return builder.finish();
+      }
+      continuePlan(builder, turn.turnId, ctx);
+      return builder.finish();
+    }
     addObservation(
       builder,
       turn.turnId,
@@ -731,7 +792,7 @@ export function applySessionPolicy(
     throw new Error('Agent 策略与持久化声明不一致');
   }
   const proposal = policy.decide(builder.state, input, ctx);
-  const created = new Set<string>();
+  const created: Effect[] = [];
   const allowed = new Set([
     'message.appended',
     'inference.started',
@@ -746,8 +807,7 @@ export function applySessionPolicy(
       if (draft.turnId !== input.turnId || !allowed.has(draft.event.type))
         throw new Error('Agent 策略提交了越界事实');
       if (draft.event.type === 'effect.created') {
-        if (created.size > 0) throw new Error('同一 Turn 只能提出一个待执行 Effect');
-        created.add(draft.event.data.effectId);
+        created.push(draft.event.data.effect);
       }
     } else if (
       draft.event.type !== 'steering.consumed' ||
@@ -757,17 +817,21 @@ export function applySessionPolicy(
     }
     builder.add(draft);
   }
-  for (const command of proposal.commands) {
-    if (command.type === 'abort_effect' || !created.delete(command.effectId))
-      throw new Error('Agent 策略只能调度本批新建 Effect');
-    builder.commands.push(command);
+  if (created.length > 1 && created.some((item) => item.type !== 'CALL')) {
+    throw new Error('同一决策仅允许提出多个普通 CALL 意图');
   }
-  if (created.size > 0) throw new Error('Agent 策略创建的 Effect 缺少调度命令');
   const turn = requireTurn(builder.state, input.turnId);
-  const pending = turn.effects.filter(
-    (effect) => !effect.abandoned && !['completed', 'failed', 'cancelled'].includes(effect.status),
-  );
-  if (pending.length > 1 || (isTerminalTurnStatus(turn.status) && pending.length > 0)) {
+  const pending = pendingEffectsOf(turn);
+  if (
+    (pending.length > 1 &&
+      pending.some(
+        (effect) =>
+          effect.effect.type !== 'CALL' ||
+          effect.status === 'suspended' ||
+          effect.status === 'unknown',
+      )) ||
+    (isTerminalTurnStatus(turn.status) && pending.length > 0)
+  ) {
     throw new Error('Agent 策略违反单 Effect 或终态收束约束');
   }
 }

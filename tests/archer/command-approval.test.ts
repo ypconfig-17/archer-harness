@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Agent, Archer, CommandMode } from '@archer/contracts';
 import { createArcher } from '@archer/runtime';
 import { MemoryAgentJournal } from '@archer/storage';
-import { automaticallyApproved } from '../../packages/runtime/src/execution/command-approval';
+import { automaticallyApproved } from '@archer/handler';
 
 const running: Archer[] = [];
 afterEach(async () => {

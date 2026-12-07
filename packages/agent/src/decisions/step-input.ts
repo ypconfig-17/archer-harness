@@ -15,20 +15,22 @@ import {
   type Result,
 } from '@archer/contracts';
 import {
-  DraftBuilder,
   activeTurnOf,
-  applySessionPolicy,
-  decisionOf,
   isTurnActive,
   lastEffectOf,
   requestSignature,
+  type SessionState,
+} from '../session.js';
+import {
+  DraftBuilder,
+  decisionOf,
   requireTurn,
   type AcceptedInput,
-  type PromptFrame,
   type SessionContext,
   type SessionDecision,
-  type SessionState,
-} from '@archer/agent';
+} from '../session-decision.js';
+import type { PromptFrame } from '../prompt/types.js';
+import { applySessionPolicy } from '../policies/function-call.js';
 
 export function nextInputId(state: SessionState): string {
   return `${state.agentId}:i${state.inputCount + 1}`;

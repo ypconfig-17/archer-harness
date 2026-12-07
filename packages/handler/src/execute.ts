@@ -1,55 +1,71 @@
-/**
- * Archer Handler — 统一 Effect 线性调度与 I/O 组合入口
- *
- * 执行顺序严格固定：
- * 1. 类型检查（仅接受 INFER / CALL / CALL_BATCH）
- * 2. 前置授权校验（CALL 先过 authorizeEffect，防装饰器误触发）
- * 3. 调用预先组合好的 EffectIOHandler（CALL_BATCH 扇出到同一个 io.call）
- */
-
-import type { Effect } from '@archer/contracts';
-import type { SessionEffectOutcome } from '@archer/agent';
-import { authorizeEffect } from './call/authorization.js';
+/** Handler 的末端执行能力。通过显式 ExecutionContext 消费准入后的物理 I/O 端口。 */
+import {
+  compose,
+  ExecutionSuspended,
+  type Decorator,
+  type Handler,
+  type SessionEffectOutcome,
+} from '@archer/agent';
+import { ArcherError } from '@archer/contracts';
 import { call, fanOutCallBatch } from './call/call-handler.js';
-import { composeDecorators, type EffectIOHandler, type HandlerDecorator } from './decorator.js';
 import { executeInference } from './infer/infer-handler.js';
-import { isDispatchedEffect, type HandlerContext } from './types.js';
+import type { HandlerContext } from './types.js';
 
-/**
- * 显式组合受约束的 EffectIOHandler：
- * 将声明式装饰器列表按顺序包裹在基础 { infer, call } 实现外层。
- */
-export function createEffectIOHandler(
-  decorators: readonly HandlerDecorator[] = [],
-): EffectIOHandler {
-  return composeDecorators({ infer: executeInference, call }, decorators);
+function requireOutcome(outcome: SessionEffectOutcome | null): SessionEffectOutcome {
+  if (outcome === null) throw new ExecutionSuspended('stop');
+  return outcome;
 }
 
-/** 线性执行单个 Effect；提交先于执行由 Runtime 的 5 步主循环统一保证。 */
-export async function executeEffect(
-  effect: Effect,
-  context: HandlerContext,
-  ioHandler?: EffectIOHandler,
-): Promise<SessionEffectOutcome | null> {
-  if (!isDispatchedEffect(effect)) {
-    return {
-      status: 'failed',
-      error: {
-        code: 'EFFECT_UNSUPPORTED',
-        message: `Effect 类型没有执行实现：${String((effect as { type: unknown }).type)}`,
-      },
-      durationMs: 0,
-    };
+function requireContext(context: HandlerContext | undefined): HandlerContext {
+  if (!context) {
+    throw new ArcherError('CONFLICT', '缺少受保护的执行上下文');
   }
+  return context;
+}
 
-  const io = ioHandler ?? createEffectIOHandler(context.decorators ?? []);
-
-  if (effect.type === 'INFER') {
-    return io.infer(effect, context);
-  }
-  if (effect.type === 'CALL') {
-    const authError = authorizeEffect(effect, context);
-    return authError ?? io.call(effect, context);
-  }
-  return fanOutCallBatch(effect, context, io.call);
+export function createBaseHandler(
+  batchDecorators: readonly Decorator<HandlerContext>[] = [],
+): Handler<HandlerContext> {
+  return {
+    async infer(operation, context) {
+      return requireOutcome(await executeInference(operation.input, requireContext(context)));
+    },
+    async call(operation, context) {
+      const { input } = operation;
+      const ctx = requireContext(context);
+      switch (input.type) {
+        case 'CALL': {
+          return requireOutcome(await call(input, ctx));
+        }
+        case 'CALL_BATCH': {
+          // 子项共享已提交的父批次与借用，只经过同协议的逐项装饰与固定只读能力。
+          return requireOutcome(
+            await fanOutCallBatch(input, ctx, async (item, itemContext) => {
+              const child = compose(createBaseHandler(), batchDecorators);
+              try {
+                return await child.call(
+                  {
+                    id: itemContext.effectId,
+                    turnId: operation.turnId,
+                    input: item,
+                    plannedFacts: [],
+                  },
+                  itemContext,
+                );
+              } catch (error) {
+                if (error instanceof ExecutionSuspended && error.reason === 'stop') return null;
+                throw error;
+              }
+            }),
+          );
+        }
+        default:
+          return {
+            status: 'failed',
+            error: { code: 'EFFECT_UNSUPPORTED', message: 'Effect 类型没有执行实现。' },
+            durationMs: 0,
+          };
+      }
+    },
+  };
 }

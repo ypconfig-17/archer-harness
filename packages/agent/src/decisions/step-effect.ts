@@ -7,20 +7,21 @@
 import type { Effect, EffectResult, TurnPayload } from '@archer/contracts';
 import { ArcherError, err, ok, type Result } from '@archer/contracts';
 import {
-  DraftBuilder,
   activeTurnOf,
-  applySessionPolicy,
+  pendingEffectsOf,
+  type SessionEffect,
+  type SessionState,
+} from '../session.js';
+import {
+  DraftBuilder,
   failTurn,
-  lastEffectOf,
   requireTurn,
   settleTurnCancellation,
   turnOfEffect,
   type SessionContext,
   type SessionDecision,
-  type SessionEffect,
   type SessionEffectOutcome,
-  type SessionState,
-} from '@archer/agent';
+} from '../session-decision.js';
 
 export function beginEffectDecision(
   state: SessionState,
@@ -104,8 +105,11 @@ function completedData(
   } as TurnPayload<'effect.completed'>;
 }
 
-/** 将真实执行结果与 Agent 后续决定组合为同一提交批次 */
-export function effectOutcomeDecision(
+/**
+ * 仅提交本次 Effect 的真实执行结果，不再在同一批次内替 Agent 决定下一步。
+ * 若结果已落盘而进程在下一步计算前崩溃，恢复时由 AgentComputation 从已提交结果重建并继续推进。
+ */
+export function recordEffectOutcomeDecision(
   state: SessionState,
   effectId: string,
   outcome: SessionEffectOutcome,
@@ -129,14 +133,7 @@ export function effectOutcomeDecision(
 
     if (cancelling) {
       settleTurnCancellation(builder, turn, turn.cancel?.reason ?? 'aborted', ctx);
-      return ok(builder.finish());
     }
-
-    applySessionPolicy(
-      builder,
-      { kind: 'effect.settled', turnId: turn.turnId, effectId, outcome },
-      ctx,
-    );
     return ok(builder.finish());
   }
 
@@ -153,13 +150,7 @@ export function effectOutcomeDecision(
     });
     if (cancelling) {
       settleTurnCancellation(builder, turn, turn.cancel?.reason ?? 'aborted', ctx);
-      return ok(builder.finish());
     }
-    applySessionPolicy(
-      builder,
-      { kind: 'effect.settled', turnId: turn.turnId, effectId, outcome },
-      ctx,
-    );
     return ok(builder.finish());
   }
 
@@ -170,13 +161,7 @@ export function effectOutcomeDecision(
     });
     if (cancelling) {
       settleTurnCancellation(builder, turn, turn.cancel?.reason ?? outcome.reason, ctx);
-      return ok(builder.finish());
     }
-    applySessionPolicy(
-      builder,
-      { kind: 'effect.settled', turnId: turn.turnId, effectId, outcome },
-      ctx,
-    );
     return ok(builder.finish());
   }
 
@@ -229,7 +214,6 @@ export function effectOutcomeDecision(
       resumedAt: ctx.now,
     },
   });
-  builder.commands.push({ type: 'dispatch_effect', effectId });
   return ok(builder.finish());
 }
 
@@ -242,11 +226,11 @@ export function humanReplyDecision(
   ctx: SessionContext,
 ): Result<SessionDecision, ArcherError> {
   const turn = activeTurnOf(state);
-  const effect = turn && lastEffectOf(turn);
+  const effect = turn?.effects.find((candidate) => candidate.effectId === effectId);
   if (
     !turn ||
     !effect ||
-    effect.effectId !== effectId ||
+    turn.pending?.effectId !== effectId ||
     effect.effect.type !== 'CALL' ||
     effect.status !== 'suspended' ||
     turn.cancel
@@ -260,6 +244,14 @@ export function humanReplyDecision(
         type: 'effect.cancelled',
         data: { effectId, reason: '用户拒绝执行命令', finishedAt: ctx.now },
       });
+      for (const pending of pendingEffectsOf(requireTurn(builder.state, turn.turnId))) {
+        if (pending.status === 'created' || pending.status === 'resumed') {
+          builder.turn(turn.turnId, {
+            type: 'effect.cancelled',
+            data: { effectId: pending.effectId, reason: '用户拒绝执行命令', finishedAt: ctx.now },
+          });
+        }
+      }
       failTurn(
         builder,
         requireTurn(builder.state, turn.turnId),
@@ -272,7 +264,6 @@ export function humanReplyDecision(
         data: { effectId, attempt: effect.attempt, kind: 'human', resumedAt: ctx.now },
       });
       builder.turn(turn.turnId, { type: 'turn.status', data: { status: 'running' } });
-      builder.commands.push({ type: 'dispatch_effect', effectId });
     }
     return ok(builder.finish());
   }
@@ -285,10 +276,24 @@ export function humanReplyDecision(
     result: { value: { approved, response } },
     durationMs: Math.max(0, ctx.now - effect.createdAt),
   };
-  const result = effectOutcomeDecision(builder.state, effectId, outcome, ctx);
+  const result = recordEffectOutcomeDecision(builder.state, effectId, outcome, ctx);
   if (!result.ok) return result;
   for (const draft of result.value.drafts) builder.add(draft);
-  builder.commands.push(...result.value.commands);
+  if (!approved) {
+    for (const pending of pendingEffectsOf(requireTurn(builder.state, turn.turnId))) {
+      if (pending.status === 'created' || pending.status === 'resumed') {
+        builder.turn(turn.turnId, {
+          type: 'effect.cancelled',
+          data: {
+            effectId: pending.effectId,
+            reason: '用户拒绝了本次请求，剩余计划未执行。',
+            finishedAt: ctx.now,
+          },
+        });
+      }
+    }
+  }
+  builder.turn(turn.turnId, { type: 'turn.status', data: { status: 'running' } });
   return ok(builder.finish());
 }
 
@@ -300,11 +305,11 @@ export function reconcileDecision(
   ctx: SessionContext,
 ): Result<SessionDecision, ArcherError> {
   const turn = activeTurnOf(state);
-  const effect = turn && lastEffectOf(turn);
+  const effect = turn?.effects.find((candidate) => candidate.effectId === effectId);
   if (
     !turn ||
     !effect ||
-    effect.effectId !== effectId ||
+    turn.pending?.effectId !== effectId ||
     effect.effect.type !== 'CALL' ||
     effect.status !== 'unknown' ||
     effect.abandoned
@@ -318,8 +323,15 @@ export function reconcileDecision(
       type: 'effect.resumed',
       data: { effectId, attempt: effect.attempt, kind: 'reconcile_retry', resumedAt: ctx.now },
     });
-    builder.commands.push({ type: 'dispatch_effect', effectId });
   } else {
+    for (const pending of pendingEffectsOf(requireTurn(builder.state, turn.turnId))) {
+      if (pending.status === 'created' || pending.status === 'resumed') {
+        builder.turn(turn.turnId, {
+          type: 'effect.cancelled',
+          data: { effectId: pending.effectId, reason: decision.reason, finishedAt: ctx.now },
+        });
+      }
+    }
     builder.turn(turn.turnId, {
       type: 'effect.abandoned',
       data: { effectId, reason: decision.reason, abandonedAt: ctx.now },

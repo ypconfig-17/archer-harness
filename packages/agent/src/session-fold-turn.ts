@@ -15,8 +15,9 @@ import {
 } from '@archer/contracts';
 import { corrupt } from './session-fold-agent.js';
 import {
-  hasPendingEffect,
+  isEffectPending,
   lastEffectOf,
+  pendingEffectsOf,
   type SessionEffect,
   type SessionState,
   type SessionTurn,
@@ -218,7 +219,19 @@ export function applyTurn(
       ) {
         corrupt('推理意图或固定前缀计数无效');
       }
-      if (turn.cancel || hasPendingEffect(turn)) corrupt('取消或未收束操作期间不能创建 Effect');
+      const pending = pendingEffectsOf(turn);
+      // 多个普通 CALL 意图（含 READ / WRITE / serial / human）可以共存为 created，
+      // 实际执行顺序与屏障约束由 Runtime 与 Admission 准入控制；
+      // 若已有 started / suspended / unknown / 非 CALL 在途，则禁止再创建新 Effect。
+      const hasConflictingPending = pending.some(
+        (item) =>
+          item.effect.type !== 'CALL' ||
+          fact.data.effect.type !== 'CALL' ||
+          item.status !== 'created',
+      );
+      if (turn.cancel || hasConflictingPending) {
+        corrupt('取消或未收束操作期间不能创建 Effect');
+      }
       if (!fact.data.effectId || !fact.data.idempotencyKey) corrupt('Effect 身份不能为空');
       if (turn.effects.some((effect) => effect.effectId === fact.data.effectId)) {
         corrupt(`Effect 重复创建：${fact.data.effectId}`);
@@ -441,7 +454,16 @@ export function applyTurn(
       if (effect.effect.type === 'CALL' && fact.data.kind === 'human')
         effect.commandApproved = true;
       effect.status = 'resumed';
-      turn.pending = null;
+      const nextUnknown = turn.effects.find((item) => item.status === 'unknown' && !item.abandoned);
+      turn.pending =
+        nextUnknown && nextUnknown.effect.type === 'CALL'
+          ? {
+              kind: 'reconcile',
+              effectId: nextUnknown.effectId,
+              target: nextUnknown.effect.target,
+              ...(nextUnknown.error ? { error: nextUnknown.error } : {}),
+            }
+          : null;
       break;
     }
     case 'effect.completed': {
@@ -537,6 +559,7 @@ export function applyTurn(
       break;
     }
     case 'turn.completed':
+      if (pendingEffectsOf(turn).length > 0) corrupt('存在未收束操作时不能结束 Turn');
       finishTurn(state, turn, 'completed', {
         completedAt: fact.data.completedAt,
         stopReason: fact.data.stopReason,
@@ -544,6 +567,11 @@ export function applyTurn(
       });
       break;
     case 'turn.failed':
+      if (turn.effects.some((e) => isEffectPending(e))) {
+        // 兼容历史日志外，仅允许 unknown（abandoned 已在 isEffectPending 中排除）或已收束状态终结
+        const nonUnknown = pendingEffectsOf(turn).some((e) => e.status !== 'unknown');
+        if (nonUnknown) corrupt('存在未收束操作时不能失败终结 Turn');
+      }
       finishTurn(state, turn, 'failed', {
         completedAt: fact.data.completedAt,
         error: fact.data.error,

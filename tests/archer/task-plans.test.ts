@@ -4,7 +4,7 @@ import type { Archer, Inference, JsonValue, TaskPlan } from '@archer/contracts';
 import { createArcher } from '@archer/runtime';
 import { MemoryAgentJournal } from '@archer/storage';
 import { replayAgent } from '@archer/agent';
-import { committedHistory } from '../../packages/runtime/src/archer/history';
+import { committedHistory } from '@archer/handler';
 import { testCamp } from '../helpers/application';
 import { toolReply } from '../helpers/inference';
 

@@ -11,7 +11,7 @@ import {
   type JsonObject,
 } from '@archer/contracts';
 import type { SessionState } from '@archer/agent';
-import type { ExecutionFact } from '@archer/handler';
+import type { ExecutionFact } from './execution-reference.js';
 function object(value: JsonValue | undefined): JsonObject | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as JsonObject)

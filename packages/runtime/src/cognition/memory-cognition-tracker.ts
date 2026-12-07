@@ -1,26 +1,15 @@
 /**
  * Archer Runtime — 记忆召回与终态反馈协调器
  *
- * - 写入门控与修改负反馈装饰器实现统一收口在 @archer/handler/src/decorators/memory-gate.ts；
+ * - 写入门控与修改负反馈由 @archer/handler 的记忆装饰器执行。
  * - 本协调器仅负责宿主侧 Camp 桥接：在 INFERENCE_PREPARE 命中记忆时通过无 call 上下文
  *   读取内部 trace.cognitionToken（绝不注入模型上下文），并在 Turn 无错完成时上报正反馈 (actual: 1)。
  */
 
 import { TOOL } from '@archer/camp';
-import type {
-  Camp,
-  JsonObject,
-  JsonValue,
-  MemoryReadResult,
-  Workspace,
-} from '@archer/contracts';
+import type { Camp, JsonObject, JsonValue, MemoryReadResult, Workspace } from '@archer/contracts';
 import type { SessionTurn } from '@archer/agent';
-import {
-  createMemoryWriteDecorator,
-  type CognitionGatePort,
-  type DecoratorLogger,
-  type HandlerDecorator,
-} from '@archer/handler';
+import { withMemory, type CognitionGatePort, type DecoratorLogger } from '@archer/handler';
 
 function isPlainObject(value: unknown): value is JsonObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -59,8 +48,9 @@ export class MemoryCognitionTracker {
   }
 
   /** 委托 @archer/handler 生成统一的 memory.write-gate 装饰器。 */
-  createDecorator(): HandlerDecorator {
-    return createMemoryWriteDecorator({
+  createDecorator(agentId: string) {
+    return withMemory({
+      agentId,
       cognition: this.cognition,
       recalledByAgent: this.recalledByAgent,
       logger: this.logger,
@@ -126,7 +116,9 @@ export class MemoryCognitionTracker {
     signal: AbortSignal,
     agentId: string,
   ): Promise<MemoryReadResult['trace']> {
-    const primaryScope: JsonObject = workspace ? { id, scope: 'project' } : { id, scope: 'personal' };
+    const primaryScope: JsonObject = workspace
+      ? { id, scope: 'project' }
+      : { id, scope: 'personal' };
     try {
       let result = (await implementation.invoke(primaryScope, {
         signal,

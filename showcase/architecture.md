@@ -1,38 +1,26 @@
 # Archer Harness 公开设计导读
 
-Archer 把 Agent Loop 中的决策、执行与能力供给分别交给 Agent、Runtime 和 Camp，用一个小的 Generator 驱动在流程和执行之间交接控制权。这样，同一执行机制可以搭配不同的工具、模型和日志实现。
+Archer 用 Agent Loop 表达推理和工具调用，用 Handler 管理执行，用 Camp 解析 Provider 能力。源码按这三条边界组织。
 
-## 最小内核保留哪条边界
+## Agent 如何调用 Handler
 
-**Kernel 的接口只需要一个 Generator 和一个处理函数。** 在实际接入点 `runCommands` 中，Runtime 把待执行命令放入队列，Generator 每次交出一条命令。处理函数完成后返回后续命令，Generator 把它们追加到队尾。队列推进、命令执行以及异常隔离，在代码里各有明确的位置。 [Kernel 源码](../packages/kernel/src/run.ts) · [Runtime 接入点](../packages/runtime/src/archer/session-runtime.ts#L990)
-
-`try` 只覆盖 `await handler(step.value)`。Handler 失败时，异常经 `program.throw(error)` 回到 Generator，流程可以捕获异常，也可以在 `finally` 中继续交出清理意图。Generator 在 `program.next(result)` 里抛出的异常直接传播给调用方。这条边界保留了 Generator 的原生控制语义，Runtime 可以在外层统一处理执行故障。 [异常边界测试](../tests/kernel/run.test.ts)
+`runAgent()` 使用可从已提交事实重建的计算进度，通过 `Handler.infer()` 或 `Handler.call()` 执行当前操作，再按结果计算下一步。一个 CALL 可以表达单条调用，也可以表达一次并发只读批次。Handler 可以由对象、工厂函数或类提供，三种定义在进入循环前转换成同一契约。[Agent Loop](../packages/agent/src/run-agent.ts) · [Handler 契约](../packages/agent/src/handler.ts)
 
 ## 固定管线保护执行顺序
 
-执行策略以洋葱式 Handler 包装器组合。Archer 的生产管线在一个入口固定装配，当前末端执行 `INFER` 和 `CALL`。以下是装配函数中的实际代码。 [管线装配源码](../packages/handler/src/execution-pipeline.ts#L11)
+生产会话用 `compose(base, [withDurability(session), ...decorators])` 装配执行链。装饰器接收和返回同一个 `Handler`。数组第一项包住后续执行，先完成准入，返回时再提交结果。[生产装配](../packages/runtime/src/archer/session-runtime.ts) · [持久化组合](../packages/runtime/src/archer/durability.ts)
 
-```ts
-return createDispatcher({ INFER: executeInference, CALL: call }, [
-  withHumanInteraction,
-  withJournal,
-  withAuthorization,
-  ...(onEffectExecuted ? [withAudit(onEffectExecuted)] : []),
-]);
-```
-
-| 包装器 | 执行边界 |
+| 组件 | 执行边界 |
 | --- | --- |
-| `withHumanInteraction` | 合法的人工请求先提交等待事实，随后结束本次驱动 |
-| `withJournal` | 确认开始后进入内层，有结果时再提交结果 |
-| `withAuthorization` | 能力调用前检查固定目标、输入和命令授权 |
-| `withAudit` | 可选的进程内观察，在结果提交前报告调用用时与返回状态 |
+| `withDurability` | 复用已提交结果，或完成资源和权限准入；开始和结果都由会话锁内提交 |
+| `withAudit`、`withMemory` | 记录执行观测，控制记忆写入 |
+| `createBaseHandler` | 通过本次已准入的物理端口推理或调用，复检实际参数；并发只读批次按原序聚合 |
 
-顺序本身有意义。人工等待处于外层，所以它可以在执行开始前结束本次驱动。开始提交没有确认时，内层能力调用不会发生；结果提交失败会向 Runtime 传播，由 Runtime 处理故障隔离。测试分别覆盖这两个提交边界，以及人工等待和观测回调的顺序。 [管线行为测试](../tests/handler/execution-pipeline.test.ts#L120)
+等待人工时先提交等待事实并释放本次借用，授权后由已提交的恢复事实唤醒。开始提交未确认时停止执行，结果提交未确认时隔离该 Agent。审计只观察 I/O，订阅通知来自已确认提交。[执行测试](../tests/handler/execution-pipeline.test.ts) · [主循环回归测试](../tests/runtime/run-loop.test.ts)
 
 ## 已提交事实定义恢复的边界
 
-Agent 根据同一批事实、新输入和显式上下文推导下一步。模型回复与能力结果作为外部输入回到流程。Runtime 用会话的预期序号提交决策产生的事实，并在能力调用前提交意图与开始事实。生成器暂停的位置只存在于当前进程，重启后的工作由已提交事实重新构建。 [Runtime 提交入口](../packages/runtime/src/archer/session-runtime.ts#L356) · [状态回放测试](../tests/agent/replay.test.ts#L34)
+Agent 根据同一批事实、新输入和显式上下文推导下一步。Runtime 用会话预期序号串行提交事实。进程在结果提交后、下一步产生前退出时，恢复直接从该结果重新计算，不再调用已核实的操作。[Runtime 执行与恢复](../docs/architecture/runtime-design.md) · [状态回放测试](../tests/agent/replay.test.ts)
 
 这条规则在写入中断时最清楚。日志里若只有开始事实，Runtime 只能确认调用已开始，写入效果仍待核对。日志里若已有成功结果，Runtime 可以恢复结果而无需再次调用工具。恢复测试比较了这两条路径，并用真实文件写入验证结果提交确认丢失时的行为。 [文件写入恢复导读](recovery.md) · [已提交写入的恢复测试](../tests/archer/recovery.test.ts#L44)
 
@@ -69,6 +57,7 @@ Provider 可能需要重新读取配置或发现新的技能。Camp 刷新时先
 在仓库根目录运行：
 
 ```bash
-pnpm test tests/kernel/run.test.ts tests/camp/refresh.test.ts tests/agent/replay.test.ts tests/archer/recovery.test.ts tests/archer/fs-write-recovery.test.ts
+pnpm test tests/runtime/run-loop.test.ts tests/handler/handler-decorator.test.ts
+pnpm test tests/camp/refresh.test.ts tests/agent/replay.test.ts tests/archer/recovery.test.ts tests/archer/fs-write-recovery.test.ts
 pnpm test tests/agent/prompt.test.ts tests/runtime/model-tools.test.ts tests/archer/task-plans.test.ts
 ```

@@ -7,18 +7,15 @@ import type {
   AgentJournal,
   Camp,
   CapabilityRef,
-  Effect,
   ErrorData,
   EventReadInput,
   JsonObject,
-  KernelError,
-  Inference,
   TurnEvent,
 } from '@archer/contracts';
 import { ArcherError, isJsonValue } from '@archer/contracts';
-import type { SessionAgentPolicy, SessionCommand, SessionState, SessionTurn } from '@archer/agent';
-import type { CognitionGatePort, EffectExecutionRecord, EffectTarget } from '@archer/handler';
-import type { MemoryCognitionTracker } from '../cognition/memory-gate-decorator.js';
+import type { SessionAgentPolicy, SessionState, SessionTurn } from '@archer/agent';
+import type { CognitionGatePort, EffectExecutionRecord } from '@archer/handler';
+import type { MemoryCognitionTracker } from '../cognition/memory-cognition-tracker.js';
 
 export const SUSPEND_TTL_MS = 24 * 60 * 60 * 1000;
 export const TERMINAL_TURN_FACTS = new Set(['turn.completed', 'turn.failed', 'turn.cancelled']);
@@ -35,29 +32,6 @@ export interface Waiter {
   turnId: string;
   resolve(): void;
   reject(error: unknown): void;
-}
-
-export interface InFlight {
-  controller: AbortController;
-}
-
-export interface Preflight extends EffectTarget {
-  release: () => void;
-}
-
-export interface DispatchPlan {
-  authorizationRevision: number;
-  effectId: string;
-  turnId: string;
-  effect: Effect;
-  preflight: Preflight | null;
-  preflightError: KernelError | null;
-  inference?: Inference;
-  batchTargets?: readonly (EffectTarget | null)[];
-  batchErrors?: readonly (KernelError | null)[];
-  batchRelease?: () => void;
-  controller: AbortController;
-  commands: SessionCommand[];
 }
 
 export interface SessionRuntimeOptions {

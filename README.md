@@ -2,7 +2,7 @@
 
 Archer Harness 是一个用 TypeScript 编写的个人开源 Agent Harness，采用多端同源架构，提供 **Desktop 桌面端**、**HTTP/SSE 服务端** 和 **CLI 命令行工具**。它将 Agent 的纯决策、执行管线与外部能力解耦，使每一步意图可追溯、每次外部操作有边界，并在进程重启后依据已提交事实恢复。
 
-- **最小 Generator 内核**：`kernel` 仅负责在 Generator 与 Handler 之间交接 `yield`、`next` 与 `throw`，不耦合日志、授权或恢复逻辑。
+- **Agent 计算与执行分离**：`runAgent()` 推进推理和工具调用，执行策略由装配后的 Handler 提供。
 - **纯决策与事实驱动**：`agent` 只根据已提交事实、新输入与显式上下文做纯决策，执行前先提交意图，执行后再记录结果或未知状态。
 - **固定管线与故障恢复**：`runtime` 按固定顺序处理人工等待、开始事实、授权与调用，重启后通过 JSONL 日志回放并恢复或对账。
 - **Camp 类型化能力体系**：`camp` 统一管理 Provider 的版本化 `Contract` 声明、能力解析与资源生命周期，接入新能力无需改动内核。
@@ -32,41 +32,15 @@ Archer Harness 是一个用 TypeScript 编写的个人开源 Agent Harness，采
 - **工具活动与阶段计划**：工具调用自动汇总为可读的「工具活动」摘要，点击可展开或跳转查看完整记录；复杂任务会以简短计划呈现阶段目标，常规检查归入对应目标下。
 - **工作区文件交付**：使用桌面内置服务时，点击最终答复里的 PPTX、PDF 等工作区文件路径，由系统默认应用打开原件，旁边可下载副本。连接独立服务时，可从答复下载文件。
 
-## Agent Loop 解耦与最小内核
+## Agent Loop 与 Handler
 
-一个 Agent Loop 会反复决定下一步、执行操作，再把结果带入下一轮。Archer 拆开了驱动、决策和执行：`agent` 用已提交事实、新输入和显式上下文做纯决策（不访问 I/O、时钟或随机数），`Effect` 表达待执行意图，`handler` 与 `runtime` 负责授权、上下文整理、能力调用与事实提交，而 `kernel` 的 `run` 只在 Generator 与 Handler 之间传递意图、结果和异常。
+`runAgent()` 每次把一个操作交给 `handler.infer()` 或 `handler.call()`，再用结果决定继续推理、执行工具还是结束 Turn。同一套计算规则可使用对象实例、工厂函数或类提供的 Handler。生产会话以同一个 Handler 契约组合持久化、审计和记忆门控。持久化组合统一处理历史复用、准入、借用及开始和结果提交；Base Handler 经已准入的端口调用固定 Provider。[Agent Loop](packages/agent/src/run-agent.ts) · [Handler 契约](packages/agent/src/handler.ts) · [固定执行管线导读](showcase/architecture.md#固定管线保护执行顺序)
 
-<img src="showcase/images/kernel-control-flow.png" width="688" alt="Generator 通过 yield 交出意图，Kernel 交给 Handler，再用 next 传回结果或用 throw 传回异常。">
-
-下面是 Kernel 的完整 `run` 函数：
-
-```ts
-export async function run<E, T, R>(
-  program: Generator<E, T, R>,
-  handler: (effect: E) => R | PromiseLike<R>,
-): Promise<T> {
-  let step = program.next();
-  while (!step.done) {
-    let result: R;
-    try {
-      result = await handler(step.value);
-    } catch (error: unknown) {
-      step = program.throw(error);
-      continue;
-    }
-    step = program.next(result);
-  }
-  return step.value;
-}
-```
-
-这里的 `try` 只包住 Handler 调用。Handler 失败时，Kernel 用 `program.throw(error)` 把异常交回 Generator，由流程决定是否捕获；流程在 `program.next(result)` 中抛出的异常直接向调用方传播。 [Kernel 源码](packages/kernel/src/run.ts) · [异常与清理测试](tests/kernel/run.test.ts)
-
-Runtime 通过 `runCommands` 接入驱动，由执行管线处理授权与提交。每个 Agent 最多同时推进一个活跃 Turn，每个 Turn 最多一个在途 Effect，保持串行一致；重启时，Runtime 从 Journal 回放已提交事实，再重建待执行工作。 [Runtime 调用点](packages/runtime/src/archer/session-runtime.ts#L990) · [固定执行管线导读](showcase/architecture.md#固定管线保护执行顺序)
+每个 Agent 最多同时推进一个活跃 Turn，每个 Turn 最多一个在途 Effect。真实调用在开始事实确认后执行，结果确认后才推进计算。进程重启时，Runtime 从 JSONL 重建待执行工作，未知写入等待对账。[运行时执行与恢复](docs/architecture/runtime-design.md) · [主循环回归测试](tests/runtime/run-loop.test.ts)
 
 ## Camp、Contract 与 Provider 的能力体系
 
-Contract 声明版本、可序列化元数据和进程内接口。Provider 通过 `offer(contract, metadata, implementation)` 贡献能力，Camp 校验声明、按引用解析实现并管理资源生命周期。调用方通过对应契约使用能力，接入同一契约的新实现通常无需改动 Kernel。 [标准契约与注册实现](packages/camp/src/index.ts#L33) · [公开设计导读](showcase/architecture.md)
+Contract 声明版本、可序列化元数据和进程内接口。Provider 通过 `offer(contract, metadata, implementation)` 贡献能力，Camp 校验声明、按引用解析实现并管理资源生命周期。调用方通过对应契约使用能力，接入同一契约的新实现通常无需改动 Agent Loop。[标准契约与注册实现](packages/camp/src/index.ts#L33) · [公开设计导读](showcase/architecture.md)
 
 | 能力      | 接口                    | 用途                                                         |
 | --------- | ----------------------- | ------------------------------------------------------------ |
@@ -119,14 +93,13 @@ flowchart TD
 | 模块                    | 职责                                                   |
 | ----------------------- | ------------------------------------------------------ |
 | `packages/contracts`    | JSON 协议、Zod 校验与类型化进程内端口                  |
-| `packages/kernel`       | 无依赖的最小 Generator Runner                          |
-| `packages/agent`        | 会话、Turn、消息、队列与纯决策                         |
+| `packages/agent`        | 会话事实投影、纯决策、Agent Loop 与 Handler 契约       |
 | `packages/camp`         | Provider 声明、解析与资源生命周期                      |
 | `packages/providers`    | Node 环境的文件工具、Shell 与工作环境后端              |
 | `packages/skills`       | 本地技能包 `SKILL.md` 发现、按需加载与只读资源工具     |
 | `packages/memory`       | 持久化记忆 Provider（独立日志）                        |
 | `packages/handler`      | Effect 固定执行管线、上下文整理、摘要与用量处理        |
-| `packages/runtime`      | Archer、上下文装配、串行提交与恢复                     |
+| `packages/runtime`      | Archer、持久化 Handler 装配、串行提交与恢复             |
 | `packages/storage`      | JSONL append-only 日志与 Journal Provider              |
 | `packages/inference-pi` | 模型推理端口                                           |
 | `packages/client`       | HTTP/SSE 客户端                                        |

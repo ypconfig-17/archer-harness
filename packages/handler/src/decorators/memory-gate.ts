@@ -11,10 +11,9 @@
  */
 
 import type { CallEffect, JsonObject, JsonValue } from '@archer/contracts';
-import type { SessionEffectOutcome } from '@archer/agent';
+import type { Decorator, SessionEffectOutcome } from '@archer/agent';
 import type { CognitionGatePort } from '../context/compaction-gate.js';
-import type { DecoratorLogger, HandlerDecorator } from '../decorator.js';
-import type { HandlerContext } from '../types.js';
+import type { DecoratorLogger, HandlerContext } from '../types.js';
 
 const KIND_SCORE: Record<string, number> = {
   procedural: 1,
@@ -61,6 +60,7 @@ export function extractMemoryFeatures(input: JsonValue): {
 }
 
 export interface MemoryWriteDecoratorOptions {
+  readonly agentId: string;
   readonly cognition: CognitionGatePort;
   /** 每个 agentId 当前待结算的已召回记忆：memoryId -> sampleToken */
   readonly recalledByAgent: Map<string, Map<string, string>>;
@@ -69,7 +69,7 @@ export interface MemoryWriteDecoratorOptions {
 
 async function gateRememberCall(
   effect: CallEffect,
-  context: HandlerContext,
+  agentId: string,
   cognition: CognitionGatePort,
 ): Promise<{ readonly effect: CallEffect; readonly outcome?: SessionEffectOutcome }> {
   if (effect.target.providerId !== 'memory' || effect.target.capabilityId !== 'remember') {
@@ -79,7 +79,7 @@ async function gateRememberCall(
   const { features, userText } = extractMemoryFeatures(effect.input);
   const decision = await cognition.decide({
     gateId: 'memory.write',
-    sessionId: context.agentId,
+    sessionId: agentId,
     features,
     ...(userText ? { text: { userText } } : {}),
     fallbackAllow: true,
@@ -120,12 +120,13 @@ async function gateRememberCall(
 async function observeMutationFeedback(params: {
   readonly effect: CallEffect;
   readonly outcome: SessionEffectOutcome | null;
-  readonly context: HandlerContext;
+  readonly operationId: string;
+  readonly agentId: string;
   readonly cognition: CognitionGatePort;
   readonly recalledByAgent: Map<string, Map<string, string>>;
   readonly logger?: DecoratorLogger;
 }): Promise<void> {
-  const { effect, outcome, context, cognition, recalledByAgent, logger } = params;
+  const { effect, outcome, operationId, agentId, cognition, recalledByAgent, logger } = params;
   if (
     effect.target.providerId !== 'memory' ||
     (effect.target.capabilityId !== 'forget' && effect.target.capabilityId !== 'revise') ||
@@ -136,7 +137,7 @@ async function observeMutationFeedback(params: {
     return;
   }
 
-  const recalled = recalledByAgent.get(context.agentId);
+  const recalled = recalledByAgent.get(agentId);
   const token = recalled?.get(effect.input.id);
   if (!token) return;
 
@@ -148,46 +149,43 @@ async function observeMutationFeedback(params: {
       actual: 0,
     });
   } catch (error) {
-    const targetLogger = logger ?? context.logger;
+    const targetLogger = logger;
     const details = {
       decoratorId: 'memory.write-gate',
-      callId: effect.toolCallId ?? context.effectId,
-      error: error instanceof Error ? { message: error.message, stack: error.stack } : String(error),
+      callId: effect.toolCallId ?? operationId,
+      error:
+        error instanceof Error ? { message: error.message, stack: error.stack } : String(error),
     };
     if (targetLogger?.error) {
-      targetLogger.error('[HandlerDecorator] 记忆负反馈观测异常（已隔离）', details);
+      targetLogger.error('[Decorator] 记忆负反馈观测异常（已隔离）', details);
     } else {
-      targetLogger?.warn('[HandlerDecorator] 记忆负反馈观测异常（已隔离）', details);
+      targetLogger?.warn('[Decorator] 记忆负反馈观测异常（已隔离）', details);
     }
   }
 }
 
-export function createMemoryWriteDecorator(
-  options: MemoryWriteDecoratorOptions,
-): HandlerDecorator {
-  const { cognition, recalledByAgent, logger } = options;
+export function withMemory(options: MemoryWriteDecoratorOptions): Decorator<HandlerContext> {
+  const { agentId, cognition, recalledByAgent, logger } = options;
 
-  return {
-    id: 'memory.write-gate',
-    wrap: (next) => ({
-      infer: (effect, context) => next.infer(effect, context),
-      call: async (effect, context) => {
-        const gated = await gateRememberCall(effect, context, cognition);
-        if (gated.outcome) {
-          return gated.outcome;
-        }
+  return (next) => ({
+    infer: (operation, context) => next.infer(operation, context),
+    async call(operation, context) {
+      const effect = operation.input;
+      if (effect.type !== 'CALL') return next.call(operation, context);
+      const gated = await gateRememberCall(effect, agentId, cognition);
+      if (gated.outcome) return gated.outcome;
 
-        const outcome = await next.call(gated.effect, context);
-        await observeMutationFeedback({
-          effect,
-          outcome,
-          context,
-          cognition,
-          recalledByAgent,
-          logger,
-        });
-        return outcome;
-      },
-    }),
-  };
+      const outcome = await next.call({ ...operation, input: gated.effect }, context);
+      await observeMutationFeedback({
+        effect,
+        outcome,
+        operationId: operation.id,
+        agentId,
+        cognition,
+        recalledByAgent,
+        logger,
+      });
+      return outcome;
+    },
+  });
 }

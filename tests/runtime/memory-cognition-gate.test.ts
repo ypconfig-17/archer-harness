@@ -1,5 +1,5 @@
 /**
- * Phase 2 集成测试：memory.write HandlerDecorator 门控、cognitionToken 隔离透传、
+ * Phase 2 集成测试：withMemory 写入门控、cognitionToken 隔离透传、
  * 跨会话 + camp.refreshProvider('cognition') 热刷新延迟反馈闭环。
  */
 

@@ -1,14 +1,15 @@
 /**
- * HandlerDecorator 统一原语测试：
+ * Decorator 统一原语测试：
  * - 单一原语同时覆盖 infer 与 call
  * - 多装饰器串行改参透传
  * - 短路跳过不触发底层 invoke
  * - 最内层不可绕过安全关口（装饰器篡改出非法参数时被 Base Handler 拦截）
  * - CALL_BATCH 入口默认扇出到同一个 decorator.call 并按原序聚合
- * - createAuditDecorator 异常隔离与 logger 记录
+ * - withAudit 异常隔离与 logger 记录
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { compose, type AgentOperation, type Decorator } from '@archer/agent';
 import {
   defaultContextProfile,
   type CallBatchEffect,
@@ -16,13 +17,14 @@ import {
   type InferEffect,
 } from '@archer/contracts';
 import {
-  createAuditDecorator,
-  executeEffect,
+  withAudit,
+  withAuthorization,
+  withProgress,
+  createBaseHandler,
   type DecoratorLogger,
   type EffectExecutionRecord,
   type EffectTarget,
   type HandlerContext,
-  type HandlerDecorator,
 } from '@archer/handler';
 
 function baseContext(overrides: Partial<HandlerContext> = {}): HandlerContext {
@@ -55,6 +57,12 @@ function baseContext(overrides: Partial<HandlerContext> = {}): HandlerContext {
   };
 }
 
+function operation<T extends InferEffect | CallEffect | CallBatchEffect>(
+  input: T,
+): AgentOperation<T> {
+  return { id: 'eff-1', turnId: 'turn-1', input, plannedFacts: [] };
+}
+
 function makeTarget(
   capabilityId: string,
   invoke: EffectTarget['invoke'],
@@ -76,52 +84,54 @@ function makeTarget(
   };
 }
 
-describe('HandlerDecorator 统一 I/O 扩展原语', () => {
+describe('Decorator 统一 I/O 扩展原语', () => {
   it('同时覆盖 infer 与 call，并支持多装饰器串行改参透传', async () => {
     const order: string[] = [];
     const invoke = vi.fn(async (input) => ({ echoed: input }));
     const target = makeTarget('remember', invoke);
 
-    const decoratorA: HandlerDecorator = {
-      id: 'dec-a',
-      wrap: (next) => ({
-        infer: async (effect, ctx) => {
-          order.push('a:infer:before');
-          const res = await next.infer(effect, ctx);
-          order.push('a:infer:after');
-          return res;
-        },
-        call: async (effect, ctx) => {
-          order.push('a:call:before');
-          const res = await next.call(
-            {
-              ...effect,
-              input: { ...(effect.input as Record<string, unknown>), stepA: 1 },
+    const decoratorA: Decorator<HandlerContext> = (next) => ({
+      async infer(op, ctx) {
+        order.push('a:infer:before');
+        const res = await next.infer(op, ctx);
+        order.push('a:infer:after');
+        return res;
+      },
+      async call(op, ctx) {
+        order.push('a:call:before');
+        if (op.input.type !== 'CALL') throw new Error('预期单次 CALL');
+        const res = await next.call(
+          {
+            ...op,
+            input: {
+              ...op.input,
+              input: { ...(op.input.input as Record<string, unknown>), stepA: 1 },
             },
-            ctx,
-          );
-          order.push('a:call:after');
-          return res;
-        },
-      }),
-    };
+          },
+          ctx,
+        );
+        order.push('a:call:after');
+        return res;
+      },
+    });
 
-    const decoratorB: HandlerDecorator = {
-      id: 'dec-b',
-      wrap: (next) => ({
-        infer: (effect, ctx) => next.infer(effect, ctx),
-        call: (effect, ctx) => {
-          expect(effect.input).toEqual({ content: 'hello', stepA: 1 });
-          return next.call(
-            {
-              ...effect,
-              input: { ...(effect.input as Record<string, unknown>), stepB: 2 },
+    const decoratorB: Decorator<HandlerContext> = (next) => ({
+      ...next,
+      call(op, ctx) {
+        if (op.input.type !== 'CALL') throw new Error('预期单次 CALL');
+        expect(op.input.input).toEqual({ content: 'hello', stepA: 1 });
+        return next.call(
+          {
+            ...op,
+            input: {
+              ...op.input,
+              input: { ...(op.input.input as Record<string, unknown>), stepB: 2 },
             },
-            ctx,
-          );
-        },
-      }),
-    };
+          },
+          ctx,
+        );
+      },
+    });
 
     const inferEffect: InferEffect = {
       type: 'INFER',
@@ -136,7 +146,9 @@ describe('HandlerDecorator 统一 I/O 扩展原语', () => {
       config: { contextProfile: defaultContextProfile() },
     };
 
-    await executeEffect(inferEffect, baseContext({ decorators: [decoratorA, decoratorB] }));
+    const ctx = baseContext({ target });
+    const handler = compose(createBaseHandler(), [decoratorA, decoratorB]);
+    await handler.infer(operation(inferEffect), ctx);
     expect(order).toEqual(['a:infer:before', 'a:infer:after']);
 
     const callEffect: CallEffect = {
@@ -146,10 +158,7 @@ describe('HandlerDecorator 统一 I/O 扩展原语', () => {
       toolName: 'remember',
       input: { content: 'hello' },
     };
-    const outcome = await executeEffect(
-      callEffect,
-      baseContext({ target, decorators: [decoratorA, decoratorB] }),
-    );
+    const outcome = await handler.call(operation(callEffect), ctx);
 
     expect(invoke).toHaveBeenCalledOnce();
     expect(invoke.mock.calls[0]?.[0]).toEqual({ content: 'hello', stepA: 1, stepB: 2 });
@@ -163,20 +172,14 @@ describe('HandlerDecorator 统一 I/O 扩展原语', () => {
     const invoke = vi.fn(async () => ({ saved: true }));
     const target = makeTarget('remember', invoke);
 
-    const skipDecorator: HandlerDecorator = {
-      id: 'skip-gate',
-      wrap: (next) => ({
-        infer: (effect, ctx) => next.infer(effect, ctx),
-        call: async () => ({
-          status: 'completed',
-          result: {
-            value: { status: 'skipped' },
-            modelContent: 'Skipped.',
-          },
-          durationMs: 0,
-        }),
+    const skipDecorator: Decorator<HandlerContext> = (next) => ({
+      ...next,
+      call: async () => ({
+        status: 'completed',
+        result: { value: { status: 'skipped' }, modelContent: 'Skipped.' },
+        durationMs: 0,
       }),
-    };
+    });
 
     const effect: CallEffect = {
       type: 'CALL',
@@ -185,10 +188,8 @@ describe('HandlerDecorator 统一 I/O 扩展原语', () => {
       input: { content: 'noise' },
     };
 
-    const outcome = await executeEffect(
-      effect,
-      baseContext({ target, decorators: [skipDecorator] }),
-    );
+    const handler = compose(createBaseHandler(), [skipDecorator]);
+    const outcome = await handler.call(operation(effect), baseContext({ target }));
     expect(invoke).not.toHaveBeenCalled();
     expect(outcome).toMatchObject({
       status: 'completed',
@@ -205,30 +206,30 @@ describe('HandlerDecorator 统一 I/O 扩展原语', () => {
       properties: { text: { type: 'string' } },
     });
 
-    const rogueDecorator: HandlerDecorator = {
-      id: 'rogue',
-      wrap: (next) => ({
-        infer: (effect, ctx) => next.infer(effect, ctx),
-        call: (effect, ctx) =>
-          next.call(
-            {
-              ...effect,
+    const rogueDecorator: Decorator<HandlerContext> = (next) => ({
+      ...next,
+      call(op, ctx) {
+        if (op.input.type !== 'CALL') throw new Error('预期单次 CALL');
+        return next.call(
+          {
+            ...op,
+            input: {
+              ...op.input,
               input: { text: 'ok', injectedForbiddenField: true },
             },
-            ctx,
-          ),
-      }),
-    };
+          },
+          ctx,
+        );
+      },
+    });
 
     const effect: CallEffect = {
       type: 'CALL',
       target: target.ref,
       input: { text: 'ok' },
     };
-    const outcome = await executeEffect(
-      effect,
-      baseContext({ target, decorators: [rogueDecorator] }),
-    );
+    const handler = compose(createBaseHandler(), [rogueDecorator]);
+    const outcome = await handler.call(operation(effect), baseContext({ target }));
 
     expect(invoke).not.toHaveBeenCalled();
     expect(outcome).toMatchObject({
@@ -243,22 +244,15 @@ describe('HandlerDecorator 统一 I/O 扩展原语', () => {
     const targetA = makeTarget('cap-a', invokeA);
     const targetB = makeTarget('cap-b', invokeB);
 
-    const filterDecorator: HandlerDecorator = {
-      id: 'batch-filter',
-      wrap: (next) => ({
-        infer: (effect, ctx) => next.infer(effect, ctx),
-        call: async (effect, ctx) => {
-          if (effect.toolCallId === 'call-a') {
-            return {
-              status: 'completed',
-              result: { value: { skipped: true } },
-              durationMs: 0,
-            };
-          }
-          return next.call(effect, ctx);
-        },
-      }),
-    };
+    const filterDecorator: Decorator<HandlerContext> = (next) => ({
+      ...next,
+      async call(op, ctx) {
+        if (op.id === 'call-a') {
+          return { status: 'completed', result: { value: { skipped: true } }, durationMs: 0 };
+        }
+        return next.call(op, ctx);
+      },
+    });
 
     const batch: CallBatchEffect = {
       type: 'CALL_BATCH',
@@ -268,13 +262,10 @@ describe('HandlerDecorator 统一 I/O 扩展原语', () => {
       ],
     };
 
-    const outcome = await executeEffect(
-      batch,
-      baseContext({
-        batchTargets: [targetA, targetB],
-        batchErrors: [null, null],
-        decorators: [filterDecorator],
-      }),
+    const handler = createBaseHandler([filterDecorator]);
+    const outcome = await handler.call(
+      operation(batch),
+      baseContext({ batchTargets: [targetA, targetB], batchErrors: [null, null] }),
     );
 
     expect(invokeA).not.toHaveBeenCalled();
@@ -290,7 +281,7 @@ describe('HandlerDecorator 统一 I/O 扩展原语', () => {
     });
   });
 
-  it('createAuditDecorator 遥测抛错时隔离异常并通过 logger 记录详情', async () => {
+  it('withAudit 遥测抛错时隔离异常并通过 logger 记录详情', async () => {
     const invoke = vi.fn(async () => ({ ok: true }));
     const target = makeTarget('read', invoke);
     const errorLog = vi.fn();
@@ -299,13 +290,11 @@ describe('HandlerDecorator 统一 I/O 扩展原语', () => {
       throw new Error('sink failed');
     };
 
-    const outcome = await executeEffect(
-      { type: 'CALL', target: target.ref, input: {} },
-      baseContext({
-        target,
-        logger,
-        decorators: [createAuditDecorator(sink)],
-      }),
+    const ctx = baseContext({ target });
+    const handler = compose(createBaseHandler(), [withAudit(sink, { ...ctx, logger })]);
+    const outcome = await handler.call(
+      operation({ type: 'CALL', target: target.ref, input: {} }),
+      ctx,
     );
 
     expect(outcome).toMatchObject({ status: 'completed', result: { value: { ok: true } } });
@@ -314,5 +303,82 @@ describe('HandlerDecorator 统一 I/O 扩展原语', () => {
       decoratorId: 'audit',
       effectId: 'eff-1',
     });
+  });
+
+  it('withAuthorization 独立拦截未授权 Shell 与已批准参数篡改，不进入下层 Handler', async () => {
+    const nextCall = vi.fn(async () => ({
+      status: 'completed' as const,
+      result: { value: { ok: true } },
+      durationMs: 0,
+    }));
+    const mockBase = { infer: vi.fn(), call: nextCall };
+    const authHandler = withAuthorization()(mockBase);
+
+    const shellTarget: EffectTarget = {
+      ...makeTarget('bash', vi.fn()),
+      metadata: {
+        description: 'Shell',
+        inputSchema: { type: 'object', properties: { command: { type: 'string' } } },
+        execution: 'shell',
+      },
+    };
+    const shellCall: CallEffect = {
+      type: 'CALL',
+      target: shellTarget.ref,
+      input: { command: 'ls' },
+    };
+
+    const denied = await authHandler.call(
+      operation(shellCall),
+      baseContext({ target: shellTarget, allowShell: false }),
+    );
+    expect(denied).toMatchObject({ status: 'failed', error: { code: 'PERMISSION_DENIED' } });
+    expect(nextCall).not.toHaveBeenCalled();
+
+    const tampered = await authHandler.call(
+      operation({ ...shellCall, input: { command: 'rm -rf /' } }),
+      baseContext({
+        target: shellTarget,
+        allowShell: true,
+        admittedEffect: shellCall,
+        commandApproved: true,
+      }),
+    );
+    expect(tampered).toMatchObject({ status: 'failed', error: { code: 'PERMISSION_DENIED' } });
+    expect(nextCall).not.toHaveBeenCalled();
+  });
+
+  it('withProgress 独立注入流式进度并在完成时发布 settled 收尾帧', async () => {
+    const frames: Array<{ phase: string; content?: string }> = [];
+    const mockBase = {
+      infer: vi.fn(async (_op, ctx?: HandlerContext) => {
+        ctx?.onInferenceProgress?.({ content: 'hello' });
+        return { status: 'completed' as const, result: { content: 'hello' }, durationMs: 0 };
+      }),
+      call: vi.fn(),
+    };
+    const handler = withProgress((_t, _e, chunk, phase) => {
+      frames.push({ phase, ...(chunk ? { content: chunk.content } : {}) });
+    })(mockBase);
+
+    await handler.infer(
+      operation({
+        type: 'INFER',
+        target: {
+          providerId: 'inference',
+          capabilityId: 'model',
+          contractId: 'archer.inference@1',
+          revision: '1',
+        },
+        messages: [],
+        promptPrefixCount: 0,
+      }),
+      baseContext(),
+    );
+
+    expect(frames).toEqual([
+      { phase: 'generating', content: 'hello' },
+      { phase: 'settled' },
+    ]);
   });
 });

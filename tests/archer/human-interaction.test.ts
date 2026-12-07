@@ -145,10 +145,16 @@ describe('人工回复', () => {
     expect(
       events.some(
         (event) =>
-          event.type === 'effect.created' &&
-          event.data.effect.type === 'CALL' &&
-          event.data.effect.target.providerId + '.' + event.data.effect.target.capabilityId ===
-            'files.plan',
+          event.type === 'effect.started' &&
+          event.data.effectType === 'CALL' &&
+          events.some(
+            (created) =>
+              created.type === 'effect.created' &&
+              created.data.effectId === event.data.effectId &&
+              created.data.effect.type === 'CALL' &&
+              created.data.effect.target.providerId + '.' + created.data.effect.target.capabilityId ===
+                'files.plan',
+          ),
       ),
     ).toBe(false);
   });

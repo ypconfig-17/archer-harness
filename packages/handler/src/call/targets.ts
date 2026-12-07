@@ -13,7 +13,7 @@ import type {
   JsonValue,
   ToolMetadata,
 } from '@archer/contracts';
-import type { EffectTarget } from '@archer/handler';
+import type { EffectTarget } from '../types.js';
 export function resolveCall(camp: Camp, effect: CallEffect): EffectTarget {
   const ref = effect.target;
   if (ref.contractId === TOOL.id) {

@@ -78,7 +78,7 @@ it('分页恢复原模型正文、隐藏元数据、拒绝跨 Agent，重启读�
     await (await app.agents.get(a.id))!.prompt('Read remaining page.');
     expect(pages[1]!.content).toBe('A'.repeat(8) + '😀END');
     expect(pages[1]!.nextOffset).toBeUndefined();
-    const { committedHistory } = await import('../../packages/runtime/src/archer/history');
+    const { committedHistory } = await import('@archer/handler');
     const { replayAgent } = await import('@archer/agent');
     const reader = committedHistory(replayAgent(a.id, await journal.read(a.id))!).history;
     expect(() => reader.read({ ...requested!, offset: 8200, limit: 1 })).toThrow(
@@ -106,7 +106,7 @@ it('分页恢复原模型正文、隐藏元数据、拒绝跨 Agent，重启读�
 });
 
 it('精确绑定 Turn 与 callId，超界分页拒绝，快照不读取未来结果', async () => {
-  const { committedHistory } = await import('../../packages/runtime/src/archer/history');
+  const { committedHistory } = await import('@archer/handler');
   const { replayAgent } = await import('@archer/agent');
   const journal = new MemoryAgentJournal();
   const app = createArcher({
@@ -181,7 +181,7 @@ it('精确绑定 Turn 与 callId，超界分页拒绝，快照不读取未来结
 });
 
 it('超大结果只在真实请求中节选，回放后仍能分页读到完整正文且不重跑副作用', async () => {
-  const { committedHistory } = await import('../../packages/runtime/src/archer/history');
+  const { committedHistory } = await import('@archer/handler');
   const { replayAgent } = await import('@archer/agent');
   const journal = new MemoryAgentJournal();
   const original = '😀evidence'.repeat(20_000);
@@ -247,7 +247,7 @@ it('超大结果只在真实请求中节选，回放后仍能分页读到完整�
 });
 
 it('committedHistory 收录 CALL_BATCH 子项事实与可重读正文', async () => {
-  const { committedHistory } = await import('../../packages/runtime/src/archer/history');
+  const { committedHistory } = await import('@archer/handler');
   const target = {
     providerId: 'files',
     capabilityId: 'read',

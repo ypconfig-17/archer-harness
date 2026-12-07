@@ -5,7 +5,6 @@
  */
 
 import type {
-  Effect,
   FileAccess,
   CapabilityRef,
   InferEffect,
@@ -19,39 +18,17 @@ import type {
   ToolMetadata,
   Workspace,
 } from '@archer/contracts';
-import type {
-  SessionCompaction,
-  SessionEffectOutcome,
-  SessionInferenceRequest,
-} from '@archer/agent';
-import type { DecoratorLogger, HandlerDecorator } from './decorator.js';
+import type { SessionCompaction, SessionInferenceRequest } from '@archer/agent';
 import type { CognitionGatePort } from './context/compaction-gate.js';
 import type { ExecutionFact } from './context/execution-reference.js';
 
 export type { EffectExecutionRecord } from '@archer/contracts';
-
-/** 当前允许进入 Handler 执行的 Effect 类型；其余类型由执行器明确拒绝。 */
-export type DispatchedEffectType = 'INFER' | 'CALL' | 'CALL_BATCH';
-
-/** 判断 Effect 是否属于可执行分发类型。 */
-export function isDispatchedEffect(
-  effect: Effect,
-): effect is Extract<Effect, { type: DispatchedEffectType }> {
-  return effect.type === 'CALL' || effect.type === 'CALL_BATCH' || effect.type === 'INFER';
-}
 
 /** 本次 CALL 的固定 Provider 实现，函数引用仅存在于进程内。 */
 export interface EffectTarget {
   readonly ref: CapabilityRef;
   readonly metadata: ToolMetadata;
   readonly invoke: (input: JsonValue, context: OperationContext) => JsonValue | Promise<JsonValue>;
-}
-
-/** 宿主的唯一日志提交端口；执行器不能绕过 Agent 串行锁写入存储。 */
-export interface ExecutionJournal {
-  begin(): Promise<boolean>;
-  complete(outcome: SessionEffectOutcome): Promise<void>;
-  suspend(): Promise<void>;
 }
 
 /** 提交确认失败不能降级为 Provider 失败，否则会基于不确定事实继续推进。 */
@@ -87,16 +64,19 @@ export interface HandlerContext {
   /** 只观察临时文本，不参与决策或持久化提交。 */
   readonly onInferenceProgress?: (chunk: InferenceChunk) => void;
   readonly allowShell?: boolean;
-  readonly journal?: ExecutionJournal;
   readonly files?: FileAccess;
   readonly workspace?: Workspace;
   readonly prepare: (request: Preparation) => Promise<JsonValue>;
   /** 可选认知门控端口（context.compact）；未挂载时静默降级。 */
   readonly cognition?: CognitionGatePort;
-  /** 可选受约束 I/O 装饰器列表，由宿主装配并夹在安全边界之间执行。 */
-  readonly decorators?: readonly HandlerDecorator[];
   /** 可选结构化观测日志端口，用于记录装饰器及异步反馈隔离异常。 */
   readonly logger?: DecoratorLogger;
+  /** 外层 Durability 读取的历史快照基准，供内层事务重验版本。 */
+  readonly snapshotState?: import('@archer/agent').SessionState;
+  readonly snapshotRevision?: number;
+  /** 准入提交后固定的原始意图与审批标志，不可被内层装饰器篡改。 */
+  readonly admittedEffect?: import('@archer/contracts').Effect;
+  readonly commandApproved?: boolean;
   readonly target: EffectTarget | null;
   readonly targetError: KernelError | null;
   readonly batchTargets?: readonly (EffectTarget | null)[];
@@ -108,8 +88,7 @@ export interface HandlerContext {
   readonly isStopping: () => boolean;
 }
 
-/** 一次 Effect 执行的结果；null 表示停止期间中止且结果未知，Runtime 不得提交完成事实。 */
-export type EffectHandler = (
-  effect: Effect,
-  context: HandlerContext,
-) => Promise<SessionEffectOutcome | null>;
+export interface DecoratorLogger {
+  warn(message: string, details?: Record<string, unknown>): void;
+  error?(message: string, details?: Record<string, unknown>): void;
+}

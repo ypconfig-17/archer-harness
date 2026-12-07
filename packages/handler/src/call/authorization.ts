@@ -1,5 +1,5 @@
 /** 参数、交互形态和 Shell 准入由线性管线固定保证，Provider 不接管决策。 */
-import { validateInput, type Effect } from '@archer/contracts';
+import { canonicalJson, validateInput, type Effect } from '@archer/contracts';
 import type { SessionEffectOutcome } from '@archer/agent';
 import type { HandlerContext } from '../types.js';
 
@@ -21,6 +21,9 @@ export function authorizeEffect(
       if (error) return reject(error.code, error.message);
       const target = context.batchTargets?.[i];
       if (!target) return reject('EFFECT_UNSUPPORTED', 'Capability is unavailable.');
+      if (canonicalJson(target.ref) !== canonicalJson(effect.calls[i]!.target)) {
+        return reject('PERMISSION_DENIED', 'Batch capability differs from the admitted target.');
+      }
       if (target.metadata.execution !== 'read' || target.metadata.interaction === 'human') {
         return reject(
           'PERMISSION_DENIED',
@@ -40,6 +43,9 @@ export function authorizeEffect(
 
   const target = context.target;
   if (!target) return reject('EFFECT_UNSUPPORTED', 'Capability is unavailable.');
+  if (canonicalJson(target.ref) !== canonicalJson(effect.target)) {
+    return reject('PERMISSION_DENIED', 'Capability differs from the admitted target.');
+  }
   if (target.metadata.interaction !== effect.interaction) {
     return reject('PERMISSION_DENIED', 'Interaction declaration changed.');
   }

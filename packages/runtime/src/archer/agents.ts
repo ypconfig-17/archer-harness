@@ -46,11 +46,9 @@ import {
   canonicalJson,
   freezeSnapshot,
 } from '@archer/contracts';
-import { replayAgent } from '@archer/agent';
-import { createAgentDecision } from '../execution/session-step.js';
-import type { SessionState } from '@archer/agent';
+import { createAgentDecision, replayAgent, type SessionState } from '@archer/agent';
 import type { CognitionGatePort } from '@archer/handler';
-import type { MemoryCognitionTracker } from '../cognition/memory-gate-decorator.js';
+import type { MemoryCognitionTracker } from '../cognition/memory-cognition-tracker.js';
 import { SessionRuntime } from './session-runtime.js';
 import type { Camp, CapabilityRef } from '@archer/contracts';
 

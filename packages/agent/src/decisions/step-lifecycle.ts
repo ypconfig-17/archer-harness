@@ -5,20 +5,23 @@
 import type { ConfigureExecutionInput, Workspace } from '@archer/contracts';
 import { ArcherError, err, ok, type Result } from '@archer/contracts';
 import {
-  DraftBuilder,
   activeTurnOf,
-  decisionOf,
-  failTurn,
   isTurnActive,
-  lastEffectOf,
+  pendingEffectsOf,
   requestSignature,
-  settleTurnCancellation,
-  type PromptFrame,
-  type SessionContext,
-  type SessionDecision,
   type SessionState,
   type SessionTurn,
-} from '@archer/agent';
+} from '../session.js';
+import {
+  DraftBuilder,
+  decisionOf,
+  failTurn,
+  requireTurn,
+  settleTurnCancellation,
+  type SessionContext,
+  type SessionDecision,
+} from '../session-decision.js';
+import type { PromptFrame } from '../prompt/types.js';
 import { humanReplyDecision } from './step-effect.js';
 import { consumeQueuedDecision } from './step-input.js';
 
@@ -76,7 +79,7 @@ export function abortDecision(
       data: { reason, requestedAt: ctx.now },
     });
   }
-  const last = lastEffectOf(turn);
+  const pending = pendingEffectsOf(turn);
 
   if (turn.status !== 'cancelling') {
     builder.turn(turn.turnId, {
@@ -85,34 +88,28 @@ export function abortDecision(
     });
   }
 
-  if (!last) {
-    settleTurnCancellation(builder, turn, reason, ctx);
-    return ok(builder.finish());
+  for (const effect of pending) {
+    if (effect.status === 'created' || effect.status === 'resumed' || effect.status === 'suspended') {
+      builder.turn(turn.turnId, {
+        type: 'effect.cancelled',
+        data: { effectId: effect.effectId, reason, finishedAt: ctx.now },
+      });
+    }
   }
 
-  if (last.status === 'started') {
-    builder.commands.push({ type: 'abort_effect', effectId: last.effectId, reason });
-    return ok(builder.finish());
-  }
-
-  if (last.status === 'unknown') {
+  const remaining = pendingEffectsOf(requireTurn(builder.state, turn.turnId));
+  if (remaining.some((effect) => effect.status === 'unknown')) {
     builder.turn(turn.turnId, {
       type: 'turn.status',
       data: { status: 'waiting', reason },
     });
     return ok(builder.finish());
   }
-
-  if (last.status === 'created' || last.status === 'resumed' || last.status === 'suspended') {
-    builder.turn(turn.turnId, {
-      type: 'effect.cancelled',
-      data: { effectId: last.effectId, reason, finishedAt: ctx.now },
-    });
-    settleTurnCancellation(builder, turn, reason, ctx);
+  if (remaining.some((effect) => effect.status === 'started')) {
     return ok(builder.finish());
   }
 
-  settleTurnCancellation(builder, turn, reason, ctx);
+  settleTurnCancellation(builder, requireTurn(builder.state, turn.turnId), reason, ctx);
   return ok(builder.finish());
 }
 
@@ -186,7 +183,6 @@ export function configureExecutionDecision(
     const reply = humanReplyDecision(builder.state, approval.effectId, true, '', ctx);
     if (!reply.ok) return reply;
     for (const draft of reply.value.drafts) builder.add(draft);
-    builder.commands.push(...reply.value.commands);
   }
   return ok(builder.finish());
 }
@@ -236,8 +232,8 @@ export function removeDecision(
 /** 只有等待人工输入或未知结果对账的 Turn 处于停滞状态，其余状态都可能在推进执行。 */
 function isStalledTurn(turn: SessionTurn): boolean {
   if (turn.status !== 'waiting') return false;
-  const effect = lastEffectOf(turn);
-  return effect?.status === 'suspended' || effect?.status === 'unknown';
+  const pending = pendingEffectsOf(turn);
+  return pending.length > 0 && pending.every((e) => e.status === 'suspended' || e.status === 'unknown');
 }
 
 export function recoverDecision(
@@ -253,8 +249,7 @@ export function recoverDecision(
     return consumeQueuedDecision(state, promptFrame, ctx) ?? builder.finish();
   }
 
-  const effect = lastEffectOf(turn);
-  if (!effect) {
+  if (turn.effects.length === 0) {
     failTurn(
       builder,
       turn,
@@ -268,8 +263,8 @@ export function recoverDecision(
   }
 
   const cancelling = turn.cancel !== null || turn.status === 'cancelling';
-
-  if (effect.abandoned) {
+  const abandoned = turn.effects.find((effect) => effect.abandoned);
+  if (abandoned?.abandoned && pendingEffectsOf(turn).length === 0) {
     if (turn.cancel) settleTurnCancellation(builder, turn, turn.cancel.reason ?? 'aborted', ctx);
     else {
       failTurn(
@@ -277,7 +272,7 @@ export function recoverDecision(
         turn,
         {
           code: 'UNKNOWN_SIDE_EFFECT',
-          message: `已放弃追踪未知操作：${effect.abandoned.reason}。原操作是否生效仍未知。`,
+          message: `已放弃追踪未知操作：${abandoned.abandoned.reason}。原操作是否生效仍未知。`,
         },
         ctx,
       );
@@ -285,12 +280,8 @@ export function recoverDecision(
     return builder.finish();
   }
 
-  if (effect.status === 'created' || effect.status === 'resumed') {
-    builder.commands.push({ type: 'dispatch_effect', effectId: effect.effectId });
-    return builder.finish();
-  }
-
-  if (effect.status === 'started') {
+  for (const effect of turn.effects) {
+    if (effect.status !== 'started') continue;
     builder.turn(turn.turnId, {
       type: 'effect.unknown',
       data: {
@@ -307,9 +298,7 @@ export function recoverDecision(
           reason: '进程恢复时写入结果未知',
         },
       });
-      return builder.finish();
-    }
-    if (cancelling) {
+    } else if (cancelling) {
       builder.turn(turn.turnId, {
         type: 'effect.failed',
         data: {
@@ -319,43 +308,47 @@ export function recoverDecision(
           finishedAt: ctx.now,
         },
       });
-      settleTurnCancellation(builder, turn, turn.cancel?.reason ?? 'aborted', ctx);
-      return builder.finish();
+    } else {
+      builder.turn(turn.turnId, {
+        type: 'effect.resumed',
+        data: {
+          effectId: effect.effectId,
+          attempt: effect.attempt,
+          kind: 'reconcile_retry',
+          resumedAt: ctx.now,
+        },
+      });
     }
-    builder.turn(turn.turnId, {
-      type: 'effect.resumed',
-      data: {
-        effectId: effect.effectId,
-        attempt: effect.attempt,
-        kind: 'reconcile_retry',
-        resumedAt: ctx.now,
-      },
-    });
-    builder.commands.push({ type: 'dispatch_effect', effectId: effect.effectId });
-    return builder.finish();
   }
 
-  if (effect.status === 'suspended' || effect.status === 'unknown') {
-    if (turn.status !== 'waiting') {
-      builder.turn(turn.turnId, {
+  const updatedTurn = requireTurn(builder.state, turn.turnId);
+  const remaining = pendingEffectsOf(updatedTurn);
+  const waitEffect = remaining.find((e) => e.status === 'suspended' || e.status === 'unknown');
+  if (waitEffect) {
+    if (updatedTurn.status !== 'waiting') {
+      builder.turn(updatedTurn.turnId, {
         type: 'turn.status',
         data: {
           status: 'waiting',
-          reason: effect.status === 'unknown' ? '写入结果未知' : '等待人工输入',
+          reason: waitEffect.status === 'unknown' ? '写入结果未知' : '等待人工输入',
         },
       });
     }
     return builder.finish();
   }
 
-  failTurn(
-    builder,
-    turn,
-    {
-      code: 'INTERNAL',
-      message: '恢复时发现 Turn 未完成但 Effect 已收束',
-    },
-    ctx,
-  );
+  if (remaining.some((e) => e.status === 'created' || e.status === 'resumed')) {
+    return builder.finish();
+  }
+
+  if (cancelling) {
+    settleTurnCancellation(builder, updatedTurn, updatedTurn.cancel?.reason ?? 'aborted', ctx);
+    return builder.finish();
+  }
+
+  // 允许“结果已提交、下一步尚未产生”作为合法恢复位置，由 runAgent 从已提交事实继续计算。
+  if (updatedTurn.status !== 'running') {
+    builder.turn(updatedTurn.turnId, { type: 'turn.status', data: { status: 'running' } });
+  }
   return builder.finish();
 }

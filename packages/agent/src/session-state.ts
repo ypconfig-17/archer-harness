@@ -172,16 +172,24 @@ export function lastEffectOf(turn: SessionTurn): SessionEffect | null {
   return turn.effects.at(-1) ?? null;
 }
 
+const PENDING_EFFECT_STATUSES = new Set<EffectStatus>([
+  'created',
+  'started',
+  'resumed',
+  'suspended',
+  'unknown',
+]);
+
+export function isEffectPending(effect: SessionEffect): boolean {
+  return !effect.abandoned && PENDING_EFFECT_STATUSES.has(effect.status);
+}
+
+export function pendingEffectsOf(turn: SessionTurn): SessionEffect[] {
+  return turn.effects.filter(isEffectPending);
+}
+
 export function hasPendingEffect(turn: SessionTurn): boolean {
-  const effect = lastEffectOf(turn);
-  if (!effect) return false;
-  return (
-    effect.status === 'created' ||
-    effect.status === 'started' ||
-    effect.status === 'resumed' ||
-    effect.status === 'suspended' ||
-    effect.status === 'unknown'
-  );
+  return turn.effects.some(isEffectPending);
 }
 
 export function isTurnActive(turn: SessionTurn | null): boolean {

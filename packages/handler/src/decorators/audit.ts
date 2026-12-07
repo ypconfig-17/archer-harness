@@ -1,53 +1,63 @@
-/**
- * 审计观测装饰器：同时覆盖 infer 与 call，遥测异常绝不推翻已执行的事实结果。
- */
+/** 审计记录真实进入执行链的推理与工具调用，遥测异常与结果结算隔离。 */
+import {
+  ExecutionSuspended,
+  type AgentOperation,
+  type Decorator,
+  type HandlerOutcome,
+} from '@archer/agent';
+import type { DecoratorLogger, EffectExecutionRecord, HandlerContext } from '../types.js';
 
-import type { SessionEffectOutcome } from '@archer/agent';
-import type { HandlerDecorator } from '../decorator.js';
-import type { EffectExecutionRecord, HandlerContext } from '../types.js';
-
-export function createAuditDecorator(
+export function withAudit(
   sink: (record: EffectExecutionRecord) => void,
-): HandlerDecorator {
-  const observe = async (
+  options: { agentId: string; now: () => number; logger?: DecoratorLogger },
+): Decorator<HandlerContext> {
+  const { agentId, now, logger } = options;
+  async function observe(
     type: 'INFER' | 'CALL',
-    context: HandlerContext,
-    run: () => Promise<SessionEffectOutcome | null>,
-  ): Promise<SessionEffectOutcome | null> => {
-    const startedAt = context.now();
-    const outcome = await run();
-    try {
-      sink({
-        agentId: context.agentId,
-        turnId: context.turnId,
-        effectId: context.effectId,
-        type,
-        status: outcome?.status ?? 'abandoned',
-        durationMs: Math.max(0, context.now() - startedAt),
-      });
-    } catch (error) {
-      const details = {
-        decoratorId: 'audit',
-        agentId: context.agentId,
-        effectId: context.effectId,
-        error: error instanceof Error ? error.message : String(error),
-      };
-      if (context.logger?.error) {
-        context.logger.error('[HandlerDecorator] 审计回调执行异常（已隔离）', details);
-      } else {
-        context.logger?.warn('[HandlerDecorator] 审计回调执行异常（已隔离）', details);
+    operation: AgentOperation,
+    run: () => Promise<HandlerOutcome>,
+  ): Promise<HandlerOutcome> {
+    const startedAt = now();
+    const record = (status: EffectExecutionRecord['status']) => {
+      try {
+        sink({
+          agentId,
+          turnId: operation.turnId,
+          effectId: operation.id,
+          type,
+          status,
+          durationMs: Math.max(0, now() - startedAt),
+        });
+      } catch (error) {
+        const details = {
+          decoratorId: 'audit',
+          agentId,
+          effectId: operation.id,
+          error: error instanceof Error ? error.message : String(error),
+        };
+        if (logger?.error) {
+          logger.error('[Decorator] 审计回调执行异常（已隔离）', details);
+        } else {
+          logger?.warn('[Decorator] 审计回调执行异常（已隔离）', details);
+        }
       }
+    };
+    try {
+      const outcome = await run();
+      record(outcome.status);
+      return outcome;
+    } catch (error) {
+      if (error instanceof ExecutionSuspended && error.reason === 'stop') record('abandoned');
+      throw error;
     }
-    return outcome;
-  };
+  }
 
-  return {
-    id: 'audit',
-    wrap(next) {
-      return {
-        infer: (effect, context) => observe('INFER', context, () => next.infer(effect, context)),
-        call: (effect, context) => observe('CALL', context, () => next.call(effect, context)),
-      };
-    },
-  };
+  return (next) => ({
+    infer: (op, context) => observe('INFER', op, () => next.infer(op, context)),
+    // 批次逐项观测，父操作的结果由外层持久化统一记录。
+    call: (op, context) =>
+      op.input.type === 'CALL'
+        ? observe('CALL', op, () => next.call(op, context))
+        : next.call(op, context),
+  });
 }

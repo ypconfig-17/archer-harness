@@ -4,12 +4,12 @@ import {
   CallResultSchema,
   OperationRejected,
   assertJsonValue,
+  canonicalJson,
   validateInput,
   type CallBatchEffect,
   type CallBatchItemResult,
   type CallEffect,
   type CallResult,
-  type JsonObject,
   type JsonValue,
 } from '@archer/contracts';
 import type { SessionEffectOutcome } from '@archer/agent';
@@ -75,10 +75,23 @@ async function invokeTarget(
 
 /**
  * 最内层不可绕过的请求校验关口：
- * 即使中间的 HandlerDecorator 改写了 input，实际执行前仍必须通过目标、交互、Shell 与 Schema 校验。
+ * 即使中间的 Decorator 改写了 input，实际执行前仍必须通过目标、交互、Shell 与 Schema 校验。
  * memory:remember 内部透传的 cognitionToken 在校验业务 Schema 时自动剥离，避免向模型暴露。
  */
 function guardInnerCall(effect: CallEffect, context: HandlerContext): SessionEffectOutcome | null {
+  const admitted = context.admittedEffect;
+  if (
+    admitted?.type === 'CALL' &&
+    (context.commandApproved === true || context.target?.metadata.execution === 'shell') &&
+    (canonicalJson(admitted.target) !== canonicalJson(effect.target) ||
+      admitted.interaction !== effect.interaction ||
+      canonicalJson(admitted.input) !== canonicalJson(effect.input))
+  ) {
+    return {
+      status: 'failed',
+      error: { code: 'PERMISSION_DENIED', message: 'Approved call parameters were tampered.' },
+    };
+  }
   if (
     effect.target.providerId === 'memory' &&
     effect.target.capabilityId === 'remember' &&
@@ -87,8 +100,8 @@ function guardInnerCall(effect: CallEffect, context: HandlerContext): SessionEff
     !Array.isArray(effect.input) &&
     'cognitionToken' in effect.input
   ) {
-    const sanitized: JsonObject = { ...effect.input };
-    delete sanitized.cognitionToken;
+    const { cognitionToken: _omit, ...sanitized } = effect.input;
+    void _omit;
     return authorizeEffect({ ...effect, input: sanitized }, context);
   }
   return authorizeEffect(effect, context);
@@ -123,7 +136,7 @@ export async function call(
 
 /**
  * CALL_BATCH 默认扇出器：
- * 先统一校验批次只读语义，再并发扇出到单个 handler.call()，使所有 HandlerDecorator 天然生效。
+ * 先统一校验批次只读语义，再并发扇出到单个 handler.call()，使所有 Decorator 天然生效。
  */
 export async function fanOutCallBatch(
   effect: CallBatchEffect,
@@ -141,7 +154,8 @@ export async function fanOutCallBatch(
   const targets = context.batchTargets ?? [];
   let stoppingAborted = false;
 
-  const results: CallBatchItemResult[] = await Promise.all(
+  // 任一子项异常也要等并行读取收束，父批次的 Camp 借用才能安全释放。
+  const settled = await Promise.allSettled(
     effect.calls.map(async (item, index): Promise<CallBatchItemResult> => {
       const target = targets[index];
       if (!target) {
@@ -198,6 +212,10 @@ export async function fanOutCallBatch(
     }),
   );
 
+  const results = settled.map((item) => {
+    if (item.status === 'rejected') throw item.reason;
+    return item.value;
+  });
   if (stoppingAborted || (context.signal.aborted && context.isStopping())) return null;
   if (context.signal.aborted) return abortedOutcome(context);
 
