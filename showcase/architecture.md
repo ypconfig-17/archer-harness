@@ -36,7 +36,7 @@ Agent 根据同一批事实、新输入和显式上下文推导下一步。Runti
 
 计划存于本 Turn 的已提交工具结果。更新时提交同一计划的完整快照并核对版本；新 Turn 若仍需跟踪剩余目标，创建本轮的新计划。实际操作继续走现有的执行、授权和提交管线。 [计划版本校验](../packages/providers/src/tools/plan.ts#L13) · [计划提交与恢复测试](../tests/archer/task-plans.test.ts)
 
-桌面和 CLI 新建 Agent 默认使用 `Follow the user's request and any applicable project guidance.`。通用助手身份由系统提示词提供，已有会话继续使用创建时保存的指令。 [桌面默认指令](../apps/desktop/renderer/src/lib/agent.ts#L5) · [CLI 默认指令](../apps/cli/src/index.ts#L35) · [系统身份](../packages/agent/src/prompt/system.ts#L111)
+桌面新建 Agent 默认使用 `Follow the user's request and any applicable project guidance.`。通用助手身份由系统提示词提供，已有会话继续使用创建时保存的指令。 [桌面默认指令](../apps/desktop/renderer/src/lib/agent.ts#L5) · [系统身份](../packages/agent/src/prompt/system.ts#L111)
 
 ## 能力引用与执行边界
 

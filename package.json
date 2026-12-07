@@ -19,7 +19,6 @@
     "dev:server": "pnpm --filter @archer/server dev",
     "dev:desktop": "pnpm --filter @archer/desktop dev",
     "start:desktop": "pnpm --filter @archer/desktop start",
-    "cli": "pnpm --filter @archer/cli dev",
     "clean": "pnpm -r exec rm -rf dist",
     "build:ui-docs": "pnpm --filter @archer/ui-docs... build",
     "dev:ui-docs": "pnpm --filter @archer/client... build && pnpm --filter @archer/ui build && pnpm --filter @archer/ui-docs dev"

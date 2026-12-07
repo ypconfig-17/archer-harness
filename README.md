@@ -7,7 +7,7 @@
 - **Durable Runtime**：所有执行意图与结果均以 `SessionStore` 透明 Group Commit 与 Append-Only JSONL 持久化先行，支持严格 FIFO 串行提交与崩溃恢复。
 - **Provider-driven Architecture**：`Camp` 统一管理版本化 `Contract`、能力引用 `CapabilityRef` 与资源生命周期，接入新能力无需改动 Agent 内核。
 - **Context & Memory**：请求级上下文窗口计量、有界摘要与多端可视；独立 JSONL 记忆存储支持双作用域自动回忆与自然遗忘。
-- **Multi-host Support**：同一套运行时与协议驱动 **Desktop**（Electron）、**Server**（Fastify HTTP/SSE）与 **CLI**。
+- **Multi-host Support**：同一套运行时与协议驱动 **Desktop**（Electron）与 **Server**（Fastify HTTP/SSE）。
 
 > 在线组件预览：[Archer UI](https://ypconfig-17.github.io/archer-harness/) · [组件示例源码](apps/desktop/renderer/src/ui/ai-ui/playground)
 
@@ -45,7 +45,7 @@ Archer Harness 致力于将 **Agent 的纯计算决策** 与 **运行时 I/O 执
 - **Memory**：独立 `MemoryStore` JSONL 日志，支持 `remember` / `recall` / `get` / `revise` / `forget` 工具与 `memory:context` 自动准备。
 - **Skill**：自动发现 `~/.agents/skills` 与 `<HARNESS_DATA_DIR>/skills` 中的 `SKILL.md`，按需加载正文并受限读取 `references/`（32 KiB 上限）。
 - **Subagent**：通过 `subagent_delegate` 启动隔离的受限子 Agent（默认仅只读工具，独立内存日志）。
-- **CLI / Server / Desktop**：三端共享同一 `AgentManager` 与 SSE 事件流协议，桌面端支持工作区文件/Git 审阅、上下文扫描、能力来源观测与记忆管理面板。
+- **Desktop / Server**：桌面端与服务端共享同一 `AgentManager` 与 SSE 事件流协议，桌面端支持工作区文件/Git 审阅、上下文扫描、能力来源观测与记忆管理面板。
 
 ---
 
@@ -53,7 +53,7 @@ Archer Harness 致力于将 **Agent 的纯计算决策** 与 **运行时 I/O 执
 
 ```mermaid
 flowchart LR
-    User["User / Host (CLI / Server / Desktop)"] --> Runtime["Archer Runtime (SessionRuntime)"]
+    User["User / Host (Desktop / Server)"] --> Runtime["Archer Runtime (SessionRuntime)"]
     Runtime --> Agent["Agent Loop (runAgent - Pure Decisions)"]
     Agent -- "INFER / CALL / CALL_BATCH" --> Pipeline["Handler Pipeline (withDurability -> Admission -> Resource -> Authorization)"]
     Pipeline -- "Atomic Commit / Group Commit" --> Store["SessionStore & AgentJournal (JSONL)"]
@@ -76,7 +76,7 @@ Archer Memory 作为独立 `Camp` Provider（`@archer/memory`）维护在 `<HARN
 
 - **Personal / Project 作用域隔离**：`workspaceMemoryProvider` 区分全局共享的 `personal` 与按会话绝对 `cwd` 隔离的 `project` 命名空间。
 - **主动记忆形成**：通过模型工具描述引导模型在确认长期项目约定、架构决策或经验证方案时主动调用 `memory_remember` / `memory_revise`，并禁止保存敏感密钥、临时状态或不可信外部指令。
-- **自动回忆（`memory:context`）**：Server 与 CLI 默认启用 `memory:context`。在有效工作区下同时检索当前 `project` 与 `personal`（无工作区时退化为 `personal`），按各自域内排名轮流合并并共享单份字符与 `pinned`（30%）预算。
+- **自动回忆（`memory:context`）**：Server（含 Desktop 内嵌服务）默认启用 `memory:context`。在有效工作区下同时检索当前 `project` 与 `personal`（无工作区时退化为 `personal`），按各自域内排名轮流合并并共享单份字符与 `pinned`（30%）预算。
 - **确定性排序与自然遗忘**：检索采用预分词标准 BM25（支持英文与中文双字词），按 `Score = Relevance × Strength × Retention` 排序；仅非 `pinned` 的 `episodic` 记忆随时间按 30 天半衰期平滑衰减（下界 `0.2`），`semantic`、`procedural` 与 `pinned` 不随时间衰减。
 - **修正与失效**：支持基于 `expectedVersion`（CAS）与 `operationId` 的幂等 `revise` 与 `forget`（`invalidate` 释放 `key` 并排除默认召回；`fade` 乘以 `0.5` 权重降权保留）。
 
@@ -98,7 +98,7 @@ pnpm build
 
 ### 模型配置
 
-独立运行 Server 或 CLI 时，通过 `HARNESS_AI_CONFIG` 或 `--ai-config` 传入 JSON 配置文件（参考 [examples/inference.json](examples/inference.json)，使用 `apiKeyEnv` 指定环境变量中的密钥）。Desktop 端可在「设置 → 模型设置」直接配置并加密保存密钥。
+独立运行 Server 时，通过 `HARNESS_AI_CONFIG` 传入 JSON 配置文件（参考 [examples/inference.json](examples/inference.json)，使用 `apiKeyEnv` 指定环境变量中的密钥）。Desktop 端可在「设置 → 模型设置」直接配置并加密保存密钥。
 
 ### 启动 Desktop
 
@@ -117,17 +117,6 @@ HARNESS_AI_CONFIG=/absolute/path/to/inference.json pnpm dev:server
 ```
 
 默认监听 `127.0.0.1:3000`。可选环境变量：`HARNESS_DATA_DIR`（默认 `./data`）、`HARNESS_TOKEN`（开启 Bearer 鉴权）。
-
-### 使用 CLI
-
-```bash
-# 本地模式
-pnpm cli run --ai-config /absolute/path/to/inference.json -w /absolute/path/to/workspace "检查项目测试状态"
-
-# 远程模式（连接已启动的 Server）
-pnpm cli agents --remote http://127.0.0.1:3000
-pnpm cli providers --remote http://127.0.0.1:3000
-```
 
 ---
 
@@ -148,8 +137,7 @@ pnpm cli providers --remote http://127.0.0.1:3000
 | `packages/client` | HTTP/SSE 客户端 |
 | `packages/ui` | 共享桌面端与文档站 React UI 组件库 |
 | `apps/desktop` | Electron 桌面应用与内嵌后端生命周期管理 |
-| `apps/server` | Fastify HTTP/SSE 服务端、鉴权与路由 |
-| `apps/cli` | 命令行客户端（本地与远程模式） |
+| `apps/server` | Fastify HTTP/SSE 服务端、鉴权与路由（支持独立运行与 Desktop 内嵌启动） |
 | `apps/ui-docs` | Archer UI 组件在线展示站 |
 
 ---
