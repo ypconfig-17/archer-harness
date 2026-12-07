@@ -3,176 +3,208 @@
 **A composable, durable, provider-driven agent harness.**  
 一个可组合、可持久化、以 Provider 驱动的 TypeScript Agent Harness。
 
-- **Composable Execution**：基于 `Handler { infer, call }` 与 `HandlerDecorator` 洋葱模型组合准入、持久化、授权、预算与上下文治理语义。
-- **Durable Runtime**：所有执行意图与结果均以 `SessionStore` 透明 Group Commit 与 Append-Only JSONL 持久化先行，支持严格 FIFO 串行提交与崩溃恢复。
-- **Provider-driven Architecture**：`Camp` 统一管理版本化 `Contract`、能力引用 `CapabilityRef` 与资源生命周期，接入新能力无需改动 Agent 内核。
-- **Context & Memory**：请求级上下文窗口计量、有界摘要与多端可视；独立 JSONL 记忆存储支持双作用域自动回忆与自然遗忘。
-- **Multi-host Support**：同一套运行时与协议驱动 **Desktop**（Electron）与 **Server**（Fastify HTTP/SSE）。
+Archer 为 Agent 提供模型推理、工具调用、上下文管理与执行恢复。它将决策、执行和能力管理分开，围绕三个核心目标设计：**执行逻辑可组合，任务状态可恢复，新能力易接入。**
 
-> 在线组件预览：[Archer UI](https://ypconfig-17.github.io/archer-harness/) · [组件示例源码](apps/desktop/renderer/src/ui/ai-ui/playground)
+项目同时提供 Electron 桌面应用与 HTTP/SSE 服务。你可以直接发起任务、操作工作区，也可以检查模型请求、工具结果、上下文整理和能力来源。
 
----
+![Archer 桌面：选择项目并开始会话](showcase/images/desktop-welcome.jpg)
 
-## 1. Project Introduction
+[核心设计](#核心设计) · [功能预览](#功能预览) · [快速开始](#快速开始) · [架构文档](docs/architecture/overview.md) · [Archer UI](https://ypconfig-17.github.io/archer-harness/)
 
-Archer Harness 致力于将 **Agent 的纯计算决策** 与 **运行时 I/O 执行** 彻底分离。每次用户输入开启一个 Turn，`runAgent()` 仅依据已提交事实、新输入与显式上下文产出执行意图（`INFER`、`CALL`、`CALL_BATCH`），由外层 `Handler` 管线完成准入、持久化、授权与底层能力调用。
+## 核心设计
 
-这种设计使 Agent 具备：
-- **可追溯性**：先提交意图与开始事实，再执行外部操作；中断或超时后的未知写入不会自动重试或伪造失败。
-- **可恢复性**：线上执行与重启回放共用同一套事实折叠规则，进程崩溃重启后从 JSONL 恢复未完成状态。
-- **可扩展性**：新增工具、技能、推理端口或记忆后端只需实现对应 `Contract` 并注册到 `Camp`。
+### Agent Loop：根据事实计算下一步
 
----
+一个 Agent 是一个持续会话，一次用户输入产生一个 Turn。`runAgent(initial, handler)` 根据会话事实计算下一步，通过 Handler 发起模型推理或工具调用。
 
-## 2. Design Philosophy
-
-- **计算与执行分离**：`packages/agent` 不访问 I/O、时钟或环境变量，所有外部副作用通过 `Handler` 执行并回传结构化结果。
-- **可组合的执行语义**：`Decorator = (next: Handler) => Handler` 将持久化（`withDurability`）、准入（`withAdmission`）、人机交互（`withHumanInteraction`）、资源作用域（`withResource`）、授权（`withAuthorization`）、审计与进度以线性管线组合。
-- **Provider 驱动的能力体系**：`Camp` 独立管理 `TOOL`、`SKILL`、`INFERENCE`、`JOURNAL`、`INFERENCE_PREPARE` 五类契约，能力调用绑定到含 `revision` 的固定 `CapabilityRef`。
-- **持久化先行与可恢复执行**：`SessionStore` 通过内存排队与透明 Group Commit 在保证严格 FIFO 一致性的同时合并连续 `fsync` 开销。
-- **对工程复杂度的控制**：只维护 `Camp` 一套能力机制，不引入平行注册中心、复杂协程栈或未经验证的自治训练循环。
-
----
-
-## 3. Core Features
-
-- **Agent Loop**：纯函数 `runAgent(initial, handler)` 推进单活跃 Turn 与 0/1/N 执行意图。
-- **Handler / HandlerDecorator**：统一 `infer` / `call` 原语，支持可组合的执行装饰器与单步执行屏障（写操作与推理严格串行，只读非交互工具支持 `CALL_BATCH` 安全并发）。
-- **Camp / Provider / Contribution**：声明式契约校验、受限视图裁剪（`scopeCamp`）、Provider 热刷新与借用排空释放。
-- **持久化事务与透明 Group Commit**：`SessionStore` 将并发到达的 `transact` 合并提交到底层 Append-Only JSONL `AgentJournal`，保留严格 FIFO 顺序与写盘失败隔离。
-- **人机交互**：`files_ask` 与 Shell 命令审批通过 `effect.suspended` 原子挂起，等待用户确认后恢复。
-- **Context Management**：支持声明式上下文配置（`ContextProfile`）、窗口准入计量、无损工具结果节选以及有界历史摘要（复用前缀与工具声明以命中模型 KV Cache）。
-- **Memory**：独立 `MemoryStore` JSONL 日志，支持 `remember` / `recall` / `get` / `revise` / `forget` 工具与 `memory:context` 自动准备。
-- **Skill**：自动发现 `~/.agents/skills` 与 `<HARNESS_DATA_DIR>/skills` 中的 `SKILL.md`，按需加载正文并受限读取 `references/`（32 KiB 上限）。
-- **Subagent**：通过 `subagent_delegate` 启动隔离的受限子 Agent（默认仅只读工具，独立内存日志）。
-- **Desktop / Server**：桌面端与服务端共享同一 `AgentManager` 与 SSE 事件流协议，桌面端支持工作区文件/Git 审阅、上下文扫描、能力来源观测与记忆管理面板。
-
----
-
-## 4. Architecture
+纯决策不做 I/O，模型输出、工具结果、时间与人工输入由外部提供。固定这些输入后，可以重复验证决策与回放的一致性。
 
 ```mermaid
 flowchart LR
-    User["User / Host (Desktop / Server)"] --> Runtime["Archer Runtime (SessionRuntime)"]
-    Runtime --> Agent["Agent Loop (runAgent - Pure Decisions)"]
-    Agent -- "INFER / CALL / CALL_BATCH" --> Pipeline["Handler Pipeline (withDurability -> Admission -> Resource -> Authorization)"]
-    Pipeline -- "Atomic Commit / Group Commit" --> Store["SessionStore & AgentJournal (JSONL)"]
-    Pipeline -- "INFER" --> Context["Context Manager & INFERENCE_PREPARE"]
-    Context --> Inference["Inference Provider (pi-ai)"]
-    Pipeline -- "CALL" --> Camp["Camp (Providers: files / shell / memory / skills / history / subagent)"]
+    Host["Desktop / HTTP"] --> Archer["Archer<br/>应用生命周期与会话管理"]
+    Archer --> Loop["Agent Loop<br/>计算下一步"]
+    Loop -->|执行意图| Handler["Runtime / Handler<br/>提交与执行"]
+    Handler -->|已提交结果| Loop
+    Handler -->|解析与借用| Camp["Camp<br/>管理 Provider 能力"]
+    Camp --> Providers["Providers<br/>模型 · 工具 · 技能 · 记忆"]
+    Handler -->|提交事实| Journal[("AgentJournal")]
+    Journal -.->|回放恢复| Loop
 ```
 
-1. **Agent 产生意图**：`runAgent` 根据已提交历史与策略产出 `INFER`、`CALL` 或 `CALL_BATCH` Effect。
-2. **Runtime 安排与锁外准备**：锁内捕获快照版本，锁外编译工具投影与系统提示词，回到锁内重验 `seq` 未漂移后交由 `Handler` 执行。
-3. **Handler 组合语义**：`withDurability` 负责持久化先行与崩溃恢复；`withResource` 持有 `Camp` 借用并注入工作区边界；`withAuthorization` 校验固定目标与 Schema。
-4. **Camp 提供能力**：所有能力通过 `CapabilityRef` 解析，刷新后旧实例等待借用排空再释放。
-5. **Context 与 Memory 参与推理**：`INFER` 前运行已选中的 `INFERENCE_PREPARE`（如 `project:context`、`memory:context`），结果作为当次只读参考注入，不写入持久化对话历史。
+推理与调用分别使用 `INFER`、`CALL` 表达，通过 `infer / call` 执行。同一 Agent 的 Turn 串行推进，独立、非交互的只读调用可以组成 `CALL_BATCH` 并发批次。
 
----
+### Handler：可组合的洋葱模型
 
-## 5. Memory
+Handler 的装饰器接收一个 Handler，再返回一个 Handler：
 
-Archer Memory 作为独立 `Camp` Provider（`@archer/memory`）维护在 `<HARNESS_DATA_DIR>/memory` 的 Append-Only JSONL 日志中，不依赖 Agent 日志重放：
+```ts
+type Decorator = (next: Handler) => Handler;
+```
 
-- **Personal / Project 作用域隔离**：`workspaceMemoryProvider` 区分全局共享的 `personal` 与按会话绝对 `cwd` 隔离的 `project` 命名空间。
-- **主动记忆形成**：通过模型工具描述引导模型在确认长期项目约定、架构决策或经验证方案时主动调用 `memory_remember` / `memory_revise`，并禁止保存敏感密钥、临时状态或不可信外部指令。
-- **自动回忆（`memory:context`）**：Server（含 Desktop 内嵌服务）默认启用 `memory:context`。在有效工作区下同时检索当前 `project` 与 `personal`（无工作区时退化为 `personal`），按各自域内排名轮流合并并共享单份字符与 `pinned`（30%）预算。
-- **确定性排序与自然遗忘**：检索采用预分词标准 BM25（支持英文与中文双字词），按 `Score = Relevance × Strength × Retention` 排序；仅非 `pinned` 的 `episodic` 记忆随时间按 30 天半衰期平滑衰减（下界 `0.2`），`semantic`、`procedural` 与 `pinned` 不随时间衰减。
-- **修正与失效**：支持基于 `expectedVersion`（CAS）与 `operationId` 的幂等 `revise` 与 `forget`（`invalidate` 释放 `key` 并排除默认召回；`fade` 乘以 `0.5` 权重降权保留）。
+调用向内进入，结果向外返回。每层可以在进入时检查条件、准备资源，在返回时记录结果、释放资源，也可以提前返回或挂起等待。
 
----
+![Handler 洋葱模型：调用逐层进入 Base Handler，结果沿相反顺序返回 Agent Loop](showcase/images/handler-onion.svg)
 
-## 6. Quick Start
+图中展示四层的相对顺序，省略资源、模型记账、开始准入与进度层；Audit 为可选观测层。
 
-### 环境要求
+- **Durability**：复用历史结果，提交本次执行结果。
+- **Human Interaction**：记录人工输入或审批的等待状态，挂起执行。
+- **Authorization**：校验调用目标、授权与参数。
+- **Audit**：观察执行结果。
 
-- Node.js `>= 22.19.0`
-- `pnpm`（仓库指定 `11.25.0`）
+最内层 **Base Handler** 调用模型或工具。生产 Runtime 固定以 `withDurability` 包裹执行链：执行意图与开始事实提交确认后才能调用能力，结果提交确认后才继续决策。
 
-### 安装与构建
+[完整执行顺序](docs/architecture/execution-pipeline.md) · [各 Handler 的职责与边界](docs/architecture/handlers.md)
+
+### Durability：中断后依据证据恢复
+
+会话状态由 append-only JSONL 日志重建，执行与回放共用同一套事实折叠规则。一次调用遵循 **提交意图与开始事实 → 执行操作 → 提交结果** 的顺序。
+
+例如，文件已经修改，进程却在结果确认前退出。重启后需要检查日志中是否已有结果：
+
+| 日志中有什么 | 恢复时做什么 |
+| --- | --- |
+| 已提交成功结果 | 复用结果，继续任务，不再次执行该操作 |
+| 写入已开始，结果未确认 | 保留未知状态，等待核对实际文件并对账 |
+
+提交失败或确认未知时，Runtime 隔离会话、停止推进。取消、超时和断连不证明外部操作未发生，未知写入不会自动重试；Archer 不承诺任意外部操作的 exactly-once。
+
+[文件写入恢复验证](showcase/recovery.md) · [Runtime 设计](docs/architecture/runtime-design.md)
+
+### Camp：统一能力管理，保留接口语义
+
+Camp 独立管理 Provider 能力与资源生命周期。一个 Provider 可以贡献多个能力；实现已有 Contract 的新 Provider，通常无需修改 Agent 纯计算循环与持久化边界。
+
+| 概念 | 职责 |
+| --- | --- |
+| **Provider** | 提供能力实现，声明来源与版本 |
+| **Contract** | 定义版本化元数据、校验规则与类型化接口 |
+| **CapabilityRef** | 固定本次使用的 Provider、能力、Contract 与来源 revision |
+| **Camp** | 校验声明、解析引用、管理借用与释放 |
+
+各能力保留自己的接口语义：Tool 使用 `invoke`，Skill 使用 `load`，Inference 使用 `infer`，Journal 提供日志端口。模型接收标准 Function Calling 声明与上下文，Runtime 按固定引用解析实际能力；来源变化时明确阻塞。
+
+Provider 支持显式刷新，正在执行的调用保持原引用，旧资源在使用结束后释放。
+
+[能力契约与资源生命周期](docs/architecture/capability-contracts.md)
+
+## 功能预览
+
+### 会话、工具与工作区
+
+在会话中发起任务，查看回复与工具执行过程，结合工作区文件和 Git 差异审阅变更。需要人工输入或 Shell 审批时，可以在界面中回应后继续任务。
+
+![Archer 会话：任务回复、工具操作与后续输入](showcase/images/desktop-session.jpg)
+
+### 可检查的上下文
+
+查看每次模型请求的消息、工具声明、参考内容和已报告用量，了解上下文由什么组成、何时进行了整理。面板依据已提交请求与结果展示历史记录。
+
+![Archer 上下文：请求结构、用量趋势与整理记录](showcase/images/desktop-context.jpg)
+
+### 声明式上下文管理
+
+通过 Profile 配置整理步骤、触发条件与参数。窗口充足时保留原文，需要时进行工具结果节选或有界摘要，原始历史始终保留。配置在任务提交时固定，后续设置变更只影响新任务。
+
+![Archer 设置：上下文整理策略与预算配置](showcase/images/desktop-context-settings.jpg)
+
+摘要与普通推理共用用量预算。窗口估算与摘要的适用边界见 [上下文策略设计](docs/decisions/context-profile-engine.md)。
+
+### 能力来源与技能
+
+查看接入的 Provider、能力用途与契约声明，管理本地技能的创建、导入与显式刷新。
+
+![Archer 设置：Provider 与能力来源](showcase/images/desktop-capability-sources.jpg)
+
+从 `~/.agents/skills` 与 `<HARNESS_DATA_DIR>/skills` 加载技能包，每个子目录以 `SKILL.md` 为入口。模型按需加载正文、读取参考文件；脚本仍需经过 Shell 审批。
+
+[本地技能设计](docs/decisions/local-skills.md)
+
+### 持久化记忆与受限委托
+
+- **记忆**：支持个人与项目作用域，以及保存、召回、修订和遗忘。Server 与桌面内置服务默认在推理前召回相关记忆作为参考，数据由独立日志保存。[记忆配置](packages/memory/README.md)
+- **子 Agent**：通过 `subagent_delegate` 在独立会话中执行只读任务，向主任务返回结论与统计。默认子日志仅在内存中，不支持跨进程续接。[委托边界](docs/decisions/subagent.md)
+
+## 快速开始
+
+需要 Node.js `>= 22.19.0`，仓库使用 `pnpm 11.25.0`。在仓库根目录安装并构建：
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build
 ```
 
-### 模型配置
-
-独立运行 Server 时，通过 `HARNESS_AI_CONFIG` 传入 JSON 配置文件（参考 [examples/inference.json](examples/inference.json)，使用 `apiKeyEnv` 指定环境变量中的密钥）。Desktop 端可在「设置 → 模型设置」直接配置并加密保存密钥。
-
-### 启动 Desktop
+### 桌面应用
 
 ```bash
-# 开发模式
 pnpm dev:desktop
-
-# 生产预览（需先 pnpm build）
-pnpm start:desktop
 ```
 
-### 启动 HTTP/SSE Server
+启动后，在「设置 → 模型设置」添加并保存模型服务，再选择工作区、创建会话。桌面内置服务支持将 API Key 加密保存在本机。
+
+构建后也可以运行 `pnpm start:desktop` 启动生产预览。
+
+### HTTP/SSE 服务
+
+参考 [examples/inference.json](examples/inference.json) 配置模型协议、地址与模型 ID，通过 `apiKeyEnv` 引用保存密钥的环境变量，然后启动：
 
 ```bash
 HARNESS_AI_CONFIG=/absolute/path/to/inference.json pnpm dev:server
 ```
 
-默认监听 `127.0.0.1:3000`。可选环境变量：`HARNESS_DATA_DIR`（默认 `./data`）、`HARNESS_TOKEN`（开启 Bearer 鉴权）。
+默认监听 `127.0.0.1:3000`。数据保存在 `./data`，可通过 `HARNESS_DATA_DIR` 指定；设置 `HARNESS_TOKEN` 后启用 Bearer 鉴权。
 
----
+Shell 使用宿主权限，桌面默认逐次询问；文件工具的只读范围不限制 Shell。权限与部署边界见 [安全说明](SECURITY.md)。
 
-## 7. Project Structure
+## 项目结构
+
+核心实现位于 `packages/`，应用入口位于 `apps/`。Agent、Camp 与 Runtime 不依赖 React、Fastify 等应用框架。
 
 | 模块 | 职责 |
 | --- | --- |
-| `packages/contracts` | JSON 协议、Zod 校验与类型化进程内端口 |
-| `packages/agent` | 会话事实投影、纯决策（`runAgent`）与 `Handler` 契约 |
-| `packages/camp` | Provider 声明、能力解析、`scopeCamp` 裁剪与生命周期管理 |
-| `packages/providers` | 工作区文件工具、Shell 执行、历史读取与项目上下文准备 |
-| `packages/skills` | 本地 `SKILL.md` 技能发现、按需加载与受限只读资源工具 |
-| `packages/memory` | 持久化记忆 Provider（独立 JSONL、BM25、时间衰减与双作用域准备） |
-| `packages/handler` | 可组合执行管线（持久化、准入、资源、授权、上下文整理与用量控制） |
-| `packages/runtime` | `Archer`、`SessionStore`（Group Commit）、`Subagent` 与调度恢复 |
-| `packages/storage` | Append-Only JSONL `AgentJournal` 与 `JournalProvider` |
-| `packages/inference-pi` | 基于 `pi-ai` 的多协议模型推理与 Token 估算端口 |
+| `packages/contracts` | JSON 协议、校验与类型化进程内端口 |
+| `packages/agent` | 会话事实、Turn、纯决策与计算循环 |
+| `packages/camp` | Provider 声明、能力解析与资源生命周期 |
+| `packages/handler` | 执行装饰器、上下文治理与 SessionStore 端口 |
+| `packages/runtime` | Archer、SessionStore 实现、装配与调度恢复 |
+| `packages/providers` | 文件、Shell、历史与项目参考能力 |
+| `packages/skills` | 技能包发现、加载与只读资源工具 |
+| `packages/memory` | 独立持久化记忆与推理前召回 |
+| `packages/storage` | JSONL AgentJournal 与 Journal Provider |
+| `packages/inference-pi` | pi-ai 模型推理与 Token 估算 |
 | `packages/client` | HTTP/SSE 客户端 |
-| `packages/ui` | 共享桌面端与文档站 React UI 组件库 |
-| `apps/desktop` | Electron 桌面应用与内嵌后端生命周期管理 |
-| `apps/server` | Fastify HTTP/SSE 服务端、鉴权与路由（支持独立运行与 Desktop 内嵌启动） |
-| `apps/ui-docs` | Archer UI 组件在线展示站 |
+| `packages/ui` | 共享 React UI 组件 |
+| `apps/desktop` | Electron 界面与内嵌后端生命周期 |
+| `apps/server` | Fastify HTTP/SSE 服务、鉴权与路由 |
+| `apps/ui-docs` | UI 组件展示站 |
 
----
-
-## 8. Development & Testing
+## 开发与验证
 
 ```bash
-# 全量构建
 pnpm build
-
-# 全量类型检查
-pnpm -r typecheck
-
-# 代码规范检查
+pnpm typecheck
 pnpm lint
-
-# 全量测试（Vitest）
 pnpm test
+```
 
-# macOS 本地桌面端打包
+macOS 本地桌面打包：
+
+```bash
 pnpm --filter @archer/desktop package:mac:local
 ```
 
----
+测试覆盖事实回放、提交边界、未知写入、能力来源与资源生命周期，真实任务效果仍需单独评估。验证入口见 [架构总览](docs/architecture/overview.md)，组件用法见 [组件指南](docs/guides/ui-component-explorer.md)。
 
-## 9. Roadmap
+## 当前范围与后续方向
 
-以下能力处于规划或研究阶段，**尚未在当前版本实现**：
+当前使用 JSONL 全量回放，不提供同 Agent 的分布式调度。Provider 是可信代码，能力与权限管理不能替代操作系统隔离。
 
-- **Tool Discovery / 延迟暴露**：基于 `exposure: 'always' | 'deferred'` 与 `tool_search` 按需解锁扩展/MCP 工具，控制大规模工具集下的上下文 Token 占用。
-- **Memory Formation 评估与反馈闭环**：基于真实任务日志评估主动记忆质量，并研究轻量采纳反馈机制。
-- **MCP Provider 集成**：将外部 MCP 工具作为标准 `Camp` Provider 接入。
+以下方向尚未实现：
 
----
+- **工具按需发现**：按需暴露扩展工具，控制大规模工具集合的上下文占用。
+- **记忆质量评估**：依据真实任务记录评估记忆形成与召回，并研究采纳反馈。
+- **MCP Provider**：将外部 MCP 工具接入 Camp。
 
-## 10. License
+## License
 
-Archer 自有源码采用 [MIT License](LICENSE)。第三方组件保留各自开源许可，详见 [packages/ui/THIRD_PARTY.md](packages/ui/THIRD_PARTY.md) 与在线[开源许可与致谢](https://ypconfig-17.github.io/archer-harness/#/licenses)。
+Archer 自有源码采用 [MIT License](LICENSE)。第三方组件保留各自开源许可，详见 [第三方许可清单](packages/ui/THIRD_PARTY.md) 与 [开源许可及致谢](https://ypconfig-17.github.io/archer-harness/#/licenses)。

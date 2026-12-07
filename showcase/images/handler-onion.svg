@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="480" viewBox="0 0 680 480" role="img" aria-labelledby="title description">
+  <title id="title">Handler 洋葱模型</title>
+  <desc id="description">Agent Loop 发起调用，依次进入 Durability、Human Interaction、Authorization、可选 Audit 和 Base Handler。结果沿相反顺序返回。图中省略其他生产装配层，保留所示层的相对顺序。</desc>
+  <defs>
+    <style>
+      text {
+        font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 18px;
+        fill: #334155;
+      }
+      .loop {
+        font-weight: 700;
+        fill: #0f172a;
+      }
+      .flow {
+        fill: none;
+        stroke: #71839e;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .core {
+        fill: #3730a3;
+        text-anchor: middle;
+      }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 12" refX="2" refY="6" markerWidth="7" markerHeight="8" orient="0" markerUnits="userSpaceOnUse">
+      <path d="M 8 1 L 2 6 L 8 11" fill="none" stroke="#71839e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    </marker>
+    <marker id="down" viewBox="0 0 12 10" refX="6" refY="8" markerWidth="8" markerHeight="7" markerUnits="userSpaceOnUse">
+      <path d="M 1 2 L 6 8 L 11 2" fill="none" stroke="#71839e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    </marker>
+  </defs>
+
+  <!-- 固定浅色底板保证在 README 的明暗主题中都有清晰的文字与连线。 -->
+  <rect x="1" y="1" width="678" height="478" rx="16" fill="#f8fafc" stroke="#cbd5e1" />
+  <text x="40" y="35" class="loop">Agent Loop</text>
+  <path d="M 56 46 V 65" class="flow" marker-end="url(#down)" />
+
+  <!-- 每层的右侧折线连接进入与返回，表示同一个装饰器包裹内层调用。 -->
+  <text x="40" y="94">Durability</text>
+  <path d="M 164 88 H 640 V 394 H 168" class="flow" marker-end="url(#arrow)" />
+
+  <text x="64" y="130">Human Interaction</text>
+  <path d="M 264 124 H 610 V 358 H 268" class="flow" marker-end="url(#arrow)" />
+
+  <text x="88" y="166">Authorization</text>
+  <path d="M 248 160 H 580 V 322 H 252" class="flow" marker-end="url(#arrow)" />
+
+  <text x="112" y="202">Audit</text>
+  <path d="M 180 196 H 550 V 286 H 184" class="flow" marker-end="url(#arrow)" />
+
+  <!-- Base Handler 只通过已准入端口执行模型与工具调用，不承担外层提交。 -->
+  <rect x="136" y="218" width="380" height="50" rx="9" fill="#e0e7ff" stroke="#a5b4fc" stroke-width="1.5" />
+  <text x="326" y="239" class="core" font-weight="700">Base Handler</text>
+  <text x="326" y="259" class="core">infer / call</text>
+
+  <text x="112" y="292">Audit</text>
+  <text x="88" y="328">Authorization</text>
+  <text x="64" y="364">Human Interaction</text>
+  <text x="40" y="400">Durability</text>
+  <path d="M 56 414 V 435" class="flow" marker-end="url(#down)" />
+  <text x="40" y="461" class="loop">Agent Loop</text>
+</svg>
