@@ -99,13 +99,11 @@ import {
   withModelAccounting,
   withProgress,
   withResource,
-  type CognitionGatePort,
   type HandlerContext,
   type SessionStore,
   type SessionTransaction,
 } from '@archer/handler';
 import { workspaceFiles } from '@archer/providers';
-import type { MemoryCognitionTracker } from '../cognition/memory-cognition-tracker.js';
 import { withPreparedPrompt, type PromptCoordinatorHost } from './session-prompt.js';
 import {
   STALE_PROMPT,
@@ -144,8 +142,6 @@ export class SessionRuntime {
   private readonly clock: () => number;
   private readonly onError: (error: ArcherError) => void;
   private readonly agentHandler: Handler<HandlerContext>;
-  private readonly cognition?: CognitionGatePort;
-  private readonly memoryCognition?: MemoryCognitionTracker;
 
   private faultData: ErrorData | null = null;
   private admitted = false;
@@ -156,8 +152,7 @@ export class SessionRuntime {
   private readonly inFlightControllers = new Set<AbortController>();
   private readonly blocked = new Set<string>();
   private readonly recoveredTurnIds = new Set<string>();
-  private readonly pendingTransactions: PendingTransaction<unknown>[] = [];
-  private flushScheduled = false;
+  private pendingBatch: PendingTransaction<unknown>[] | null = null;
   private readonly executions = new Set<Promise<void>>();
   private driving: Promise<void> | null = null;
   private readonly listeners = new Set<(event: AgentEvent) => void>();
@@ -198,14 +193,9 @@ export class SessionRuntime {
     this.preparations = options.preparations;
     this.clock = options.clock;
     this.onError = options.onError;
-    this.cognition = options.cognition;
-    this.memoryCognition = options.memoryCognition;
     // 最外层先确认开始事实、授权与借用，内层才开放物理 I/O。批次子项复用可选装饰器。
     const audit = options.onEffectExecuted
       ? [withAudit(options.onEffectExecuted, { agentId: this.id, now: this.clock })]
-      : [];
-    const memory = options.memoryCognition
-      ? [options.memoryCognition.createDecorator(this.id)]
       : [];
     const store: SessionStore = {
       snapshot: () =>
@@ -217,27 +207,12 @@ export class SessionRuntime {
         })),
       transact: (run) => this.enqueueTransaction(run),
     };
-    const base = createBaseHandler([...audit, ...memory]);
+    // 生产仅装配执行与观测边界；实验模型不参与压缩、记忆调用或终态反馈。
+    const base = createBaseHandler(audit);
     this.agentHandler = compose(base, [
       withDurability(store),
       withResource(this.camp, {
-        ...(this.cognition ? { cognition: this.cognition } : {}),
         openFiles: workspaceFiles,
-        ...(this.memoryCognition
-          ? {
-              onPrepared: async ({ request, value, state, signal }) => {
-                if (request.ref.providerId !== 'memory') return;
-                await this.memoryCognition!.recordRecalledFromPreparation({
-                  agentId: state.agentId,
-                  camp: this.camp,
-                  providerId: request.ref.providerId,
-                  preparationValue: value,
-                  workspace: state.workspace,
-                  signal,
-                });
-              },
-            }
-          : {}),
         clock: this.clock,
         isStopping: () => this.stopping,
         registerInFlight: (controller) => {
@@ -261,7 +236,6 @@ export class SessionRuntime {
       withAdmission(store),
       withAuthorization(),
       ...audit,
-      ...memory,
       withProgress((turnId, effectId, chunk, phase, signal) => {
         this.publishProgress(turnId, effectId, chunk, phase, signal);
       }),
@@ -325,6 +299,8 @@ export class SessionRuntime {
   // ─────────────────────────────────────────────
 
   private withLock<T>(task: () => Promise<T>): Promise<T> {
+    // 任意直接锁操作（abort / steer / snapshot / shutdown）封口当前尾批，确保严格 FIFO 顺序。
+    this.pendingBatch = null;
     const next = this.lock.then(task, task);
     this.lock = next.catch(() => undefined);
     return next;
@@ -337,31 +313,29 @@ export class SessionRuntime {
     ) => SessionTransaction<T>,
   ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
-      this.pendingTransactions.push({
+      const entry: PendingTransaction<unknown> = {
         run: run as PendingTransaction<unknown>['run'],
         resolve: resolve as (value: unknown) => void,
         reject,
-      });
-      if (!this.flushScheduled) {
-        this.flushScheduled = true;
-        queueMicrotask(() => {
-          this.flushScheduled = false;
-          void this.withLock(() => this.flushTransactions());
-        });
+      };
+      if (this.pendingBatch && this.pendingBatch.length < MAX_GROUP_COMMIT_BATCH) {
+        this.pendingBatch.push(entry);
+        return;
       }
+      const batch: PendingTransaction<unknown>[] = [entry];
+      // 同步挂入 this.lock 队尾，既不持锁等待他方，又保证不与后续 abort/steer/snapshot 乱序。
+      const next = this.lock.then(
+        () => this.flushBatch(batch),
+        () => this.flushBatch(batch),
+      );
+      this.lock = next.catch(() => undefined);
+      this.pendingBatch = batch;
     });
   }
 
-  private async flushTransactions(): Promise<void> {
-    if (this.pendingTransactions.length === 0) return;
-    // 有界批处理，避免单次持锁时间过长；剩余请求在下一微任务继续排队。
-    const batch = this.pendingTransactions.splice(0, MAX_GROUP_COMMIT_BATCH);
-    if (this.pendingTransactions.length > 0 && !this.flushScheduled) {
-      this.flushScheduled = true;
-      queueMicrotask(() => {
-        this.flushScheduled = false;
-        void this.withLock(() => this.flushTransactions());
-      });
+  private async flushBatch(batch: PendingTransaction<unknown>[]): Promise<void> {
+    if (this.pendingBatch === batch) {
+      this.pendingBatch = null;
     }
 
     if (this.faultData) {
@@ -539,13 +513,6 @@ export class SessionRuntime {
       }
       if (event.fact.scope === 'turn' && TERMINAL_TURN_FACTS.has(event.fact.event.type)) {
         const turnId = event.fact.turnId;
-        const status = event.fact.event.type as 'turn.completed' | 'turn.failed' | 'turn.cancelled';
-        const turn = this.state.turns.get(turnId);
-        void this.memoryCognition?.settleTurnTerminal({
-          agentId: this.id,
-          turn,
-          status,
-        });
         this.resolveWaiters(turnId);
       }
     }
@@ -1136,9 +1103,9 @@ export class SessionRuntime {
       .find((entry) => canonicalJson(entry.ref) === targetJson);
     return Boolean(
       descriptor &&
-        descriptor.metadata.execution === 'read' &&
-        !descriptor.metadata.serial &&
-        descriptor.metadata.interaction !== 'human',
+      descriptor.metadata.execution === 'read' &&
+      !descriptor.metadata.serial &&
+      descriptor.metadata.interaction !== 'human',
     );
   }
 

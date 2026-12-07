@@ -392,4 +392,207 @@ describe('SessionStore 透明 Group Commit', () => {
     const afterTruncate = await jsonl.read(agent.id);
     expect(replayAgent(agent.id, afterTruncate)?.seq).toBe(liveState.seq);
   });
+
+  it('严格 FIFO 顺序：transact(A) → snapshot/control → transact(B) 绝不越序或被后续事务抢跑', async () => {
+    const journal = new MemoryAgentJournal();
+    const camp = await createCamp({
+      providers: [
+        provider('journal', { agents: offer(JOURNAL, { description: 'j' }, journal) }),
+        provider('inference', {
+          model: offer(INFERENCE, { description: 'm' }, { infer: async () => ({ content: 'ok' }) }),
+        }),
+      ],
+    });
+    const events = await journal.append({
+      agentId: 'gc-fifo',
+      expectedSeq: 0,
+      drafts: [
+        {
+          scope: 'agent',
+          event: {
+            type: 'agent.created',
+            data: {
+              id: 'gc-fifo',
+              createKey: 'k-fifo',
+              capabilityFormat: 'provider',
+              policyId: 'function-call',
+              instructions: 'Test.',
+              inference: { contextProfile: defaultContextProfile() },
+              createdAt: 100,
+            },
+          },
+        },
+      ],
+    });
+    const initialState = replayAgent('gc-fifo', events)!;
+    const runtime = new SessionRuntime({
+      state: initialState,
+      events,
+      journal,
+      camp,
+      inference: () =>
+        camp.resolve(
+          { providerId: 'inference', capabilityId: 'model', contractId: INFERENCE.id, revision: '0' },
+          INFERENCE,
+        ).implementation,
+      preparations: [],
+      clock: () => 500,
+      onError: () => {},
+    });
+    runtime.activate();
+
+    const enqueue = (runtime as unknown as {
+      enqueueTransaction: <T>(
+        run: (s: typeof initialState) => { kind: 'abort'; result: T } | { kind: 'commit'; decision: { state: typeof initialState; drafts: unknown[] }; result: T },
+      ) => Promise<T>;
+    }).enqueueTransaction.bind(runtime);
+    const withLock = (runtime as unknown as {
+      withLock: <T>(fn: () => Promise<T>) => Promise<T>;
+    }).withLock.bind(runtime);
+
+    // 1. 同 tick 内：transact(A) -> snapshot -> transact(B)
+    const order: string[] = [];
+    const pA = enqueue((s) => {
+      order.push('A');
+      const b = new DraftBuilder(s);
+      b.agent({ type: 'agent.renamed', data: { title: 'after-A', renamedAt: 501 } });
+      return { kind: 'commit', decision: b.finish(), result: 'A' };
+    });
+    const pSnap = withLock(async () => {
+      order.push(`snap:${runtime.summary().title}`);
+      return runtime.summary().title;
+    });
+    const pB = enqueue((s) => {
+      order.push(`B:${s.title}`);
+      const b = new DraftBuilder(s);
+      b.agent({ type: 'agent.renamed', data: { title: 'after-B', renamedAt: 502 } });
+      return { kind: 'commit', decision: b.finish(), result: 'B' };
+    });
+
+    await Promise.all([pA, pSnap, pB]);
+    expect(order).toEqual(['A', 'snap:after-A', 'B:after-A']);
+
+    // 2. 持锁期间：锁被前置 commit 占用，依次排队 transact(C) -> withLock(control) -> transact(D)
+    let releaseGate!: () => void;
+    const gate = new Promise<void>((r) => {
+      releaseGate = r;
+    });
+    const order2: string[] = [];
+    const pLock = withLock(async () => {
+      order2.push('lock-hold');
+      await gate;
+    });
+    const pC = enqueue((s) => {
+      order2.push('C');
+      const b = new DraftBuilder(s);
+      b.agent({ type: 'agent.renamed', data: { title: 'after-C', renamedAt: 503 } });
+      return { kind: 'commit', decision: b.finish(), result: 'C' };
+    });
+    const pCtrl = withLock(async () => {
+      order2.push(`ctrl:${runtime.summary().title}`);
+    });
+    const pD = enqueue((s) => {
+      order2.push(`D:${s.title}`);
+      return { kind: 'abort', result: 'D' };
+    });
+
+    releaseGate();
+    await Promise.all([pLock, pC, pCtrl, pD]);
+    expect(order2).toEqual(['lock-hold', 'C', 'ctrl:after-C', 'D:after-C']);
+
+    await runtime.shutdown();
+    await camp.close();
+  });
+
+  it('有界批次上限 64：65、128、129 个并发事务全部完成且 shutdown 排空无遗留', async () => {
+    const journal = new MemoryAgentJournal();
+    const camp = await createCamp({
+      providers: [
+        provider('journal', { agents: offer(JOURNAL, { description: 'j' }, journal) }),
+        provider('inference', {
+          model: offer(INFERENCE, { description: 'm' }, { infer: async () => ({ content: 'ok' }) }),
+        }),
+      ],
+    });
+    const events = await journal.append({
+      agentId: 'gc-bound',
+      expectedSeq: 0,
+      drafts: [
+        {
+          scope: 'agent',
+          event: {
+            type: 'agent.created',
+            data: {
+              id: 'gc-bound',
+              createKey: 'k-bound',
+              capabilityFormat: 'provider',
+              policyId: 'function-call',
+              instructions: 'Test.',
+              inference: { contextProfile: defaultContextProfile() },
+              createdAt: 100,
+            },
+          },
+        },
+      ],
+    });
+    const initialState = replayAgent('gc-bound', events)!;
+    const runtime = new SessionRuntime({
+      state: initialState,
+      events,
+      journal,
+      camp,
+      inference: () =>
+        camp.resolve(
+          { providerId: 'inference', capabilityId: 'model', contractId: INFERENCE.id, revision: '0' },
+          INFERENCE,
+        ).implementation,
+      preparations: [],
+      clock: () => 500,
+      onError: () => {},
+    });
+    runtime.activate();
+
+    const enqueue = (runtime as unknown as {
+      enqueueTransaction: <T>(
+        run: (s: typeof initialState) => { kind: 'abort'; result: T } | { kind: 'commit'; decision: { state: typeof initialState; drafts: unknown[] }; result: T },
+      ) => Promise<T>;
+    }).enqueueTransaction.bind(runtime);
+
+    const appendSpy = vi.spyOn(journal, 'append');
+    for (const [count, expectedBatches] of [
+      [65, 2],
+      [128, 2],
+      [129, 3],
+    ] as const) {
+      appendSpy.mockClear();
+      const seqBefore = runtime.summary().seq;
+      const promises = Array.from({ length: count }, (_, i) =>
+        enqueue((s) => {
+          const b = new DraftBuilder(s);
+          b.agent({ type: 'agent.renamed', data: { title: `t-${count}-${i}`, renamedAt: 500 + i } });
+          return { kind: 'commit', decision: b.finish(), result: i };
+        }),
+      );
+      const results = await Promise.all(promises);
+      expect(results).toHaveLength(count);
+      expect(appendSpy).toHaveBeenCalledTimes(expectedBatches);
+      expect(runtime.summary().seq).toBe(seqBefore + count);
+    }
+
+    // shutdown 期间排队超过 64 个事务，shutdown 必须等待全部排空后再返回
+    let settledCount = 0;
+    const drainPromises = Array.from({ length: 70 }, (_, i) =>
+      enqueue((s) => {
+        const b = new DraftBuilder(s);
+        b.agent({ type: 'agent.renamed', data: { title: `shut-${i}`, renamedAt: 700 + i } });
+        return { kind: 'commit', decision: b.finish(), result: i };
+      }).then(() => {
+        settledCount += 1;
+      }),
+    );
+    await runtime.shutdown();
+    expect(settledCount).toBe(70);
+    await Promise.all(drainPromises);
+    await camp.close();
+  });
 });
