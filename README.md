@@ -65,9 +65,6 @@ flowchart LR
 1. **Agent 产生意图**：`runAgent` 根据已提交历史与策略产出 `INFER`、`CALL` 或 `CALL_BATCH` Effect。
 2. **Runtime 安排与锁外准备**：锁内捕获快照版本，锁外编译工具投影与系统提示词，回到锁内重验 `seq` 未漂移后交由 `Handler` 执行。
 3. **Handler 组合语义**：`withDurability` 负责持久化先行与崩溃恢复；`withResource` 持有 `Camp` 借用并注入工作区边界；`withAuthorization` 校验固定目标与 Schema。
-
-![Archer HandlerDecorator 洋葱模型](showcase/images/handler-onion.svg)
-
 4. **Camp 提供能力**：所有能力通过 `CapabilityRef` 解析，刷新后旧实例等待借用排空再释放。
 5. **Context 与 Memory 参与推理**：`INFER` 前运行已选中的 `INFERENCE_PREPARE`（如 `project:context`、`memory:context`），结果作为当次只读参考注入，不写入持久化对话历史。
 
