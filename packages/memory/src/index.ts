@@ -4,6 +4,7 @@ import type { JsonObject, JsonValue, SchemaDescriptor, OperationContext } from '
 import { ArcherError, OperationRejected, validateInput, freezeSnapshot } from '@archer/contracts';
 import { provider, tool, offer, INFERENCE_PREPARE } from '@archer/camp';
 import { MemoryStore, normalizeForget, normalizeRemember, normalizeRevise } from './store.js';
+export { computeMemoryStrength, retentionWeight } from './search.js';
 import type {
   ExperienceRef,
   MemoryForgetMode,
@@ -74,14 +75,6 @@ function configOf(config: JsonObject) {
   return { directory: resolve(config.directory), namespace: config.namespace };
 }
 
-/** 从返回给模型或外部工具的 MemoryTrace 中剥离内部 cognitionToken，避免控制平面状态泄露进模型上下文。 */
-function stripCognitionToken(trace: MemoryTrace): MemoryTrace {
-  if (trace.cognitionToken === undefined) return trace;
-  const copy = { ...trace };
-  delete copy.cognitionToken;
-  return copy;
-}
-
 function inputOf(schema: SchemaDescriptor, input: JsonValue): JsonObject {
   try {
     validateInput(schema, input);
@@ -119,16 +112,30 @@ function pinnedMatchOf(trace: MemoryTrace): { match: MemoryMatch; truncated: boo
   };
 }
 
-export function memoryProvider(config: JsonObject, id = 'memory') {
-  return createMemoryProvider(config, id, false);
+export interface MemoryProviderOptions {
+  /** 可注入时钟，用于确定性回忆衰减计算与测试。 */
+  now?: () => number;
+}
+
+export function memoryProvider(config: JsonObject, id = 'memory', options?: MemoryProviderOptions) {
+  return createMemoryProvider(config, id, false, options);
 }
 
 /** 宿主日常记忆：个人作用域共享，项目作用域只从调用上下文的固定 cwd 推导。 */
-export function workspaceMemoryProvider(config: JsonObject, id = 'memory') {
-  return createMemoryProvider(config, id, true);
+export function workspaceMemoryProvider(
+  config: JsonObject,
+  id = 'memory',
+  options?: MemoryProviderOptions,
+) {
+  return createMemoryProvider(config, id, true, options);
 }
 
-function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
+function createMemoryProvider(
+  config: JsonObject,
+  id: string,
+  scoped: boolean,
+  options?: MemoryProviderOptions,
+) {
   const { directory, namespace } = configOf(config);
   const stores = new Map<string, Promise<MemoryStore>>();
   let lifecycle: AbortSignal;
@@ -136,11 +143,11 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
   let opening: Promise<void> | undefined;
   let closeTask: Promise<void> | undefined;
 
-  const schema = (base: SchemaDescriptor): SchemaDescriptor =>
+  const schema = (base: SchemaDescriptor, requireScope = true): SchemaDescriptor =>
     scoped
       ? {
           ...base,
-          required: [...((base.required ?? []) as string[]), 'scope'],
+          ...(requireScope ? { required: [...((base.required ?? []) as string[]), 'scope'] } : {}),
           properties: {
             ...(base.properties as JsonObject),
             scope: {
@@ -174,7 +181,7 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
     }
     let pending = stores.get(selected);
     if (!pending) {
-      const store = new MemoryStore(directory, selected);
+      const store = new MemoryStore(directory, selected, options?.now);
       pending = store.open(lifecycle).then(
         () => store,
         async (error) => {
@@ -192,7 +199,7 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
   const forgetSchema = schema(FORGET_SCHEMA);
   const getSchema = schema(GET_SCHEMA);
   const recallSchema = schema(RECALL_SCHEMA);
-  const contextSchema = schema(CONTEXT_SCHEMA);
+  const contextSchema = schema(CONTEXT_SCHEMA, false);
 
   return provider(
     id,
@@ -203,24 +210,13 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
         inputSchema: rememberSchema,
         execution: 'write',
         invoke: async (input, context) => {
-          // 允许 Runtime 记忆装饰器内部注入 cognitionToken，但在用 REMEMBER_SCHEMA 校验前先剥离，保持对 LLM 零暴露。
-          let cognitionToken: string | null | undefined;
-          let sanitizedInput: JsonValue = input;
-          if (input && typeof input === 'object' && !Array.isArray(input) && 'cognitionToken' in input) {
-            const rawToken = (input as JsonObject).cognitionToken;
-            if (rawToken !== undefined && rawToken !== null && typeof rawToken !== 'string') {
-              throw new OperationRejected('Memory cognitionToken is invalid.', 'INVALID_ARGUMENT');
-            }
-            cognitionToken = rawToken;
-            const rest = { ...input };
-            delete rest.cognitionToken;
-            sanitizedInput = rest;
-          }
-          const value = inputOf(rememberSchema, sanitizedInput);
+          const value = inputOf(rememberSchema, input);
           const { store, namespace } = await select(value, context);
           const normalized = normalizeRemember({
             id: value.id as string,
-            ...(value.operationId !== undefined ? { operationId: value.operationId as string } : {}),
+            ...(value.operationId !== undefined
+              ? { operationId: value.operationId as string }
+              : {}),
             ...(value.kind !== undefined ? { kind: value.kind as MemoryKind } : {}),
             ...(value.key !== undefined ? { key: value.key as string } : {}),
             content: value.content as string,
@@ -228,13 +224,12 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
             origins: (value.origins ?? []) as ExperienceRef[],
             ...(value.context !== undefined ? { context: value.context as string } : {}),
             ...(value.pinned !== undefined ? { pinned: value.pinned as boolean } : {}),
-            ...(cognitionToken !== undefined ? { cognitionToken } : {}),
           });
           const remembered = await store.remember(normalized, context.signal);
           return freezeSnapshot({
             namespace,
             created: remembered.created,
-            trace: context.call ? stripCognitionToken(remembered.trace) : remembered.trace,
+            trace: remembered.trace,
           });
         },
       }),
@@ -262,7 +257,7 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
           return freezeSnapshot({
             namespace,
             applied: revised.applied,
-            trace: context.call ? stripCognitionToken(revised.trace) : revised.trace,
+            trace: revised.trace,
           });
         },
       }),
@@ -285,7 +280,7 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
           return freezeSnapshot({
             namespace,
             applied: forgotten.applied,
-            trace: context.call ? stripCognitionToken(forgotten.trace) : forgotten.trace,
+            trace: forgotten.trace,
           });
         },
       }),
@@ -300,7 +295,7 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
           const trace = await store.get(value.id as string, context.signal);
           return freezeSnapshot({
             namespace,
-            trace: trace && context.call ? stripCognitionToken(trace) : trace,
+            trace: trace,
           });
         },
       }),
@@ -337,12 +332,11 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
         INFERENCE_PREPARE,
         {
           description: CONTEXT_DESCRIPTION,
-          input: { limit: 10, ...(scoped ? { scope: 'personal' } : {}) },
+          input: { limit: 10 },
         },
         {
           prepare: async (input, context) => {
             const value = inputOf(contextSchema, input);
-            const { store, namespace } = await select(value, context);
             const dynamic = [...(context.inference?.messages ?? [])]
               .reverse()
               .find((message) => message.role === 'user')?.content;
@@ -352,65 +346,107 @@ function createMemoryProvider(config: JsonObject, id: string, scoped: boolean) {
                 'INVALID_ARGUMENT',
               );
             }
+            // 未显式指定 scope 时：存在有效工作区则同时召回当前 project 与 personal，否则退化为 personal。
+            const targets =
+              !scoped || value.scope !== undefined
+                ? [await select(value, context)]
+                : context.workspace?.cwd && isAbsolute(context.workspace.cwd)
+                  ? [
+                      await select({ scope: 'project' }, context),
+                      await select({ scope: 'personal' }, context),
+                    ]
+                  : [await select({ scope: 'personal' }, context)];
+            const namespace = targets.map((item) => item.namespace).join('+');
+
             const query =
               (value.query as string | undefined) ?? [...dynamic!].slice(0, 512).join('');
             const limit = (value.limit as number) ?? DEFAULT_CONTEXT_LIMIT;
             const maxChars = (value.maxChars as number) ?? DEFAULT_CONTEXT_MAX_CHARS;
             const pinnedBudget = Math.floor(maxChars * PINNED_BUDGET_RATIO);
 
-            const traces = await store.traces(context.signal);
-            const pinnedTraces = traces
-              .filter(
-                (trace) => trace.validity === 'valid' && trace.retention === 'active' && trace.pinned,
-              )
-              .sort((a, b) => b.updatedAt - a.updatedAt || b.seq - a.seq);
+            const pinnedByTarget = await Promise.all(
+              targets.map(async (target) => ({
+                namespace: target.namespace,
+                traces: (await target.store.traces(context.signal))
+                  .filter(
+                    (trace) =>
+                      trace.validity === 'valid' && trace.retention === 'active' && trace.pinned,
+                  )
+                  .sort((a, b) => b.updatedAt - a.updatedAt || b.seq - a.seq),
+              })),
+            );
 
             const matches: MemoryMatch[] = [];
-            const seenIds = new Set<string>();
+            const seenKeys = new Set<string>();
             let usedChars = 0;
             let truncated = false;
 
-            // 先注入受配额保护的 pinned 核心记忆，避免无限占用多轮上下文预算。
-            for (const trace of pinnedTraces) {
-              if (matches.length >= limit) {
-                truncated = true;
-                break;
+            // 先注入受单份配额保护的 pinned 核心记忆（按 project -> personal 顺序共享同一上限）。
+            for (const group of pinnedByTarget) {
+              for (const trace of group.traces) {
+                if (matches.length >= limit) {
+                  truncated = true;
+                  break;
+                }
+                const { match, truncated: itemTruncated } = pinnedMatchOf(trace);
+                const cost = match.excerpt.length;
+                if (usedChars + cost > pinnedBudget) {
+                  truncated = true;
+                  continue;
+                }
+                matches.push(match);
+                seenKeys.add(`${group.namespace}:${match.id}`);
+                usedChars += cost;
+                truncated ||= itemTruncated;
               }
-              const { match, truncated: itemTruncated } = pinnedMatchOf(trace);
-              const cost = match.excerpt.length;
-              if (usedChars + cost > pinnedBudget) {
-                truncated = true;
-                continue;
-              }
-              matches.push(match);
-              seenIds.add(match.id);
-              usedChars += cost;
-              truncated ||= itemTruncated;
+              if (matches.length >= limit) break;
             }
 
             let total = matches.length;
             if (query.trim()) {
-              const recalled = await store.recall(
-                query,
-                limit,
-                { includeInvalidated: false, includeFaded: false },
-                { recordStats: true },
-                context.signal,
+              const recalledByTarget = await Promise.all(
+                targets.map(async (target) => {
+                  const recalled = await target.store.recall(
+                    query,
+                    limit,
+                    { includeInvalidated: false, includeFaded: false },
+                    { recordStats: true },
+                    context.signal,
+                  );
+                  const extraMatches = recalled.matches.filter(
+                    (item) => !seenKeys.has(`${target.namespace}:${item.id}`),
+                  );
+                  return { namespace: target.namespace, recalled, extraMatches };
+                }),
               );
-              const extraMatches = recalled.matches.filter((item) => !seenIds.has(item.id));
-              total =
-                matches.length +
-                Math.max(0, recalled.total - (recalled.matches.length - extraMatches.length));
-              for (const item of extraMatches) {
-                if (matches.length >= limit || usedChars + item.excerpt.length > maxChars) {
-                  truncated = true;
-                  break;
-                }
-                matches.push(item);
-                seenIds.add(item.id);
-                usedChars += item.excerpt.length;
+
+              for (const group of recalledByTarget) {
+                total += Math.max(
+                  0,
+                  group.recalled.total -
+                    (group.recalled.matches.length - group.extraMatches.length),
+                );
+                truncated ||= group.recalled.truncated;
               }
-              truncated ||= recalled.truncated;
+
+              // 跨命名空间 BM25 分数受各自语料库词频与长度影响不可直接比较，按各域内排名轮流合并并共享同一预算。
+              const maxRank = Math.max(
+                0,
+                ...recalledByTarget.map((group) => group.extraMatches.length),
+              );
+              budgetLoop: for (let rank = 0; rank < maxRank; rank++) {
+                for (const group of recalledByTarget) {
+                  const item = group.extraMatches[rank];
+                  if (!item) continue;
+                  if (matches.length >= limit || usedChars + item.excerpt.length > maxChars) {
+                    truncated = true;
+                    break budgetLoop;
+                  }
+                  matches.push(item);
+                  seenKeys.add(`${group.namespace}:${item.id}`);
+                  usedChars += item.excerpt.length;
+                }
+              }
             }
 
             const result = { query, matches, total, truncated };

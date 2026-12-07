@@ -39,7 +39,6 @@ interface RememberEvent {
   origins: ExperienceRef[];
   context?: string;
   pinned: boolean;
-  cognitionToken?: string | null;
   ts: number;
 }
 
@@ -191,7 +190,6 @@ export function normalizeRemember(input: {
   origins?: readonly ExperienceRef[];
   context?: string;
   pinned?: boolean;
-  cognitionToken?: string | null;
 }): MemoryRemember {
   const candidate = {
     id: input.id,
@@ -216,14 +214,6 @@ export function normalizeRemember(input: {
   if (candidate.context !== undefined && !candidate.context.trim()) {
     throw new OperationRejected('Memory context must not be blank.', 'INVALID_ARGUMENT');
   }
-  const token = input.cognitionToken;
-  if (
-    token !== undefined &&
-    token !== null &&
-    (typeof token !== 'string' || !token.length || token.length > 16_384)
-  ) {
-    throw new OperationRejected('Memory cognitionToken is invalid.', 'INVALID_ARGUMENT');
-  }
   return {
     id: candidate.id,
     ...(candidate.operationId !== undefined ? { operationId: candidate.operationId } : {}),
@@ -234,7 +224,6 @@ export function normalizeRemember(input: {
     origins: normalizeOrigins(candidate.origins),
     ...(candidate.context !== undefined ? { context: candidate.context.trim() } : {}),
     pinned: candidate.pinned ?? false,
-    ...(token !== undefined ? { cognitionToken: token } : {}),
   };
 }
 
@@ -347,7 +336,11 @@ function createEmptyProjection(validBytes = 0): StoreProjection {
   };
 }
 
-function applyEvent(projection: StoreProjection, event: MemoryEvent, fromLog: boolean): MemoryTrace {
+function applyEvent(
+  projection: StoreProjection,
+  event: MemoryEvent,
+  fromLog: boolean,
+): MemoryTrace {
   const fail = (message: string): never => {
     if (fromLog) corrupt(message);
     throw new OperationRejected(message, 'CONFLICT');
@@ -380,7 +373,6 @@ function applyEvent(projection: StoreProjection, event: MemoryEvent, fromLog: bo
       recallHistory: { count: 0 },
       createdAt: event.ts,
       updatedAt: event.ts,
-      ...(event.cognitionToken !== undefined ? { cognitionToken: event.cognitionToken } : {}),
     };
     const snapshot = cloneTrace(trace);
     const fingerprint = rememberFingerprint({
@@ -409,9 +401,14 @@ function applyEvent(projection: StoreProjection, event: MemoryEvent, fromLog: bo
     if (!current || current.validity !== 'valid' || current.version !== event.expectedVersion) {
       return fail('Memory trace cannot be revised at the expected version.');
     }
-    const nextKey = event.key === undefined ? current.key : event.key === null ? undefined : event.key;
+    const nextKey =
+      event.key === undefined ? current.key : event.key === null ? undefined : event.key;
     const nextContext =
-      event.context === undefined ? current.context : event.context === null ? undefined : event.context;
+      event.context === undefined
+        ? current.context
+        : event.context === null
+          ? undefined
+          : event.context;
     if (nextKey !== undefined) {
       const owner = projection.validByKey.get(nextKey);
       if (owner !== undefined && owner !== current.id) {
@@ -544,6 +541,15 @@ function parseLogEvent(line: string, expectedSeq: number): MemoryEvent {
       corrupt('Memory remember event shape is invalid.');
     }
     try {
+      // 兼容已提交日志中的退役元数据：保持原校验边界，但不投影到领域状态，也不改写原文件。
+      const token = raw.cognitionToken;
+      if (
+        token !== undefined &&
+        token !== null &&
+        (typeof token !== 'string' || !token.length || token.length > 16_384)
+      ) {
+        corrupt('Memory cognitionToken is invalid.');
+      }
       const normalized = normalizeRemember({
         id: raw.id as string,
         ...(raw.operationId !== undefined ? { operationId: raw.operationId as string } : {}),
@@ -554,14 +560,16 @@ function parseLogEvent(line: string, expectedSeq: number): MemoryEvent {
         origins: raw.origins as ExperienceRef[],
         ...(raw.context !== undefined ? { context: raw.context as string } : {}),
         pinned: raw.pinned,
-        ...(raw.cognitionToken !== undefined
-          ? { cognitionToken: raw.cognitionToken as string | null }
-          : {}),
       });
       if (canonicalJson(normalized.tags) !== canonicalJson(raw.tags)) {
         corrupt('Memory journal tags are not normalized.');
       }
-      return { seq: raw.seq, type: 'remember', ...normalized, ts: raw.ts as number };
+      return {
+        seq: raw.seq,
+        type: 'remember',
+        ...normalized,
+        ts: raw.ts as number,
+      };
     } catch (error) {
       if (error instanceof ArcherError && error.code === 'EVENT_LOG_CORRUPT') throw error;
       corrupt('Memory remember event does not match contract.');
@@ -670,6 +678,7 @@ export class MemoryStore {
   constructor(
     private readonly directory: string,
     private readonly namespace: string,
+    private readonly now: () => number = Date.now,
   ) {}
 
   open(signal: AbortSignal): Promise<void> {
@@ -805,15 +814,15 @@ export class MemoryStore {
     query: string,
     limit: number,
     filter: RecallFilter = {},
-    options: { recordStats?: boolean } = {},
+    options: { recordStats?: boolean; now?: number } = {},
     signal?: AbortSignal,
   ) {
     return this.access(async (scope, _handle, file) => {
       checkSignal(signal);
       const projection = await this.ensureProjection(scope, file);
-      const result = recallIndexed(projection.documents.values(), query, limit, filter);
+      const now = options.now ?? this.now();
+      const result = recallIndexed(projection.documents.values(), query, limit, filter, now);
       if (options.recordStats && query.trim() && result.matches.length) {
-        const now = Date.now();
         for (const match of result.matches) {
           const trace = projection.tracesById.get(match.id);
           if (trace) {
@@ -881,7 +890,7 @@ export class MemoryStore {
         seq: projection.nextSeq,
         type: 'remember',
         ...input,
-        ts: Date.now(),
+        ts: this.now(),
       };
       const trace = await this.commitEvent(scope, handle, file, projection, event);
       return { trace, created: true };
@@ -946,7 +955,7 @@ export class MemoryStore {
         seq: projection.nextSeq,
         type: 'revise',
         ...input,
-        ts: Date.now(),
+        ts: this.now(),
       };
       const trace = await this.commitEvent(scope, handle, file, projection, event);
       return { trace, applied: true };
@@ -1001,7 +1010,7 @@ export class MemoryStore {
         seq: projection.nextSeq,
         type: 'forget',
         ...input,
-        ts: Date.now(),
+        ts: this.now(),
       };
       const trace = await this.commitEvent(scope, handle, file, projection, event);
       return { trace, applied: true };

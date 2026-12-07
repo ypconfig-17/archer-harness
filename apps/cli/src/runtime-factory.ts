@@ -60,7 +60,7 @@ export async function createCliRuntime(selection: RuntimeSelection): Promise<Cli
     camp,
     preparations: camp
       .list(INFERENCE_PREPARE)
-      .filter((item) => item.ref.providerId === 'project')
+      .filter((item) => item.ref.providerId === 'project' || item.ref.providerId === 'memory')
       .map((item) => item.ref),
     onError: (error) => console.error(`[archer] ${error.code}: ${error.message}`),
   });

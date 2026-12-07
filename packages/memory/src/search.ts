@@ -1,9 +1,11 @@
-/** 确定性标准 BM25 检索与预分词索引；支持认知类型、标签、有效性及淡化权重控制。 */
+/** 确定性标准 BM25 检索与预分词索引；支持认知类型、标签、有效性、时间衰减及淡化权重控制。 */
 import type { MemoryKind, MemoryMatch, MemoryTrace } from './types.js';
 
 const BM25_K1 = 1.2;
 const BM25_B = 0.75;
 const FADED_WEIGHT = 0.5;
+const EPISODIC_HALF_LIFE_MS = 30 * 24 * 60 * 60 * 1000;
+const MIN_EPISODIC_STRENGTH = 0.2;
 
 export interface RecallFilter {
   kind?: MemoryKind;
@@ -16,6 +18,28 @@ export interface IndexedDocument {
   trace: MemoryTrace;
   termFreq: Map<string, number>;
   length: number;
+}
+
+/**
+ * 纯函数计算记忆当前强度（Strength ∈ [MIN_EPISODIC_STRENGTH, 1]）：
+ * - pinned 记忆与长期知识（semantic / procedural）不随时间自然衰减，恒为 1；
+ * - 仅 episodic 随距最近更新（updatedAt）的流逝时间按半衰期平滑衰减，并保留正下界避免被永久淘汰；
+ * - 不使用 recallHistory.count 强化记忆。
+ */
+export function computeMemoryStrength(trace: MemoryTrace, now: number): number {
+  if (trace.pinned || trace.kind !== 'episodic') return 1;
+  const ageMs = Math.max(0, now - trace.updatedAt);
+  if (ageMs === 0) return 1;
+  const decayed = Math.pow(0.5, ageMs / EPISODIC_HALF_LIFE_MS);
+  return MIN_EPISODIC_STRENGTH + (1 - MIN_EPISODIC_STRENGTH) * decayed;
+}
+
+/**
+ * 计算显式保留状态权重（Retention）：
+ * - active 为 1；faded 为 FADED_WEIGHT（0.5），仅在此处乘一次，避免重复降权。
+ */
+export function retentionWeight(trace: MemoryTrace): number {
+  return trace.retention === 'faded' ? FADED_WEIGHT : 1;
 }
 
 /** 将文本切分为小写 NFKC 词元，并为连续中日韩文字补充相邻双字词。 */
@@ -71,12 +95,13 @@ function matchesFilter(trace: MemoryTrace, filter: RecallFilter): boolean {
   return true;
 }
 
-/** 基于预分词缓存执行标准 BM25 回忆并生成有界摘要片段。 */
+/** 基于预分词缓存执行标准 BM25 回忆（Score = Relevance × Strength × Retention）并生成有界摘要片段。 */
 export function recallIndexed(
   documents: Iterable<IndexedDocument>,
   query: string,
   limit: number,
   filter: RecallFilter = {},
+  now = Date.now(),
 ) {
   const candidates: IndexedDocument[] = [];
   for (const doc of documents) {
@@ -113,7 +138,7 @@ export function recallIndexed(
 
     ranked = candidates
       .map((doc) => {
-        let score = 0;
+        let relevance = 0;
         for (const term of terms) {
           const termDf = df.get(term);
           if (!termDf) continue;
@@ -121,11 +146,9 @@ export function recallIndexed(
           if (tf === 0) continue;
           const idf = Math.log(1 + (docCount - termDf + 0.5) / (termDf + 0.5));
           const norm = tf + BM25_K1 * (1 - BM25_B + (BM25_B * doc.length) / Math.max(1, avgdl));
-          score += idf * ((tf * (BM25_K1 + 1)) / norm);
+          relevance += idf * ((tf * (BM25_K1 + 1)) / norm);
         }
-        if (doc.trace.retention === 'faded') {
-          score *= FADED_WEIGHT;
-        }
+        const score = relevance * computeMemoryStrength(doc.trace, now) * retentionWeight(doc.trace);
         return { trace: doc.trace, score };
       })
       .filter((item) => item.score > 0)
