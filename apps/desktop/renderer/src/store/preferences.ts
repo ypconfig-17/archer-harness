@@ -32,7 +32,6 @@ export type SettingsSection =
   | 'projects'
   | 'models'
   | 'providers'
-  | 'intuition'
   | 'appearance'
   | 'shortcuts'
   | 'about';

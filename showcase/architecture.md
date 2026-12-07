@@ -13,7 +13,7 @@ Archer 用 Agent Loop 表达推理和工具调用，用 Handler 管理执行，�
 | 组件 | 执行边界 |
 | --- | --- |
 | `withDurability` | 复用已提交结果，或完成资源和权限准入；开始和结果都由会话锁内提交 |
-| `withAudit`、`withMemory` | 记录执行观测，控制记忆写入 |
+| `withAudit` | 记录执行观测，不改变工具参数或执行决策 |
 | `createBaseHandler` | 通过本次已准入的物理端口推理或调用，复检实际参数；并发只读批次按原序聚合 |
 
 等待人工时先提交等待事实并释放本次借用，授权后由已提交的恢复事实唤醒。开始提交未确认时停止执行，结果提交未确认时隔离该 Agent。审计只观察 I/O，订阅通知来自已确认提交。[执行测试](../tests/handler/execution-pipeline.test.ts) · [主循环回归测试](../tests/runtime/run-loop.test.ts)

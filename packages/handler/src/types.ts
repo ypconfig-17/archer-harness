@@ -19,7 +19,6 @@ import type {
   Workspace,
 } from '@archer/contracts';
 import type { SessionCompaction, SessionInferenceRequest } from '@archer/agent';
-import type { CognitionGatePort } from './context/compaction-gate.js';
 import type { ExecutionFact } from './context/execution-reference.js';
 
 export type { EffectExecutionRecord } from '@archer/contracts';
@@ -67,9 +66,7 @@ export interface HandlerContext {
   readonly files?: FileAccess;
   readonly workspace?: Workspace;
   readonly prepare: (request: Preparation) => Promise<JsonValue>;
-  /** 可选认知门控端口（context.compact）；未挂载时静默降级。 */
-  readonly cognition?: CognitionGatePort;
-  /** 可选结构化观测日志端口，用于记录装饰器及异步反馈隔离异常。 */
+  /** 可选结构化观测日志端口，用于记录装饰器执行异常。 */
   readonly logger?: DecoratorLogger;
   /** 外层 Durability 读取的历史快照基准，供内层事务重验版本。 */
   readonly snapshotState?: import('@archer/agent').SessionState;

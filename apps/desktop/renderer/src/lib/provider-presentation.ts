@@ -8,11 +8,6 @@ const CONTRACTS: Record<string, { label: string; icon: IconName; purpose: string
   'archer.inference@1': { label: '推理', icon: 'spark', purpose: '提供模型推理' },
   'archer.journal@1': { label: '日志', icon: 'drive', purpose: '保存已提交的执行事实' },
   'archer.inference.prepare@1': { label: '推理准备', icon: 'brain', purpose: '提供当次推理参考' },
-  'archer.cognition@1': {
-    label: '认知直觉',
-    icon: 'brain',
-    purpose: '静默门控决策与无状态在线学习',
-  },
 };
 
 export function contractInfo(id: string) {

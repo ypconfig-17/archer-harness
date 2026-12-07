@@ -38,6 +38,40 @@ async function memory(dir: string, namespace = 'project:archer') {
 }
 
 describe('持久化记忆 Provider', () => {
+  it('历史日志中的退役元数据可加载，且不进入领域投影或新写入', async () => {
+    const root = await directory();
+    const first = await memory(root);
+    await first.call('remember', { id: 'seed', content: 'Committed fact.' });
+    await first.resource.close?.();
+    const file = join(root, (await readdir(root))[0]!);
+    const seed = JSON.parse((await readFile(file, 'utf8')).trim());
+    // 构造已提交的追加事实，不通过新写入入口产生训练标记。
+    await appendFile(
+      file,
+      JSON.stringify({
+        ...seed,
+        seq: 2,
+        id: 'recorded',
+        cognitionToken: 'recorded-sample',
+      }) + '\n',
+    );
+    const before = await readFile(file, 'utf8');
+    const reopened = await memory(root);
+    const restored = (await reopened.call('get', { id: 'recorded' })).trace;
+    expect(restored.content).toBe('Committed fact.');
+    expect(restored).not.toHaveProperty('cognitionToken');
+    expect(await readFile(file, 'utf8')).toBe(before);
+    await expect(
+      reopened.call('remember', {
+        id: 'injected',
+        content: 'New fact.',
+        cognitionToken: 'new-sample',
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    const saved = await reopened.call('remember', { id: 'fresh', content: 'New fact.' });
+    expect(saved.trace).not.toHaveProperty('cognitionToken');
+  });
+
   it('工厂只构造对象，配置必须明确目录和命名空间', async () => {
     const root = await directory();
     const target = join(root, 'nested', 'memory');
@@ -214,7 +248,11 @@ describe('持久化记忆 Provider', () => {
   it('回忆支持英文大小写、中文双字词、标签和稳定的近期排序', async () => {
     const m = await memory(await directory());
     await m.call('remember', { id: 'one', content: 'Prefer TypeScript for projects.' });
-    await m.call('remember', { id: 'two', content: 'Use Chinese responses.', tags: ['TypeScript'] });
+    await m.call('remember', {
+      id: 'two',
+      content: 'Use Chinese responses.',
+      tags: ['TypeScript'],
+    });
     expect(
       (await m.call('recall', { query: 'TYPESCRIPT' })).matches.map((match: any) => match.id),
     ).toEqual(['two', 'one']);
@@ -362,7 +400,12 @@ describe('持久化记忆 Provider', () => {
     });
     expect(revised).toMatchObject({
       applied: true,
-      trace: { id: 'auth-decision', version: 2, content: '采用 Session Cookie 认证。', validity: 'valid' },
+      trace: {
+        id: 'auth-decision',
+        version: 2,
+        content: '采用 Session Cookie 认证。',
+        validity: 'valid',
+      },
     });
 
     // 即使后续版本已推进到 v3，使用原 operationId 重试 op-rev-1 仍应命中前置幂等返回 v2 快照，不误报 CONFLICT。
@@ -421,7 +464,9 @@ describe('持久化记忆 Provider', () => {
       trace: { version: 5, validity: 'invalidated', invalidatedReason: '已切换方案' },
     });
     expect((await m.call('recall', { query: 'Cookie' })).matches).toEqual([]);
-    expect((await m.call('recall', { query: 'Cookie', includeInvalidated: true })).matches).toHaveLength(1);
+    expect(
+      (await m.call('recall', { query: 'Cookie', includeInvalidated: true })).matches,
+    ).toHaveLength(1);
 
     // 释放 key 后允许新记忆绑定该 key，且冷重开后完整恢复投影。
     await m.call('remember', {
@@ -463,12 +508,20 @@ describe('持久化记忆 Provider', () => {
       tags: ['sqlite', 'concurrency'],
     });
     const ctx = await m.call('context', { query: 'SQLite 写入锁', limit: 10, maxChars: 1000 });
-    const pinnedCount = (ctx.matches as Array<{ pinned: boolean }>).filter((item) => item.pinned).length;
+    const pinnedCount = (ctx.matches as Array<{ pinned: boolean }>).filter(
+      (item) => item.pinned,
+    ).length;
     expect(pinnedCount).toBe(1);
     expect(ctx.truncated).toBe(true);
-    expect((ctx.matches as Array<{ id: string }>).some((item) => item.id === 'normal-1')).toBe(true);
+    expect((ctx.matches as Array<{ id: string }>).some((item) => item.id === 'normal-1')).toBe(
+      true,
+    );
 
-    const filtered = await m.call('recall', { query: 'SQLite', kind: 'procedural', tags: ['sqlite'] });
+    const filtered = await m.call('recall', {
+      query: 'SQLite',
+      kind: 'procedural',
+      tags: ['sqlite'],
+    });
     expect(filtered.total).toBe(1);
     expect((await m.call('recall', { query: 'SQLite', kind: 'episodic' })).total).toBe(0);
   });

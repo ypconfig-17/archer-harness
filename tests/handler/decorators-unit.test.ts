@@ -3,9 +3,8 @@
  * - withResource：借用单次释放、CALL_BATCH CAPABILITY_UNAVAILABLE 防重复释放、异常路径释放、释放后吊销守卫
  * - withAdmission：原子准入提交、executionRevision 并发变更重试、停止/取消/steering 中止
  * - withModelAccounting：requested / responded / failed / commitCompaction 事务记账
- * - withMemory：remember 门控短路与 cognitionToken 注入、forget/revise 负反馈与异常隔离
  * - withHumanInteraction：executionRevision 变更重验抛出 RetryAdmission、stopping 中止
- * - 完整生产装配链：withMemory 注入 cognitionToken 放行、内层篡改已批准 Shell 参数被最终关口拦截
+ * - 完整生产装配链：记忆原参数放行、内层篡改已批准 Shell 参数被最终关口拦截
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -36,12 +35,9 @@ import {
   withAuthorization,
   withDurability,
   withHumanInteraction,
-  withMemory,
   withModelAccounting,
   withProgress,
   withResource,
-  type CognitionGatePort,
-  type DecoratorLogger,
   type EffectExecutionRecord,
   type HandlerContext,
   type SessionStore,
@@ -75,20 +71,15 @@ const MEMORY_REMEMBER_REF = {
   revision: '1',
 } as const;
 
-const MEMORY_FORGET_REF = {
-  providerId: 'memory',
-  capabilityId: 'forget',
-  contractId: 'archer.tool@1',
-  revision: '1',
-} as const;
-
-function createSessionStateWithTurn(options: {
-  allowShell?: boolean;
-  commandMode?: 'ask' | 'auto' | 'full';
-  commandApproved?: boolean;
-  effect?: CallEffect | CallBatchEffect | InferEffect;
-  effectId?: string;
-} = {}): SessionState {
+function createSessionStateWithTurn(
+  options: {
+    allowShell?: boolean;
+    commandMode?: 'ask' | 'auto' | 'full';
+    commandApproved?: boolean;
+    effect?: CallEffect | CallBatchEffect | InferEffect;
+    effectId?: string;
+  } = {},
+): SessionState {
   const effectId = options.effectId ?? 'eff-1';
   const effect: CallEffect | CallBatchEffect | InferEffect = options.effect ?? {
     type: 'CALL',
@@ -170,7 +161,10 @@ function createSessionStateWithTurn(options: {
   return builder.finish().state;
 }
 
-function createMemoryStore(initialState: SessionState, now = 200): {
+function createMemoryStore(
+  initialState: SessionState,
+  now = 200,
+): {
   store: SessionStore;
   getState: () => SessionState;
   setState: (next: SessionState) => void;
@@ -217,11 +211,13 @@ function createMemoryStore(initialState: SessionState, now = 200): {
   };
 }
 
-function createMockCamp(options: {
-  tools?: Record<string, Tool>;
-  onAcquire?: () => void;
-  onRelease?: () => void;
-} = {}): Camp {
+function createMockCamp(
+  options: {
+    tools?: Record<string, Tool>;
+    onAcquire?: () => void;
+    onRelease?: () => void;
+  } = {},
+): Camp {
   const tools = options.tools ?? {};
   return {
     has: () => true,
@@ -237,7 +233,11 @@ function createMockCamp(options: {
         metadata: {
           description: key,
           inputSchema: { type: 'object' },
-          execution: key.startsWith('shell:') ? 'shell' : key.startsWith('memory:') ? 'write' : 'read',
+          execution: key.startsWith('shell:')
+            ? 'shell'
+            : key.startsWith('memory:')
+              ? 'write'
+              : 'read',
         },
         implementation: tool,
       };
@@ -387,10 +387,13 @@ describe('独立 Decorator 单元测试', () => {
 
     expect(capturedContext).toBeDefined();
     await expect(
-      capturedContext!.target!.invoke({}, {
-        signal: capturedContext!.signal,
-        call: { turnId: 't-1', target: READ_REF },
-      }),
+      capturedContext!.target!.invoke(
+        {},
+        {
+          signal: capturedContext!.signal,
+          call: { turnId: 't-1', target: READ_REF },
+        },
+      ),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
     await expect(capturedContext!.files!.inspect('a.txt')).rejects.toMatchObject({
       code: 'CONFLICT',
@@ -567,92 +570,6 @@ describe('独立 Decorator 单元测试', () => {
     );
   });
 
-  it('withMemory 独立门控 remember、注入 token 并上报 forget 负反馈', async () => {
-    const logger: DecoratorLogger = { warn: vi.fn(), error: vi.fn() };
-    const feedback = vi.fn(async () => {});
-    const decide = vi
-      .fn<CognitionGatePort['decide']>()
-      .mockResolvedValueOnce({ allow: false, mode: 'active', reason: 'filtered' })
-      .mockResolvedValueOnce({ allow: true, mode: 'active', sampleToken: 'tok-123' });
-
-    const cognition: CognitionGatePort = { decide, feedback };
-    const recalledByAgent = new Map<string, Map<string, string>>([
-      ['agent-unit', new Map([['mem-1', 'tok-recalled']])],
-    ]);
-    const nextCall = vi.fn(async (op: AgentOperation<CallEffect | CallBatchEffect>) => ({
-      status: 'completed' as const,
-      result: { value: { received: (op.input as CallEffect).input } },
-      durationMs: 0,
-    }));
-
-    const handler = withMemory({
-      agentId: 'agent-unit',
-      cognition,
-      recalledByAgent,
-      logger,
-    })({ infer: vi.fn(), call: nextCall });
-
-    // 1. 被门控拒绝时短路返回 skipped，不进入 next.call
-    const skipped = await handler.call({
-      id: 'eff-mem-1',
-      turnId: 't-1',
-      input: {
-        type: 'CALL',
-        target: MEMORY_REMEMBER_REF,
-        input: { content: 'short note', kind: 'episodic' },
-      },
-      plannedFacts: [],
-    });
-    expect(skipped).toMatchObject({
-      status: 'completed',
-      result: { value: { status: 'skipped' } },
-    });
-    expect(nextCall).not.toHaveBeenCalled();
-
-    // 2. 放行时向 input 注入 cognitionToken
-    const allowed = await handler.call({
-      id: 'eff-mem-2',
-      turnId: 't-1',
-      input: {
-        type: 'CALL',
-        target: MEMORY_REMEMBER_REF,
-        input: { content: 'important rule', kind: 'procedural' },
-      },
-      plannedFacts: [],
-    });
-    expect(allowed).toMatchObject({
-      status: 'completed',
-      result: {
-        value: {
-          received: {
-            content: 'important rule',
-            kind: 'procedural',
-            cognitionToken: 'tok-123',
-          },
-        },
-      },
-    });
-    expect(nextCall).toHaveBeenCalledTimes(1);
-
-    // 3. forget 已召回记忆时立即上报负反馈 actual=0
-    await handler.call({
-      id: 'eff-mem-3',
-      turnId: 't-1',
-      input: {
-        type: 'CALL',
-        target: MEMORY_FORGET_REF,
-        input: { id: 'mem-1' },
-      },
-      plannedFacts: [],
-    });
-    expect(feedback).toHaveBeenCalledWith({
-      gateId: 'memory.write',
-      sampleToken: 'tok-recalled',
-      actual: 0,
-    });
-    expect(recalledByAgent.get('agent-unit')?.has('mem-1')).toBe(false);
-  });
-
   it('withHumanInteraction 在准备期间 executionRevision 变更时抛出 RetryAdmission，stopping 时中止', async () => {
     const shellCall: CallEffect = {
       type: 'CALL',
@@ -668,7 +585,10 @@ describe('独立 Decorator 单元测试', () => {
     // 模拟快照后配置发生并发变更
     setState({ ...initial, executionRevision: initial.executionRevision + 1 });
 
-    const handler = withHumanInteraction(store, () => 200)({
+    const handler = withHumanInteraction(
+      store,
+      () => 200,
+    )({
       infer: vi.fn(),
       call: vi.fn(),
     });
@@ -714,7 +634,7 @@ describe('独立 Decorator 单元测试', () => {
     ).rejects.toMatchObject({ reason: 'stop' });
   });
 
-  it('完整生产装配链：withMemory 注入 cognitionToken 可通过最终关口，内层篡改已批准 Shell 参数仍被拦截', async () => {
+  it('完整生产装配链：记忆保持原参数，内层篡改已批准 Shell 参数仍被拦截', async () => {
     const rememberInvoke = vi.fn(async (input: JsonValue) => ({ saved: input }));
     const shellInvoke = vi.fn(async () => ({ output: 'ran' }));
     const camp = createMockCamp({
@@ -724,23 +644,17 @@ describe('独立 Decorator 单元测试', () => {
       },
     });
     const auditRecords: EffectExecutionRecord[] = [];
-    const cognition: CognitionGatePort = {
-      decide: async () => ({ allow: true, mode: 'active', sampleToken: 'tok-prod' }),
-      feedback: async () => {},
-    };
-    const recalledByAgent = new Map<string, Map<string, string>>();
-
     const buildProdHandler = (
       store: SessionStore,
       extraInnerDecorators: readonly Decorator<HandlerContext>[] = [],
     ): Handler<HandlerContext> => {
-      const audit = [withAudit((rec) => auditRecords.push(rec), { agentId: 'agent-unit', now: () => 200 })];
-      const memory = [withMemory({ agentId: 'agent-unit', cognition, recalledByAgent })];
-      const base = createBaseHandler([...audit, ...memory]);
+      const audit = [
+        withAudit((rec) => auditRecords.push(rec), { agentId: 'agent-unit', now: () => 200 }),
+      ];
+      const base = createBaseHandler(audit);
       return compose(base, [
         withDurability(store),
         withResource(camp, {
-          cognition,
           clock: () => 200,
           isStopping: () => false,
           registerInFlight: () => () => {},
@@ -752,13 +666,12 @@ describe('独立 Decorator 单元测试', () => {
         withAdmission(store),
         withAuthorization(),
         ...audit,
-        ...memory,
         ...extraInnerDecorators,
         withProgress(() => {}),
       ]);
     };
 
-    // 1. memory:remember 在完整生产链中经 withMemory 注入 cognitionToken，最终通过 call-handler.ts 校验
+    // 记忆按已准入参数调用，生产装配不注入实验训练数据。
     const memCall: CallEffect = {
       type: 'CALL',
       target: MEMORY_REMEMBER_REF,
@@ -773,7 +686,7 @@ describe('独立 Decorator 单元测试', () => {
     });
     expect(memOutcome).toMatchObject({ status: 'completed' });
     expect(rememberInvoke).toHaveBeenCalledWith(
-      { content: 'remember me', kind: 'semantic', cognitionToken: 'tok-prod' },
+      { content: 'remember me', kind: 'semantic' },
       expect.anything(),
     );
 

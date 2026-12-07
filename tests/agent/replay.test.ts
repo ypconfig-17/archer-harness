@@ -65,6 +65,24 @@ async function recorded(drafts: AgentDraft[]) {
 }
 
 describe('Agent 唯一事实折叠', () => {
+  it('历史工具结果中的退役元数据按普通 JSON 事实回放，不依赖原能力实现', async () => {
+    const result = {
+      value: { trace: { content: 'Saved reference.', cognitionToken: 'old-token' } },
+    };
+    const events = await recorded([
+      ...initial,
+      started,
+      turn({
+        type: 'effect.completed',
+        data: { effectId, effectType: 'CALL', result, durationMs: 1, finishedAt: 5 },
+      }),
+    ]);
+    const before = JSON.stringify(events);
+    const restored = replayAgent('agent', events)!;
+    expect(restored.turns.get(turnId)?.effects[0]?.result).toEqual(result);
+    expect(JSON.stringify(events)).toBe(before);
+  });
+
   it('回放不注入默认轮数上限，并保留显式预算', async () => {
     for (const limits of [undefined, { maxInferenceSteps: 3 }]) {
       const drafts = [

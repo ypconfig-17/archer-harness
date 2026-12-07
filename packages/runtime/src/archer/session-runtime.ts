@@ -207,7 +207,7 @@ export class SessionRuntime {
         })),
       transact: (run) => this.enqueueTransaction(run),
     };
-    // 生产仅装配执行与观测边界；实验模型不参与压缩、记忆调用或终态反馈。
+    // 生产装配保持执行与观测职责，领域调用参数只由已准入意图确定。
     const base = createBaseHandler(audit);
     this.agentHandler = compose(base, [
       withDurability(store),

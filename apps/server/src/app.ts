@@ -6,7 +6,6 @@
 
 import type { SkillLibrary } from './skill-library.js';
 import type { RecoveryRecords } from './recovery-records.js';
-import type { CognitionEngine } from '@archer/cognition';
 import { z } from 'zod';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import cors from '@fastify/cors';
@@ -19,7 +18,6 @@ import { registerAgentRoutes } from './routes/agents.js';
 import { registerEventsSseRoute } from './routes/events-sse.js';
 import { registerHealthRoute } from './routes/health.js';
 import { registerMemoryRoutes } from './routes/memory.js';
-import { registerCognitionRoutes } from './routes/cognition.js';
 import { registerSkillRoutes } from './routes/skills.js';
 import { registerWorkspaceGitRoute } from './routes/workspace-git.js';
 import { registerWorkspaceFilesRoute } from './routes/workspace-files.js';
@@ -32,8 +30,6 @@ export interface ServerOptions {
   memoryProviderId?: string;
   /** 启动恢复诊断，不参与会话事实或调度。 */
   recoveryRecords?: RecoveryRecords;
-  /** 独立直觉实验台引擎，不侵入 Agent 主执行链路。 */
-  cognition?: CognitionEngine;
   token?: string;
   logger?: FastifyServerOptions['logger'];
 }
@@ -89,7 +85,6 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.get('/api/providers', { preHandler: auth }, async () => options.archer.camp.providers());
   registerSkillRoutes(app, { archer: options.archer, auth, library: options.skillLibrary });
   registerMemoryRoutes(app, { archer: options.archer, auth, providerId: options.memoryProviderId });
-  registerCognitionRoutes(app, { auth, cognition: options.cognition });
   registerWorkspaceGitRoute(app, { archer: options.archer, auth });
   registerWorkspaceFilesRoute(app, { archer: options.archer, auth });
   registerAgentRoutes(app, { archer: options.archer, auth });

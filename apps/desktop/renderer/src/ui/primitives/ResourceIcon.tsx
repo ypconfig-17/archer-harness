@@ -11,7 +11,7 @@ export function ResourceIcon({
   providerId: string;
   capability?: CapabilityDescriptor;
 }) {
-  if (providerId === 'memory' || providerId === 'cognition') {
+  if (providerId === 'memory') {
     return (
       <span className="resource-artwork-glyph" aria-hidden="true">
         <Icon name="brain" size="md" />

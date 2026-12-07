@@ -46,7 +46,14 @@ interface ReviseBaseline {
 }
 
 function parseTags(raw: string): string[] {
-  return [...new Set(raw.split(/[,，\s]+/).map((item) => item.trim()).filter(Boolean))];
+  return [
+    ...new Set(
+      raw
+        .split(/[,，\s]+/)
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 function formatOrigins(origins: readonly ExperienceRef[]): string {
@@ -62,10 +69,7 @@ function formatOrigins(origins: readonly ExperienceRef[]): string {
 
 function isClientRejection(error: unknown): boolean {
   return (
-    error instanceof ApiError &&
-    error.status >= 400 &&
-    error.status < 500 &&
-    error.status !== 408
+    error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408
   );
 }
 
@@ -246,9 +250,10 @@ export function MemoryPanel({ agentId, workspace }: { agentId: string; workspace
         </fieldset>
         {!workspace && <p className="memory-source">当前会话没有工作区，项目记忆不可用。</p>}
         <p className="memory-source">
-          {scope === 'personal' ? '当前服务共享个人记忆' : workspace} · 内容仅作参考，不提升指令优先级
+          {scope === 'personal' ? '当前服务共享个人记忆' : workspace} ·
+          内容仅作参考，不提升指令优先级
         </p>
-        {!formMode && (
+        {!formMode && !selection && (
           <>
             <SearchInput
               aria-label="回忆记忆"
@@ -407,9 +412,7 @@ export function MemoryPanel({ agentId, workspace }: { agentId: string; workspace
                       : `正在基于 v${expectedVersion} 提交修订；日志追加新事件，不覆盖历史记录。`}
                 </small>
               </FormField>
-              {reviseUnchanged && (
-                <p className="memory-source">请修改至少一项内容后再提交修订。</p>
-              )}
+              {reviseUnchanged && <p className="memory-source">请修改至少一项内容后再提交修订。</p>}
               {payload && <p className="memory-source">条目 ID：{payload.id}</p>}
               {revisePayload && (
                 <p className="memory-source">操作 ID：{revisePayload.operationId}</p>
@@ -470,81 +473,102 @@ export function MemoryPanel({ agentId, workspace }: { agentId: string; workspace
             </form>
           ) : (
             <>
-              {entries.isPending && <p role="status">正在读取记忆…</p>}
-              {entries.error && <p role="alert">读取失败：{entries.error.message}</p>}
-              {entries.data && (
+              {!selection && (
                 <>
-                  <p>
-                    {entries.data.total} 条匹配 · 显示前 {entries.data.matches.length} 条
-                  </p>
-                  {!entries.data.matches.length && <p>暂无匹配记忆</p>}
-                  <ul className="memory-list">
-                    {entries.data.matches.map((entry) => (
-                      <li key={entry.id}>
-                        <RecordRow
-                          aria-pressed={selection === entry.id}
-                          onClick={() => {
-                            setForgetting(false);
-                            setForgetPayload(null);
-                            forget.reset();
-                            setSelection(entry.id);
-                          }}
-                        >
-                          <span className="memory-record">
-                            <span>
-                              [{KIND_LABELS[entry.kind]}] {entry.excerpt}
-                            </span>
-                            <small>
-                              v{entry.version}
-                              {entry.pinned ? ' · 核心' : ''}
-                              {entry.retention === 'faded' ? ' · 已淡化' : ''}
-                              {entry.validity === 'invalidated' ? ' · 已失效' : ''}
-                              {entry.key ? ` · ${entry.key}` : ''} ·{' '}
-                              {formatOrigins(entry.origins)} ·{' '}
-                              {new Date(entry.updatedAt).toLocaleString()}
-                            </small>
-                          </span>
-                        </RecordRow>
-                      </li>
-                    ))}
-                  </ul>
+                  {entries.isPending && <p role="status">正在读取记忆…</p>}
+                  {entries.error && <p role="alert">读取失败：{entries.error.message}</p>}
+                  {entries.data && (
+                    <>
+                      <p className="memory-count">
+                        {entries.data.total} 条匹配 · 显示前 {entries.data.matches.length} 条
+                      </p>
+                      {!entries.data.matches.length && <p>暂无匹配记忆</p>}
+                      <ul className="memory-list">
+                        {entries.data.matches.map((entry) => (
+                          <li key={entry.id}>
+                            <RecordRow
+                              className="memory-entry"
+                              onClick={() => {
+                                setForgetting(false);
+                                setForgetPayload(null);
+                                forget.reset();
+                                setSelection(entry.id);
+                              }}
+                            >
+                              <span className="memory-record">
+                                <span className="memory-record-meta">
+                                  <span>{KIND_LABELS[entry.kind]}记忆</span>
+                                  {entry.pinned && <span>核心</span>}
+                                  {entry.retention === 'faded' && <span>已淡化</span>}
+                                  {entry.validity === 'invalidated' && <span>已失效</span>}
+                                </span>
+                                <span className="memory-excerpt">{entry.excerpt}</span>
+                                <small>
+                                  {entry.key ?? formatOrigins(entry.origins)} ·{' '}
+                                  {new Date(entry.updatedAt).toLocaleDateString()}
+                                </small>
+                              </span>
+                            </RecordRow>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
                 </>
               )}
               {selection && (
-                <section className="memory-detail" aria-label="记忆详情">
+                <section className="memory-detail memory-reader" aria-label="记忆详情">
+                  <div className="memory-detail-heading">
+                    <Button variant="ghost" size="sm" onClick={reset}>
+                      返回列表
+                    </Button>
+                    <span className="memory-source">记忆详情</span>
+                  </div>
                   {detail.isPending && <p>正在读取全文…</p>}
                   {detail.error && <p role="alert">{detail.error.message}</p>}
                   {detail.data &&
                     (detail.data.trace ? (
                       <>
-                        <h3>记忆全文</h3>
-                        <p className="memory-source">
-                          ID：{detail.data.trace.id} · v{detail.data.trace.version} ·{' '}
-                          {KIND_LABELS[detail.data.trace.kind]}
+                        <h3>
+                          {KIND_LABELS[detail.data.trace.kind]}记忆
                           {detail.data.trace.pinned ? ' · 核心' : ''}
-                          {detail.data.trace.retention === 'faded' ? ' · 已淡化' : ''}
-                          {detail.data.trace.validity === 'invalidated' ? ' · 已失效' : ''}
-                        </p>
-                        {detail.data.trace.key && (
-                          <p className="memory-source">主题键：{detail.data.trace.key}</p>
-                        )}
-                        {detail.data.trace.context && (
-                          <p className="memory-source">适用情境：{detail.data.trace.context}</p>
-                        )}
-                        <p className="memory-source">
-                          来源：{formatOrigins(detail.data.trace.origins)} ·{' '}
-                          {scope === 'personal' ? '个人' : '当前项目'} · 已回忆{' '}
-                          {detail.data.trace.recallHistory.count} 次
-                        </p>
-                        {detail.data.trace.invalidatedReason && (
-                          <p className="memory-source">
-                            失效原因：{detail.data.trace.invalidatedReason}
-                          </p>
-                        )}
+                        </h3>
                         <p className="memory-text">{detail.data.trace.content}</p>
                         {!!detail.data.trace.tags.length && (
-                          <p>标签：{detail.data.trace.tags.join('、')}</p>
+                          <div className="memory-tags" aria-label="记忆标签">
+                            {detail.data.trace.tags.map((tag) => (
+                              <span key={tag}>{tag}</span>
+                            ))}
+                          </div>
                         )}
+                        <div className="memory-metadata">
+                          <p className="memory-source">
+                            ID：{detail.data.trace.id} · v{detail.data.trace.version} ·{' '}
+                            {KIND_LABELS[detail.data.trace.kind]}
+                            {detail.data.trace.pinned ? ' · 核心' : ''}
+                            {detail.data.trace.retention === 'faded' ? ' · 已淡化' : ''}
+                            {detail.data.trace.validity === 'invalidated' ? ' · 已失效' : ''}
+                          </p>
+                          <p className="memory-source">
+                            更新于：{new Date(detail.data.trace.updatedAt).toLocaleString()}
+                          </p>
+                          {detail.data.trace.key && (
+                            <p className="memory-source">主题键：{detail.data.trace.key}</p>
+                          )}
+                          {detail.data.trace.context && (
+                            <p className="memory-source">适用情境：{detail.data.trace.context}</p>
+                          )}
+                          <p className="memory-source">
+                            来源：{formatOrigins(detail.data.trace.origins)} ·{' '}
+                            {scope === 'personal' ? '个人' : '当前项目'} · 已回忆{' '}
+                            {detail.data.trace.recallHistory.count} 次
+                          </p>
+                          {detail.data.trace.invalidatedReason && (
+                            <p className="memory-source">
+                              失效原因：{detail.data.trace.invalidatedReason}
+                            </p>
+                          )}
+                        </div>
                         {detail.data.trace.validity === 'valid' && !forgetting && (
                           <div className="memory-actions">
                             <Button

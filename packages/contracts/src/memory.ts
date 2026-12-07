@@ -44,8 +44,6 @@ export const MemoryRememberSchema = z.strictObject({
   origins: z.array(ExperienceRefSchema).max(16).default([]),
   context: z.string().min(1).max(512).optional(),
   pinned: z.boolean().default(false),
-  /** 仅用于控制平面延迟训练的内部透传令牌，严禁暴露给模型工具 Schema 或上下文。 */
-  cognitionToken: z.string().min(1).max(16_384).nullable().optional(),
 });
 export type MemoryRemember = z.infer<typeof MemoryRememberSchema>;
 export type MemoryRememberInput = z.input<typeof MemoryRememberSchema>;
@@ -103,8 +101,6 @@ export interface MemoryTrace {
   recallHistory: RecallStatistics;
   createdAt: number;
   updatedAt: number;
-  /** 控制平面内部透传的样本令牌，严禁注入模型上下文。 */
-  cognitionToken?: string | null;
 }
 
 export interface MemoryMatch {

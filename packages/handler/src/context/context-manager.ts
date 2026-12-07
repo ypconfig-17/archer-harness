@@ -24,12 +24,6 @@ import {
 import { executionReference } from './execution-reference.js';
 import type { HandlerContext } from '../types.js';
 import { boundToolResults } from './tool-result-window.js';
-import {
-  evaluateCompactionGate,
-  recordPendingCompaction,
-  settleCompactionFeedback,
-} from './compaction-gate.js';
-
 const MAX_COMPACTIONS = 4;
 const MAX_PASSES = 16;
 const RECOVERABLE_COMPACTION_ERRORS = new Set([
@@ -255,8 +249,6 @@ export async function manageContext(
   }
 
   let summary = context.compactions.at(-1);
-  // 推理前先尝试结算上一次压缩的 2 步观测反馈（best-effort，不阻塞主流程）。
-  await settleCompactionFeedback(effect, context);
   let prepared = buildPreparedEffect(effect, context, references, summary);
   const initialWindow = measureWindow(prepared, context.inference);
   if (!initialWindow) return { request: prepared };
@@ -356,20 +348,6 @@ export async function manageContext(
         continue;
       }
 
-      // 咨询认知门控：以 ContextProfile 的选择结果（true）作为 fallbackAllow；
-      // 若尚未超过物理输入上限且门控拒绝，则跳过本次压缩；已超物理上限时强制保底防止窗口溢出。
-      const gateDecision = await evaluateCompactionGate({
-        effect,
-        context,
-        metrics,
-        fallbackAllow: true,
-      });
-      if (!gateDecision.allow && metrics.estimatedInputTokens <= metrics.inputLimit) {
-        blocked.add(step.id);
-        continue;
-      }
-
-      const previousCoveredCount = summary?.coveredMessageCount ?? 0;
       const outcome = await applyCompactStep({
         effect,
         prepared,
@@ -394,14 +372,6 @@ export async function manageContext(
         continue;
       }
 
-      recordPendingCompaction({
-        cognition: context.cognition,
-        agentId: context.agentId,
-        sampleToken: gateDecision.sampleToken,
-        effect,
-        previousCoveredCount,
-        nextCoveredCount: outcome.summary.coveredMessageCount,
-      });
       summary = outcome.summary;
       prepared = outcome.prepared;
       applied.push(outcome.recorded);

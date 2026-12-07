@@ -76,7 +76,6 @@ async function invokeTarget(
 /**
  * 最内层不可绕过的请求校验关口：
  * 即使中间的 Decorator 改写了 input，实际执行前仍必须通过目标、交互、Shell 与 Schema 校验。
- * memory:remember 内部透传的 cognitionToken 在校验业务 Schema 时自动剥离，避免向模型暴露。
  */
 function guardInnerCall(effect: CallEffect, context: HandlerContext): SessionEffectOutcome | null {
   const admitted = context.admittedEffect;
@@ -91,18 +90,6 @@ function guardInnerCall(effect: CallEffect, context: HandlerContext): SessionEff
       status: 'failed',
       error: { code: 'PERMISSION_DENIED', message: 'Approved call parameters were tampered.' },
     };
-  }
-  if (
-    effect.target.providerId === 'memory' &&
-    effect.target.capabilityId === 'remember' &&
-    effect.input !== null &&
-    typeof effect.input === 'object' &&
-    !Array.isArray(effect.input) &&
-    'cognitionToken' in effect.input
-  ) {
-    const { cognitionToken: _omit, ...sanitized } = effect.input;
-    void _omit;
-    return authorizeEffect({ ...effect, input: sanitized }, context);
   }
   return authorizeEffect(effect, context);
 }

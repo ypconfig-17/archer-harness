@@ -28,7 +28,6 @@ import { SettingRow, type SettingsEditorState } from './SettingsControls';
 import { ContextManagement } from './ContextManagement';
 import { ModelSettingsEditor } from './ModelSettingsEditor';
 import { ProviderBrowser } from './ProviderBrowser';
-import { IntuitionLab } from './IntuitionLab';
 import { useHealth } from '../../hooks/use-runtime';
 import {
   usePreferences,
@@ -98,14 +97,6 @@ const SECTIONS: readonly {
     group: '模型与执行',
     scope: '当前应用 · 只读',
     description: '查看已接入的能力来源、用途与契约声明。',
-  },
-  {
-    key: 'intuition',
-    label: '直觉实验台',
-    icon: 'brain',
-    group: '模型与执行',
-    scope: '本机实验 · 独立沙盒',
-    description: '独立测试 Intuition 神经网络预测、在线学习与硬件资源观测。',
   },
   {
     key: 'sessions',
@@ -339,7 +330,6 @@ export function Settings({
                 )}
                 {section === 'shortcuts' && <ShortcutReference />}
                 {section === 'providers' && <ProviderBrowser />}
-                {section === 'intuition' && <IntuitionLab />}
                 {section === 'sessions' && <SessionManager onLeave={requestExit} />}
                 {section === 'projects' && (
                   <ProjectManager

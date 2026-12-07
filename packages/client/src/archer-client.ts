@@ -14,19 +14,6 @@ import type {
   MemoryRememberInput,
   MemoryRememberResult,
   MemoryRevise,
-  CognitionBenchmarkRequest,
-  CognitionDecideRequest,
-  CognitionDecision,
-  CognitionFeedbackInput,
-  CognitionFeedbackReceipt,
-  CognitionGateFreezeRequest,
-  CognitionGateResetRequest,
-  CognitionLabState,
-  CognitionReport,
-  CognitionSurfaceProbeRequest,
-  CognitionSurfaceProbeResult,
-  CognitionTextInput,
-  CognitionTextInspectResult,
   ModelSettings,
   ModelSettingsUpdate,
   Agent,
@@ -134,67 +121,6 @@ export class ArcherClient implements AgentManager {
         body: JSON.stringify({ ...input, scope }),
       },
     );
-  }
-
-  getCognitionState(): Promise<CognitionLabState> {
-    return this.http.request('/api/cognition/state');
-  }
-
-  decideCognition(input: CognitionDecideRequest): Promise<CognitionDecision> {
-    return this.http.request('/api/cognition/decide', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  }
-
-  feedbackCognition(input: CognitionFeedbackInput): Promise<CognitionFeedbackReceipt> {
-    return this.http.request('/api/cognition/feedback', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  }
-
-  benchmarkCognitionGate(input: CognitionBenchmarkRequest): Promise<CognitionReport> {
-    return this.http.request('/api/cognition/benchmark', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  }
-
-  reportCognition(): Promise<CognitionReport> {
-    return this.http.request('/api/cognition/report', {
-      method: 'POST',
-    });
-  }
-
-  resetCognitionGate(input: CognitionGateResetRequest): Promise<CognitionLabState> {
-    return this.http.request('/api/cognition/reset', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  }
-
-  freezeCognitionGate(input: CognitionGateFreezeRequest): Promise<CognitionLabState> {
-    return this.http.request('/api/cognition/freeze', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  }
-
-  probeCognitionSurface(
-    input: CognitionSurfaceProbeRequest,
-  ): Promise<CognitionSurfaceProbeResult> {
-    return this.http.request('/api/cognition/surface', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  }
-
-  inspectCognitionText(input?: CognitionTextInput): Promise<CognitionTextInspectResult> {
-    return this.http.request('/api/cognition/inspect-text', {
-      method: 'POST',
-      body: JSON.stringify(input ?? {}),
-    });
   }
 
   skillLibrary(): Promise<{ canAdd: boolean }> {

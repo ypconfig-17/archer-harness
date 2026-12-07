@@ -25,7 +25,6 @@ import type {
   AgentJournal,
   InferencePrepare,
   PrepareMetadata,
-  CognitionCapability,
 } from '@archer/contracts';
 export type {
   Camp,
@@ -124,13 +123,6 @@ export const INFERENCE_PREPARE = contract<InferencePrepare, PrepareMetadata>(
     })
     .strict(),
   ['prepare'],
-);
-
-export const COGNITION = contract<CognitionCapability, { description: string; backend: string }>(
-  'archer.cognition@1',
-  z.object({ description: z.string().min(1), backend: z.string().min(1) }).strict(),
-  ['decide', 'feedback', 'snapshots'],
-  ['closeSession'],
 );
 
 /** 校验可序列化元数据，并将进程内实现单独交给 Camp。 */

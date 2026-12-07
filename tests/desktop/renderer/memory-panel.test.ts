@@ -261,31 +261,40 @@ it('支持类型筛选、显示已失效开关，以及在详情区修订与遗�
   const row = [...host.querySelectorAll('.memory-list button')][0] as HTMLButtonElement;
   await act(async () => row.click());
   await flush();
+  expect(host.querySelector('.memory-list')).toBeNull();
+  expect(host.querySelector('[aria-label="回忆记忆"]')).toBeNull();
+  expect(host.querySelector('.memory-text')?.textContent).toBe('采用 JWT');
+  await click('返回列表');
+  expect(host.querySelector('.memory-list')).not.toBeNull();
+  await act(async () => (host.querySelector('.memory-list button') as HTMLButtonElement).click());
+  await flush();
   expect(host.textContent).toContain('主题键：auth.strategy');
   expect(host.textContent).toContain('已回忆 2 次');
 
   // 点击修订记忆并模拟失败后重试，验证复用同一个 operationId。
   await click('修订记忆');
-  vi.mocked(client.reviseMemory).mockRejectedValueOnce(new Error('网络抖动')).mockResolvedValueOnce({
-    namespace: 'test',
-    applied: true,
-    trace: {
-      id: 'dec-1',
-      seq: 2,
-      version: 2,
-      kind: 'semantic',
-      key: 'auth.strategy',
-      pinned: true,
-      content: '采用 Session',
-      tags: ['auth'],
-      origins: [{ type: 'agent', agentId: 'a' }],
-      validity: 'valid',
-      retention: 'active',
-      recallHistory: { count: 2 },
-      createdAt: 1,
-      updatedAt: 2,
-    },
-  });
+  vi.mocked(client.reviseMemory)
+    .mockRejectedValueOnce(new Error('网络抖动'))
+    .mockResolvedValueOnce({
+      namespace: 'test',
+      applied: true,
+      trace: {
+        id: 'dec-1',
+        seq: 2,
+        version: 2,
+        kind: 'semantic',
+        key: 'auth.strategy',
+        pinned: true,
+        content: '采用 Session',
+        tags: ['auth'],
+        origins: [{ type: 'agent', agentId: 'a' }],
+        validity: 'valid',
+        retention: 'active',
+        recallHistory: { count: 2 },
+        createdAt: 1,
+        updatedAt: 2,
+      },
+    });
   const textarea = host.querySelector('textarea')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(

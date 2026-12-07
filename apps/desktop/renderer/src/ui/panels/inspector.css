@@ -917,3 +917,77 @@
   font: var(--type-caption);
   color: var(--muted);
 }
+
+/* 记忆摘要是多行阅读入口，解除公共单行按钮的高度限制，避免全文与元数据重叠。 */
+.memory-list .memory-entry {
+  width: 100%;
+  height: auto;
+  justify-content: flex-start;
+  padding: var(--space-3) var(--space-2);
+  white-space: normal;
+}
+.memory-list > li + li {
+  border-top: 1px solid var(--border-soft);
+}
+.memory-record {
+  width: 100%;
+  gap: var(--space-2);
+}
+.memory-record-meta,
+.memory-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--muted);
+  font: var(--type-caption);
+}
+.memory-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font: var(--type-ui);
+}
+.memory-record small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.memory-toolbar .memory-source,
+.memory-content .memory-source,
+.memory-content .memory-count {
+  color: var(--muted);
+  font: var(--type-caption);
+}
+.memory-scope .segmented-control {
+  width: fit-content;
+}
+.memory-reader {
+  border-top: 0;
+  padding-top: 0;
+  gap: var(--space-4);
+}
+.memory-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.memory-reader h3 {
+  font: var(--type-dialog-title);
+}
+.memory-content .memory-text {
+  font: var(--type-body);
+}
+.memory-metadata {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-top: 1px solid var(--border-soft);
+  padding-top: var(--space-3);
+}
+.memory-tags span {
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-subtle);
+  border-radius: var(--radius-small);
+}

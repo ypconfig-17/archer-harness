@@ -11,9 +11,7 @@ import type {
   FileAccess,
   InferEffect,
   Inference,
-  JsonValue,
   KernelError,
-  Preparation,
   Workspace,
 } from '@archer/contracts';
 import { ArcherError, assertJsonValue, freezeSnapshot, validateInput } from '@archer/contracts';
@@ -22,11 +20,9 @@ import {
   type AgentOperation,
   type Decorator,
   type HandlerOutcome,
-  type SessionState,
 } from '@archer/agent';
 import { INFERENCE, INFERENCE_PREPARE } from '@archer/camp';
 import { resolveCall } from '../call/targets.js';
-import type { CognitionGatePort } from '../context/compaction-gate.js';
 import { committedHistory } from '../context/history.js';
 import type { EffectTarget, HandlerContext } from '../types.js';
 
@@ -35,14 +31,7 @@ interface Preflight extends EffectTarget {
 }
 
 export interface ResourceEnv {
-  readonly cognition?: CognitionGatePort;
   readonly openFiles?: (workspace: Workspace, signal: AbortSignal) => FileAccess;
-  readonly onPrepared?: (params: {
-    readonly request: Preparation;
-    readonly value: JsonValue;
-    readonly state: SessionState;
-    readonly signal: AbortSignal;
-  }) => Promise<void>;
   readonly clock: () => number;
   readonly isStopping: () => boolean;
   readonly registerInFlight: (controller: AbortController) => () => void;
@@ -183,13 +172,14 @@ export function withResource(camp: Camp, env: ResourceEnv): Decorator<HandlerCon
       const scopedContext: HandlerContext = {
         ...(context ?? {}),
         ...(historySnap ? { history: historySnap.history, executionFacts: historySnap.facts } : {}),
-        ...(env.cognition ? { cognition: env.cognition } : {}),
         agentId: state?.agentId ?? context?.agentId ?? '',
         turnId: operation.turnId,
         effectId: operation.id,
         tokenBudget: turn?.limits.tokenBudget ?? context?.tokenBudget,
         inferenceHistory:
-          turn?.effects.flatMap((item) => item.inferenceRequests) ?? context?.inferenceHistory ?? [],
+          turn?.effects.flatMap((item) => item.inferenceRequests) ??
+          context?.inferenceHistory ??
+          [],
         effectRequests: existing?.inferenceRequests ?? context?.effectRequests ?? [],
         compactions: state?.compactions ?? context?.compactions ?? [],
         executeInference:
@@ -251,9 +241,6 @@ export function withResource(camp: Camp, env: ResourceEnv): Decorator<HandlerCon
           });
           assertActive();
           assertJsonValue(value, 'Preparation result');
-          if (env.onPrepared && state) {
-            await env.onPrepared({ request, value, state, signal: controller.signal });
-          }
           return freezeSnapshot(value);
         },
         target: guardTarget(preflight),
@@ -283,7 +270,6 @@ export function withResource(camp: Camp, env: ResourceEnv): Decorator<HandlerCon
   return (next) => ({
     infer: (operation, context) =>
       withScope(operation, context, (ctx) => next.infer(operation, ctx)),
-    call: (operation, context) =>
-      withScope(operation, context, (ctx) => next.call(operation, ctx)),
+    call: (operation, context) => withScope(operation, context, (ctx) => next.call(operation, ctx)),
   });
 }

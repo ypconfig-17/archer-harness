@@ -14,8 +14,7 @@ import type {
 } from '@archer/contracts';
 import { ArcherError, isJsonValue } from '@archer/contracts';
 import type { SessionAgentPolicy, SessionState, SessionTurn } from '@archer/agent';
-import type { CognitionGatePort, EffectExecutionRecord } from '@archer/handler';
-import type { MemoryCognitionTracker } from '../cognition/memory-cognition-tracker.js';
+import type { EffectExecutionRecord } from '@archer/handler';
 
 export const SUSPEND_TTL_MS = 24 * 60 * 60 * 1000;
 export const TERMINAL_TURN_FACTS = new Set(['turn.completed', 'turn.failed', 'turn.cancelled']);
@@ -47,10 +46,6 @@ export interface SessionRuntimeOptions {
   onError: (error: ArcherError) => void;
   /** 执行层观测回调；不得写入事件日志 */
   onEffectExecuted?: (record: EffectExecutionRecord) => void;
-  /** 认知门控端口；不挂载时 Handler 自动静默降级 */
-  cognition?: CognitionGatePort;
-  /** 记忆写入门控与召回反馈跟踪器 */
-  memoryCognition?: MemoryCognitionTracker;
 }
 
 /** 终态 Turn 对应的公开错误；非终态返回 null */

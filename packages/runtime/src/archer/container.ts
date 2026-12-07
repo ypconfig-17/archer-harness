@@ -11,8 +11,6 @@ import type {
 import { ArcherError } from '@archer/contracts';
 import { openDependency, type ResolvedDependency } from './dependencies.js';
 import { AgentRegistry } from './agents.js';
-import { CognitionGateService } from '../cognition/cognition-gate-service.js';
-import { MemoryCognitionTracker } from '../cognition/memory-cognition-tracker.js';
 import {
   createArcherContext,
   ARCHER_CLOCK,
@@ -97,20 +95,6 @@ class ArcherEngine implements Archer {
         clock: this.options.clock,
         configure: this.options.configureContext,
       });
-      const cognition = new CognitionGateService({
-        camp: this.camp,
-        onError: (error, context) => {
-          this.reportError(
-            error instanceof ArcherError
-              ? error
-              : new ArcherError(
-                  'INTERNAL',
-                  `认知门控 ${context.gateId}.${context.operation} 异常：${String(error)}`,
-                ),
-          );
-        },
-      });
-      const memoryCognition = new MemoryCognitionTracker({ cognition });
       this.registry.attach({
         journal: this.applicationContext.resolve(ARCHER_JOURNAL),
         camp: this.camp,
@@ -119,8 +103,6 @@ class ArcherEngine implements Archer {
         clock: this.applicationContext.resolve(ARCHER_CLOCK),
         onError: this.reportError,
         onEffectExecuted: this.options.onEffectExecuted,
-        cognition,
-        memoryCognition,
       });
       await this.registry.load();
       this.registry.activateAll();

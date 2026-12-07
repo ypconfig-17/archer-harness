@@ -20,7 +20,7 @@ flowchart TD
   M --> H["withHumanInteraction · 人工/Shell 审批挂起"]
   H --> AD["withAdmission · 版本重验与开始提交"]
   AD --> AU["withAuthorization · 授权与防篡改校验"]
-  AU --> EX["withAudit / withMemory / withProgress · 扩展观测"]
+  AU --> EX["withAudit / withProgress · 扩展观测"]
   EX --> B["Base Handler · 真实 I/O 执行"]
   B --> D
   D -->|已有确定结果| A
@@ -102,13 +102,3 @@ Server 默认在 `createCamp` 中装配 `createSubagentProvider`（桌面端「�
 - **延迟引用**：`SubagentProviderOptions.camp` 支持 `Camp | (() => Camp)`，在工具 `invoke` 时解析父容器，避免宿主装配时的循环代理代码。
 - **隔离边界**：默认通过 `scopeCamp` 裁剪为只读且非人工交互的 Tool，工作区降为只读，自动禁止递归调用 `${providerId}:delegate`，禁用 Shell（`allowShell: false`），单次最多 12 步推理，并使用独立内存日志（不污染父会话日志）。
 - **验证方法**：`tests/archer/subagent.test.ts` 与 `tests/camp/scope.test.ts` 验证只读能力裁剪、防递归屏蔽与父子日志隔离；`pnpm typecheck` 验证全仓构建与类型检查。
-
-## 认知门控服务（CognitionGateService）
-
-Runtime 通过 `CognitionGateService` 实现 `CognitionGatePort`，经 `HandlerContext.cognition` 注入 `@archer/handler`。门控用于推理上下文整理和记忆写入。
-
-- **动态解析与热刷新兼容**：每次 `decide` / `feedback` 均在 `camp.acquire()` 保护期内动态查询 `COGNITION` (`archer.cognition@1`)，天然兼容 `camp.refreshProvider('cognition')` 热刷新与借用排空。仅单候选时可省略 `ref`；多候选且未显式指定 `ref` 时拒绝按扫描顺序猜测，显式上报错误并降级为 `fallback`。Server 入口已将共享 `CognitionEngine` 通过 `cognitionProvider` 挂载进 `Camp`。
-- **路由与静默降级**：支持 `auto` / `shadow` / `fallback` 策略。`sampleCount < warmupSamples`（默认 40）或 `mode === 'shadow'` 时对外返回 `fallbackAllow` 但保留 `sampleToken`；未挂载 `cognitionProvider` 或内部异常时静默回落 `fallbackAllow`（`source: 'fallback'`），绝不阻塞主循环。
-- **观测隔离**：决策、反馈与错误观测通过 `node:diagnostics_channel`（`archer:cognition`）发布，绝不写入 `AgentJournal`。
-- **记忆写入门控与延迟反馈（`memory.write`）**：`MemoryCognitionTracker` 通过 `withMemory`拦截 `memory:remember`（按 `CapabilityRef` 识别），拒绝时返回 `skipped` 成功回执，放行时将 `sampleToken` 内部注入持久化，并在模型 `CALL` 返回及 `INFERENCE_PREPARE` 注入上下文中严格剥离 `cognitionToken`；后续会话召回该记忆后，宿主侧读取内部 `cognitionToken`，若当轮触发 `forget`/`revise` 则上报负反馈 `0`，若无错完成 Turn 则上报正反馈 `1`。
-- **验证方法**：`tests/runtime/cognition-gate.test.ts` 与 `tests/runtime/memory-cognition-gate.test.ts` 验证降级、多候选显式 `ref`、`memory.write` 拦截隔离及 `camp.refreshProvider('cognition')` 热刷新延迟训练闭环。

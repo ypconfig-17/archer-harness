@@ -114,3 +114,23 @@ it('持久化中无效或冒用内置标识的配置被丢弃，生效项回退�
     tokenBudget: null,
   });
 });
+
+it('退役的本机设置字段不影响外观、推理偏好或设置入口恢复', async () => {
+  saved.set(
+    'archer-preferences',
+    JSON.stringify({
+      version: 0,
+      state: {
+        settingsSection: 'intuition',
+        cognition: { enabled: true },
+        fontSize: 'large',
+        reasoningByModel: { model: 'high' },
+      },
+    }),
+  );
+  const current = (await preferences()).getState();
+  expect(current.settingsSection).toBe('general');
+  expect(current.fontSize).toBe('large');
+  expect(current.reasoningByModel).toEqual({ model: 'high' });
+  expect(current).not.toHaveProperty('cognition');
+});

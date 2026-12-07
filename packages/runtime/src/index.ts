@@ -13,5 +13,3 @@ export * from './context/context.js';
 export * from './context/application-context.js';
 
 export { compileModelTools } from './prompt/model-tools.js';
-export * from './cognition/cognition-gate-service.js';
-export * from './cognition/memory-cognition-tracker.js';
