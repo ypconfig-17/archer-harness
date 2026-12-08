@@ -142,12 +142,30 @@ export function operationSummary(entry: EffectEntry): {
     return { title: '执行命令', target: payload.command, detail: string(payload.cwd) };
   const name = effect.target.capabilityId;
   if (name === 'delegate') {
-    const task = string(payload.task) ?? capabilityLabel(effect.target);
+    const tasksRaw = Array.isArray(payload.tasks) ? payload.tasks : [];
+    const firstTask = tasksRaw.length > 0 ? string(record(tasksRaw[0]).task) : undefined;
+    const task =
+      tasksRaw.length > 1
+        ? `${tasksRaw.length} 个并发子任务`
+        : (firstTask ?? string(payload.task) ?? capabilityLabel(effect.target));
     const completedValue =
       entry.end?.type === 'effect.completed' && entry.end.data.effectType === 'CALL'
         ? record(entry.end.data.result.value)
         : {};
-    // 成功结果和失败事实共用统计投影；父调用状态仍由原始结束事实决定。
+    const results = Array.isArray(completedValue.results) ? completedValue.results : [];
+    if (results.length > 0) {
+      const okCount = results.filter((item) => record(item).status === 'completed').length;
+      const failCount = results.length - okCount;
+      const details: string[] = [];
+      if (okCount > 0) details.push(`${okCount} 个已完成`);
+      if (failCount > 0) details.push(`${failCount} 个未完成或失败`);
+      return {
+        title: '子 Agent 任务',
+        target: task,
+        ...(details.length ? { detail: details.join(' · ') } : {}),
+      };
+    }
+    // 兼容旧日志单任务统计投影
     const failedDetails =
       entry.end?.type === 'effect.failed' ? record(entry.end.data.error.details) : {};
     const result = entry.end?.type === 'effect.failed' ? failedDetails : completedValue;

@@ -86,6 +86,17 @@
 
 对话工具活动与活动页不各自保存一份工具结果。`InvocationRow` 共用 `operationDisplay / operationState` 投影，详情统一由 `EventPanel` 根据选中身份解析当前已加载事实，显示同一输入、输出和指标。跨入口定位清除搜索并切回调用视图、解除类型筛选；关闭详情清除宿主选择，切换 Agent 也清除选择。详情读取范围仍受已加载事件窗口限制，不补造缺失记录，不触发工具重执行。
 
+## 子 Agent 任务列表
+
+`subagent_delegate` 的每次调用投影为 `apps/desktop/renderer/src/ui/workspace/SubagentList.tsx` 的紧凑任务列表，不落入通用工具卡。列表头显示「子 Agent」与真实任务计数；每个 `tasks[i]` 一行，首行是状态图标、必填 `title`（缺失时回退到 `task` 摘要）与右对齐耗时，第二行是当前活动，如「正在分析与推理」「查看文件 路径」。折叠箭头与耗时同处右边界，默认全部折叠。
+
+- 状态只来自父 CALL 事实与子 Agent 已提交事件；按 `requestId`（`${effectId}:${index}`，旧日志为 `effectId`）关联子会话，通过有界重查处理迟到创建，并在子 Turn 终态或 Agent 移除后释放 SSE 订阅。
+- 展开后显示完整 Prompt、会话标识与统计，并复用 `EventTimeline(compact)` 渲染子 Agent 已提交过程；已关联但暂无事件时明确显示等待文案，不虚构进度。
+- 未创建子 Agent 的参数校验/派发失败合并为一条「派发失败」摘要，默认折叠，不计入真实任务数。
+- 主题色、字号与间距全部取 `design-tokens.css`；标题使用阅读墨色与活动标题字重，活动行使用弱文字色。
+
+验证运行 `pnpm --filter @archer/desktop typecheck` 与 `pnpm exec vitest run tests/desktop/renderer/subagent-timeline.test.ts`，覆盖 title 回退、三任务并发行、计数、默认折叠、展开复用子时间线、迟到关联、SSE 终止释放与派发失败收拢。
+
 ## 公开反馈与空正文
 
 过程正文只展示模型实际返回的公开 content；reasoning、工具调用与计划声明均不等于公开反馈，不能由 Renderer 将它们转换成模型答复。计划或工具调用已经能说明当前步骤时，系统提示要求直接执行、不写开场白；只有关键发现、阻塞或明显改方向时，才在正文中补一句简短进展，同次调用请求工具时也写在该正文里。普通调用不逐条播报。

@@ -28,7 +28,7 @@ describe('Phase 2 执行上下文与输入来源', () => {
     let step = 0;
 
     const inference: Inference = {
-      infer: async (effect) => {
+      infer: async (_effect) => {
         step += 1;
         if (step === 1) {
           return {

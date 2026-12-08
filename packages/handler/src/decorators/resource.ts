@@ -32,7 +32,10 @@ interface Preflight extends EffectTarget {
 
 export interface ResourceEnv {
   readonly delegate?: (
-    input: Pick<import('@archer/contracts').DelegateInput, 'input' | 'scope' | 'instructions'>,
+    request: {
+      readonly tasks: readonly import('@archer/contracts').DelegateTaskRequest[];
+      readonly legacySingle?: boolean;
+    },
     parent: import('@archer/contracts').DelegateInput['parent'],
     signal: AbortSignal,
     recovery: boolean,
@@ -76,13 +79,17 @@ export function withResource(camp: Camp, env: ResourceEnv): Decorator<HandlerCon
         if (effect.type === 'CALL') {
           const target = resolveCall(camp, effect);
           preflight = { ...target, release: camp.acquire() };
-          try {
-            validateInput(preflight.metadata.inputSchema, effect.input);
-          } catch (error) {
-            preflightError = {
-              code: 'PROVIDER_ERROR',
-              message: error instanceof Error ? error.message : String(error),
-            };
+          // 观察恢复沿用已提交的历史参数，不能按当前 Schema 重新裁决原意图；
+          // 旧参数的解释由目标能力的 recover 负责，新调用的参数仍在下方严格校验。
+          if (!context?.recovering) {
+            try {
+              validateInput(preflight.metadata.inputSchema, effect.input);
+            } catch (error) {
+              preflightError = {
+                code: 'PROVIDER_ERROR',
+                message: error instanceof Error ? error.message : String(error),
+              };
+            }
           }
         } else if (effect.type === 'CALL_BATCH') {
           batchTargets = [];
