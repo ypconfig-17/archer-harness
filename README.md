@@ -96,6 +96,12 @@ Provider 支持显式刷新，正在执行的调用保持原引用，旧资源�
 
 ![Archer 会话：任务回复、工具操作与后续输入](showcase/images/desktop-session.jpg)
 
+### 并发子 Agent 协作
+
+通过 `subagent_delegate` 批量派发多个隔离的子 Agent 并发执行独立子任务，在父会话时间线中实时查看各子任务的推理状态与耗时，并在完成后统一汇总结果。子 Agent 继承父级权限与上下文边界，默认不限制推理步数与观察超时，受 `maxDelegatedTurns` 并发名额、可选 `tokenBudget` 与父子取消传播约束。
+
+![Archer 子 Agent：批量派发、实时状态与耗时追踪](showcase/images/desktop-subagent.png)
+
 ### 可检查的上下文
 
 查看每次模型请求的消息、工具声明、参考内容和已报告用量，了解上下文由什么组成、何时进行了整理。面板依据已提交请求与结果展示历史记录。
