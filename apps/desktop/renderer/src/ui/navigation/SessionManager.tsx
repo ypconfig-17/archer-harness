@@ -43,7 +43,9 @@ function folderName(root: string): string {
 
 export function SessionManager({ onLeave }: { onLeave(action: () => void): void }) {
   const agents = useAgents();
-  const snapshots = useAgentStates((agents.data ?? []).map((agent) => agent.id));
+  // 受委托的子 Agent 归属父会话，不在独立会话管理列表中展示。
+  const topLevelAgents = (agents.data ?? []).filter((agent) => agent.owner?.source.kind !== 'agent');
+  const snapshots = useAgentStates(topLevelAgents.map((agent) => agent.id));
   const activeAgentId = useUiStore((state) =>
     state.view.type === 'agent' ? state.view.agentId : null,
   );
@@ -51,7 +53,7 @@ export function SessionManager({ onLeave }: { onLeave(action: () => void): void 
   const [search, setSearch] = useState('');
   const [showRecovery, setShowRecovery] = useState(false);
   const keyword = search.trim().toLowerCase();
-  const sessions: SessionInfo[] = (agents.data ?? [])
+  const sessions: SessionInfo[] = topLevelAgents
     .map((agent, index) => {
       const state = snapshots[index]?.data;
       return {

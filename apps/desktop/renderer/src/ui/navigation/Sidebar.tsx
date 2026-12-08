@@ -35,7 +35,7 @@ import { useSessionRemoval } from './SessionRemoval';
 import { useRenameAgent } from '../../hooks/use-runtime';
 import { RecoveryRecordsPanel } from './RecoveryRecordsPanel';
 import { usePreferences } from '../../store/preferences';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import type { AgentSummary, HealthInfo, Snapshot, TurnStatus } from '@archer/contracts';
 import { client } from '../../lib/api';
@@ -90,8 +90,13 @@ export function Sidebar({
   const closeDrawer = () => setOpenMobile(false);
   const [search, setSearch] = useState('');
   const [showRecovery, setShowRecovery] = useState(false);
+  // 受委托的子 Agent 归属父会话，在父会话 SubagentList 中展示，不作为独立对话出现在左侧边栏。
+  const topLevelAgents = useMemo(
+    () => agents.filter((agent) => agent.owner?.source.kind !== 'agent'),
+    [agents],
+  );
   const snapshots = useQueries({
-    queries: agents.map((agent) => ({
+    queries: topLevelAgents.map((agent) => ({
       queryKey: ['agent', agent.id],
       queryFn: () => client.agentState(agent.id),
       staleTime: 3000,
@@ -99,7 +104,7 @@ export function Sidebar({
   });
   // 最近任务来自服务端事实；不把没有活跃任务推断为已完成。
   const latestTurns = useQueries({
-    queries: agents.map((agent) => ({
+    queries: topLevelAgents.map((agent) => ({
       queryKey: ['sidebar-latest-turn', agent.id, agent.seq],
       queryFn: async () => {
         const session = await client.get(agent.id);
@@ -110,7 +115,7 @@ export function Sidebar({
   });
   const groups = new Map<string, ChatEntry[]>();
   workspaces.forEach((root) => groups.set(root, []));
-  agents.forEach((agent, index) => {
+  topLevelAgents.forEach((agent, index) => {
     const state = snapshots[index]?.data;
     const group = state?.workspace?.cwd ?? '其他会话';
     const message = state?.messages.find(
