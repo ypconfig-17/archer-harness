@@ -4,6 +4,7 @@ import {
   ArcherError,
   type AgentJournal,
   type Archer,
+  type CreateAgentOptions,
   type DelegateInput,
   type ExecutionPolicy,
   type InferEffect,
@@ -11,6 +12,7 @@ import {
   type Provider,
   type ProviderDefinition,
   type InferConfig,
+  type SendOptions,
 } from '@archer/contracts';
 import {
   createCamp,
@@ -36,8 +38,11 @@ async function setup(
     execution?: Partial<ExecutionPolicy>;
     toolDelegates?: boolean;
     child?: (effect: InferEffect) => Promise<InferResult>;
+    parent?: (effect: InferEffect) => Promise<InferResult>;
     model?: InferConfig;
     scope?: DelegateInput['scope'];
+    workspace?: CreateAgentOptions['workspace'];
+    sendOptions?: SendOptions;
     providers?: Array<Provider | ProviderDefinition>;
   } = {},
 ) {
@@ -62,6 +67,7 @@ async function setup(
           {
             infer: async (effect) => {
               if (effect.messages[0]?.content.includes('PARENT')) {
+                if (options.parent) return options.parent(effect);
                 if (effect.messages.some((message) => message.role === 'tool'))
                   return {
                     content: 'parent done',
@@ -104,8 +110,9 @@ async function setup(
     instructions: 'PARENT',
     inference: options.model ?? { provider: 'service', model: 'parent-model' },
     scope: options.scope,
+    workspace: options.workspace,
   });
-  const parentTurn = await parent.send('start');
+  const parentTurn = await parent.send('start', options.sendOptions);
   if (!options.toolDelegates)
     await vi.waitFor(async () =>
       expect((await parent.turns.get(parentTurn.turnId))?.status).toBe('waiting'),
@@ -653,7 +660,10 @@ describe('统一本地委托边界', () => {
             };
       },
     });
-    const ref = await h.app.agents.delegate(h.request());
+    const ref = await h.app.agents.delegate({
+      ...h.request(),
+      scope: { readOnlyTools: true },
+    });
     const child = (await h.app.agents.get(ref.agentId))!;
     expect(await child.observe(ref.turnId)).toMatchObject({
       output: 'FINAL CHILD ANSWER',
@@ -755,5 +765,338 @@ describe('统一本地委托边界', () => {
         workspaceAccess: 'edit',
       }),
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+});
+
+describe('受委托 Agent 权限同构', () => {
+  it('父 Turn 启用 Shell（full）时，子 Agent 继承 allowShell 与 commandMode 并可直接执行命令', async () => {
+    let shellCalls = 0;
+    let childSteps = 0;
+    const h = await setup({
+      sendOptions: { allowShell: true, commandMode: 'full' },
+      providers: [
+        provider('cmd', {
+          bash: tool({
+            description: 'Run shell',
+            execution: 'shell',
+            inputSchema: { type: 'object', properties: { command: { type: 'string' } } },
+            invoke: async () => {
+              shellCalls += 1;
+              return { output: 'shell-ok' };
+            },
+          }),
+        }),
+      ],
+      child: async (effect) => {
+        childSteps += 1;
+        if (childSteps === 1) {
+          expect(effect.tools?.some((t) => t.name === 'cmd_bash')).toBe(true);
+          return {
+            content: '',
+            stopReason: 'toolUse',
+            toolCalls: [{ id: 'sh-1', name: 'cmd_bash', input: { command: 'echo ok' } }],
+          };
+        }
+        const toolMsg = effect.messages.find((m) => m.role === 'tool');
+        return { content: `done:${toolMsg?.content ?? ''}` };
+      },
+    });
+
+    const ref = await h.app.agents.delegate(h.request('shell-full'));
+    const child = (await h.app.agents.get(ref.agentId))!;
+    const result = await child.observe(ref.turnId);
+    expect((await child.turns.get(ref.turnId))?.status).toBe('completed');
+    expect(result.output).toContain('shell-ok');
+    expect(shellCalls).toBe(1);
+    const childState = await child.getState();
+    expect(childState.owner?.allowShell).toBe(true);
+    expect(childState.owner?.commandMode).toBe('full');
+  });
+
+  it('父 Turn 启用 Shell（ask）且已单条批准命令时，子 Agent 仍需独立人工审批（不继承 commandApproved）', async () => {
+    let parentShellCalls = 0;
+    let childShellCalls = 0;
+    let parentStep = 0;
+    let childStep = 0;
+    const h = await setup({
+      sendOptions: { allowShell: true, commandMode: 'ask' },
+      providers: [
+        provider('cmd', {
+          bash: tool({
+            description: 'Run shell',
+            execution: 'shell',
+            inputSchema: { type: 'object', properties: { command: { type: 'string' } } },
+            invoke: async (input) => {
+              const cmd = (input as { command?: string }).command ?? '';
+              if (cmd === 'parent-cmd') parentShellCalls += 1;
+              else childShellCalls += 1;
+              return { output: `ran:${cmd}` };
+            },
+          }),
+        }),
+      ],
+      parent: async (effect) => {
+        parentStep += 1;
+        if (parentStep === 1) {
+          return {
+            content: '',
+            stopReason: 'toolUse',
+            toolCalls: [{ id: 'p-sh', name: 'cmd_bash', input: { command: 'parent-cmd' } }],
+          };
+        }
+        if (parentStep === 2) {
+          return {
+            content: '',
+            stopReason: 'toolUse',
+            toolCalls: [{ id: 'p-ask', name: 'human_ask', input: {} }],
+          };
+        }
+        return { content: 'parent done' };
+      },
+      child: async () => {
+        childStep += 1;
+        if (childStep === 1) {
+          return {
+            content: '',
+            stopReason: 'toolUse',
+            toolCalls: [{ id: 'c-sh', name: 'cmd_bash', input: { command: 'child-cmd' } }],
+          };
+        }
+        return { content: 'child-approved-done' };
+      },
+    });
+
+    // 父 Turn 首次执行命令需人工批准（得到单条 commandApproved，随后进入 human_ask 等待）
+    await vi.waitFor(async () =>
+      expect((await h.parent.getState()).activeTurn?.pending).toMatchObject({
+        kind: 'human',
+        purpose: 'command',
+      }),
+    );
+    const parentPending = (await h.parent.getState()).activeTurn!.pending!;
+    const pToken = await h.app.agents.issueHumanToken(h.parent.id, {
+      turnId: h.parentTurn.turnId,
+      effectId: parentPending.effectId,
+    });
+    await h.app.agents.reply(h.parent.id, {
+      turnId: h.parentTurn.turnId,
+      effectId: parentPending.effectId,
+      token: pToken.token,
+      approved: true,
+      response: '',
+    });
+    await vi.waitFor(() => expect(parentShellCalls).toBe(1));
+    await vi.waitFor(async () =>
+      expect((await h.parent.getState()).activeTurn?.pending).toMatchObject({
+        kind: 'human',
+      }),
+    );
+
+    // 委托子 Agent：继承 allowShell: true, commandMode: 'ask'，但不能跳过自己的审批
+    const ref = await h.app.agents.delegate(h.request('shell-ask'));
+    const child = (await h.app.agents.get(ref.agentId))!;
+    await vi.waitFor(async () =>
+      expect((await child.getState()).activeTurn?.pending).toMatchObject({
+        kind: 'human',
+        purpose: 'command',
+      }),
+    );
+    expect(childShellCalls).toBe(0);
+
+    const childPending = (await child.getState()).activeTurn!.pending!;
+    const cToken = await h.app.agents.issueHumanToken(child.id, {
+      turnId: ref.turnId,
+      effectId: childPending.effectId,
+    });
+    await h.app.agents.reply(child.id, {
+      turnId: ref.turnId,
+      effectId: childPending.effectId,
+      token: cToken.token,
+      approved: true,
+      response: '',
+    });
+
+    const result = await child.observe(ref.turnId);
+    expect((await child.turns.get(ref.turnId))?.status).toBe('completed');
+    expect(result.output).toBe('child-approved-done');
+    expect(childShellCalls).toBe(1);
+  });
+
+  it('父 Agent 拥有可写工作区时，子 Agent 继承可写工作区与工具写入能力', async () => {
+    let writeCalls = 0;
+    let childStep = 0;
+    const h = await setup({
+      workspace: { cwd: process.cwd(), access: 'edit' },
+      providers: [
+        provider('fs', {
+          write: tool({
+            description: 'Write file',
+            execution: 'write',
+            inputSchema: { type: 'object', properties: { path: { type: 'string' } } },
+            invoke: async () => {
+              writeCalls += 1;
+              return { written: true };
+            },
+          }),
+        }),
+      ],
+      child: async (effect) => {
+        childStep += 1;
+        if (childStep === 1) {
+          expect(effect.tools?.some((t) => t.name === 'fs_write')).toBe(true);
+          return {
+            content: '',
+            stopReason: 'toolUse',
+            toolCalls: [{ id: 'w-1', name: 'fs_write', input: { path: 'a.txt' } }],
+          };
+        }
+        return { content: 'write-ok' };
+      },
+    });
+
+    const ref = await h.app.agents.delegate(h.request('workspace-edit'));
+    const child = (await h.app.agents.get(ref.agentId))!;
+    const result = await child.observe(ref.turnId);
+    expect((await child.turns.get(ref.turnId))?.status).toBe('completed');
+    expect(result.output).toBe('write-ok');
+    expect(writeCalls).toBe(1);
+    const childState = await child.getState();
+    expect(childState.workspace).toEqual({ cwd: process.cwd(), access: 'edit' });
+    expect(childState.scope?.readOnlyTools).toBe(false);
+  });
+
+  it('父 Turn 无 Shell 或父 Agent 只读时，子 Agent 无法执行 Shell 或写文件且不可提权', async () => {
+    let shellCalls = 0;
+    let writeCalls = 0;
+    let childStep = 0;
+    const hold = deferred();
+    cleanups.push(async () => hold.release());
+    const h = await setup({
+      toolDelegates: true,
+      scope: { readOnlyTools: true },
+      workspace: { cwd: process.cwd(), access: 'read' },
+      sendOptions: { allowShell: false, commandMode: 'ask' },
+      providers: [
+        provider('cmd', {
+          bash: tool({
+            description: 'Run shell',
+            execution: 'shell',
+            inputSchema: { type: 'object', properties: { command: { type: 'string' } } },
+            invoke: async () => {
+              shellCalls += 1;
+              return { output: 'should-not-run' };
+            },
+          }),
+        }),
+        provider('fs', {
+          write: tool({
+            description: 'Write file',
+            execution: 'write',
+            inputSchema: { type: 'object', properties: { path: { type: 'string' } } },
+            invoke: async () => {
+              writeCalls += 1;
+              return { written: true };
+            },
+          }),
+        }),
+      ],
+      parent: async () => {
+        await hold.promise;
+        return { content: 'parent done' };
+      },
+      child: async (effect) => {
+        childStep += 1;
+        expect(effect.tools?.some((t) => t.name === 'cmd_bash')).toBe(false);
+        expect(effect.tools?.some((t) => t.name === 'fs_write')).toBe(false);
+        if (childStep === 1) {
+          return {
+            content: '',
+            stopReason: 'toolUse',
+            toolCalls: [{ id: 'w-try', name: 'fs_write', input: { path: 'a.txt' } }],
+          };
+        }
+        const toolMsg = effect.messages.find((m) => m.role === 'tool');
+        return { content: `blocked:${toolMsg?.content ?? ''}` };
+      },
+    });
+
+    const ref = await h.app.agents.delegate({
+      ...h.request('no-escalate'),
+      scope: { readOnlyTools: false },
+    });
+    const child = (await h.app.agents.get(ref.agentId))!;
+    const result = await child.observe(ref.turnId);
+    expect((await child.turns.get(ref.turnId))?.status).toBe('completed');
+    expect(shellCalls).toBe(0);
+    expect(writeCalls).toBe(0);
+    const childState = await child.getState();
+    expect(childState.scope?.readOnlyTools).toBe(true);
+    expect(childState.workspace).toEqual({ cwd: process.cwd(), access: 'read' });
+    expect(childState.owner?.allowShell).toBe(false);
+    expect(childState.owner?.commandMode).toBe('ask');
+    hold.release();
+  });
+
+  it('普通 Agent 不可伪造 InputSource.kind=agent 提权，模型传参也无法绕过父授权', async () => {
+    let parentToolResult = '';
+    const h = await setup({
+      toolDelegates: true,
+      sendOptions: { allowShell: false, commandMode: 'ask' },
+      parent: async (effect) => {
+        const toolMsg = effect.messages.find((m) => m.role === 'tool');
+        if (toolMsg) {
+          parentToolResult = toolMsg.content;
+          return { content: 'parent-finished' };
+        }
+        return {
+          content: '',
+          stopReason: 'toolUse',
+          toolCalls: [
+            {
+              id: 'call-del',
+              name: 'subagent_delegate',
+              input: { task: 'work', allowShell: true, commandMode: 'full' },
+            },
+          ],
+        };
+      },
+    });
+
+    await vi.waitFor(async () =>
+      expect((await h.parent.turns.get(h.parentTurn.turnId))?.status).toBe('completed'),
+    );
+    expect(parentToolResult).toContain('unrecognized_keys');
+    expect(await h.app.agents.list({ parent: h.parentTurn })).toHaveLength(0);
+
+    // 普通 Agent 不允许以 source.kind='agent' 提交 allowShell 或非 ask commandMode
+    const ordinary = await h.app.agents.create({ id: 'ordinary', instructions: 'Run' });
+    await expect(
+      ordinary.send('forge', {
+        allowShell: true,
+        commandMode: 'full',
+        source: { kind: 'agent', agentId: 'fake-parent' },
+      }),
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+
+  it('重启恢复与幂等重入保持继承的 allowShell 与 commandMode 不变', async () => {
+    const h = await setup({
+      sendOptions: { allowShell: true, commandMode: 'auto' },
+    });
+    const req = h.request('persist-perm');
+    const ref = await h.app.agents.delegate(req);
+    const child = (await h.app.agents.get(ref.agentId))!;
+    await child.observe(ref.turnId);
+
+    await h.restart();
+    const restored = (await h.app.agents.get(ref.agentId))!;
+    const restoredState = await restored.getState();
+    expect(restoredState.owner?.allowShell).toBe(true);
+    expect(restoredState.owner?.commandMode).toBe('auto');
+
+    // 幂等重入返回同一任务且不重新执行推理
+    const reentered = await h.app.agents.delegate(req);
+    expect(reentered).toEqual(ref);
+    expect(h.childRequests()).toBe(1);
   });
 });

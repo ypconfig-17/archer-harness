@@ -194,8 +194,8 @@ describe('Phase 3 统一 Subagent 执行路径', () => {
             tools?: Array<{ function?: { name?: string } }>;
             messages?: Array<{ role?: string; content?: string }>;
           };
-          const hasDelegate = (body.tools ?? []).some(
-            (t) => t.function?.name === 'subagent_delegate',
+          const isParent = (body.messages ?? []).some(
+            (m) => m.role === 'user' && m.content === 'Delegate check',
           );
           const hasToolResult = (body.messages ?? []).some((m) => m.role === 'tool');
           const sse = (chunks: unknown[]) =>
@@ -203,7 +203,7 @@ describe('Phase 3 统一 Subagent 执行路径', () => {
               chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n',
               { status: 200, headers: { 'content-type': 'text/event-stream' } },
             );
-          if (hasDelegate && !hasToolResult) {
+          if (isParent && !hasToolResult) {
             return sse([
               {
                 id: 'chatcmpl-1',
@@ -243,7 +243,7 @@ describe('Phase 3 统一 Subagent 执行路径', () => {
               choices: [
                 {
                   index: 0,
-                  delta: { role: 'assistant', content: hasDelegate ? 'Parent ok' : 'Child ok' },
+                  delta: { role: 'assistant', content: isParent ? 'Parent ok' : 'Child ok' },
                   finish_reason: 'stop',
                 },
               ],
@@ -330,7 +330,7 @@ describe('Phase 3 统一 Subagent 执行路径', () => {
             { description: 'Model' },
             {
               infer: async (effect) => {
-                if (effect.tools?.some((t) => t.name === 'subagent_delegate')) {
+                if (effect.messages.some((m) => m.role === 'user' && m.content === 'Run')) {
                   const toolMsg = effect.messages.find((m) => m.role === 'tool');
                   if (toolMsg) {
                     parentFinal = toolMsg.content;
@@ -409,7 +409,11 @@ describe('Phase 3 统一 Subagent 执行路径', () => {
             { description: 'Model' },
             {
               infer: async (effect, signal) => {
-                if (effect.tools?.some((t) => t.name === 'subagent_delegate')) {
+                if (
+                  effect.messages.some(
+                    (m) => m.role === 'user' && m.content === 'Inspect via child',
+                  )
+                ) {
                   return {
                     content: '',
                     stopReason: 'toolUse',

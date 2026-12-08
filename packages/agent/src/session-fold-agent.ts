@@ -61,8 +61,8 @@ export function applyLifecycle(
           canonicalJson(data.source ?? null) !== canonicalJson(allocation.source) ||
           canonicalJson(data.input) !== canonicalJson(allocation.input) ||
           canonicalJson(data.limits ?? null) !== canonicalJson(allocation.limits) ||
-          data.allowShell ||
-          (data.commandMode ?? 'ask') !== 'ask' ||
+          data.allowShell !== allocation.allowShell ||
+          (data.commandMode ?? 'ask') !== allocation.commandMode ||
           data.inference)
       ) {
         corrupt('委托接受事实与固定分配不匹配');

@@ -160,14 +160,25 @@ export function previewInputAcceptance(
   >,
 ): Result<InputAcceptancePreview, ArcherError> {
   if (state.removed) return err(new ArcherError('NOT_FOUND', `Agent 不存在：${state.agentId}`));
-  // Agent 协作来源不得借用用户身份提升 Shell 或自动/全量命令授权边界。
-  if (
-    accepted.source?.kind === 'agent' &&
-    (accepted.allowShell || (accepted.commandMode !== undefined && accepted.commandMode !== 'ask'))
-  ) {
-    return err(
-      new ArcherError('PERMISSION_DENIED', 'Agent 协作输入不能请求 Shell 或提升命令授权模式'),
-    );
+  // 普通 Agent 禁止 agent 来源提升 Shell 或命令授权；受委托 Agent 仅允许与持久化 allocation 完全一致的授权。
+  if (accepted.source?.kind === 'agent') {
+    const mode = accepted.commandMode ?? 'ask';
+    if (!state.allocation) {
+      if (accepted.allowShell || mode !== 'ask') {
+        return err(
+          new ArcherError('PERMISSION_DENIED', 'Agent 协作输入不能请求 Shell 或提升命令授权模式'),
+        );
+      }
+    } else if (
+      accepted.command !== 'send' ||
+      accepted.requestId !== state.allocation.requestId ||
+      accepted.allowShell !== state.allocation.allowShell ||
+      mode !== state.allocation.commandMode
+    ) {
+      return err(
+        new ArcherError('PERMISSION_DENIED', '受委托 Agent 输入授权与持久化 allocation 不一致'),
+      );
+    }
   }
 
   const signature = requestSignature(accepted.command, accepted.input, {

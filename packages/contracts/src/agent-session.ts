@@ -229,6 +229,8 @@ export const AgentAllocationSchema = z
     requestId: z.string().min(1),
     input: AgentInputSchema,
     limits: TurnLimitsSchema,
+    allowShell: z.boolean().default(false),
+    commandMode: CommandModeSchema.default('ask'),
     requestKey: z.string().min(1),
   })
   .strict();

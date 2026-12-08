@@ -586,6 +586,11 @@ export class SessionRuntime {
     if (source && !source.success) {
       throw new ArcherError('INVALID_ARGUMENT', '输入来源不合法');
     }
+    const allowShell = options.allowShell === true;
+    const commandMode = options.commandMode ?? 'ask';
+    if (!['ask', 'auto', 'full'].includes(commandMode)) {
+      throw new ArcherError('INVALID_ARGUMENT', '命令模式不合法');
+    }
     const allocation = this.state.allocation;
     if (
       allocation &&
@@ -594,16 +599,11 @@ export class SessionRuntime {
         canonicalJson(parsedInput) !== canonicalJson(allocation.input) ||
         canonicalJson(options.source ?? null) !== canonicalJson(allocation.source) ||
         canonicalJson(limits ?? null) !== canonicalJson(allocation.limits) ||
-        options.allowShell === true ||
-        (options.commandMode ?? 'ask') !== 'ask' ||
+        allowShell !== allocation.allowShell ||
+        commandMode !== allocation.commandMode ||
         options.inference !== undefined)
     ) {
       throw new ArcherError('PERMISSION_DENIED', '受委托 Agent 只接受已分配的原始请求');
-    }
-    const allowShell = options.allowShell === true;
-    const commandMode = options.commandMode ?? 'ask';
-    if (!['ask', 'auto', 'full'].includes(commandMode)) {
-      throw new ArcherError('INVALID_ARGUMENT', '命令模式不合法');
     }
     const base: Omit<AcceptedInput, 'promptFrame'> = {
       command,

@@ -26,6 +26,7 @@ import type {
   AgentManager,
   AgentSnapshot,
   AgentSummary,
+  CommandMode,
   CreateAgentOptions,
   EffectExecutionRecord,
   EventReadInput,
@@ -93,6 +94,8 @@ function declarationKey(
     inference: (inference ?? {}) as JsonObject,
   });
 }
+
+const COMMAND_MODE_RANK: Record<CommandMode, number> = { ask: 0, auto: 1, full: 2 };
 
 function assertReadable(options: ReadOptions | undefined): void {
   if (options?.signal?.aborted) {
@@ -622,11 +625,14 @@ export class AgentRegistry implements AgentManager {
     if (owner?.kind !== 'agent') return;
     const parent = this.runtimeById.get(owner.agentId)?.inspect();
     const turn = parent?.turns.get(owner.turnId ?? '');
+    const parentTurnMode = turn?.commandMode ?? 'ask';
     if (
       !parent ||
       !turn ||
       turn.cancel ||
       isTerminalTurnStatus(turn.status) ||
+      (state.allocation!.allowShell && !turn.allowShell) ||
+      COMMAND_MODE_RANK[state.allocation!.commandMode] > COMMAND_MODE_RANK[parentTurnMode] ||
       canonicalJson(intersectScope(parent.scope, state.scope)) !==
         canonicalJson(state.scope ?? {}) ||
       state.workspace?.cwd !== parent.workspace?.cwd ||
@@ -702,7 +708,10 @@ export class AgentRegistry implements AgentManager {
           'CONFLICT',
         );
       const scope = intersectScope(parent.scope, state.scope);
+      const parentTurnMode = parentTurn.commandMode ?? 'ask';
       if (
+        (state.allocation.allowShell && !parentTurn.allowShell) ||
+        COMMAND_MODE_RANK[state.allocation.commandMode] > COMMAND_MODE_RANK[parentTurnMode] ||
         canonicalJson(scope) !== canonicalJson(state.scope ?? {}) ||
         canonicalJson(
           state.workspace
@@ -769,18 +778,22 @@ export class AgentRegistry implements AgentManager {
           );
         requested.tokenBudget = reservation;
       }
-      const scope = intersectScope(parent.scope, { readOnlyTools: true, ...input.scope });
+      const scope = intersectScope(parent.scope, input.scope);
       const workspace = parent.workspace
         ? {
             ...parent.workspace,
             access: scope.readOnlyTools ? ('read' as const) : parent.workspace.access,
           }
         : undefined;
+      const allowShell = parentTurn.allowShell;
+      const commandMode = parentTurn.commandMode ?? 'ask';
       const allocation: AgentAllocation = {
         source: { kind: 'agent', ...input.parent },
         requestId: input.requestId,
         input: input.input,
         limits: requested,
+        allowShell,
+        commandMode,
         requestKey: key,
       };
       const declaration = {
@@ -829,8 +842,8 @@ export class AgentRegistry implements AgentManager {
       requestId: allocation.requestId,
       source: allocation.source,
       limits: allocation.limits,
-      allowShell: false,
-      commandMode: 'ask',
+      allowShell: allocation.allowShell,
+      commandMode: allocation.commandMode,
     });
     return ref;
   }
