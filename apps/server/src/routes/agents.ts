@@ -12,6 +12,8 @@ import {
   AbortAgentInputSchema,
   ArcherError,
   CreateAgentOptionsSchema,
+  DelegateInputSchema,
+  ObserveOptionsSchema,
   FollowUpAgentInputSchema,
   RenameAgentInputSchema,
   ConfigureExecutionSchema,
@@ -66,9 +68,33 @@ export function registerAgentRoutes(app: FastifyInstance, options: AgentRoutesOp
     return agent;
   };
 
+  app.post('/api/agents/delegate', { preHandler: auth }, async (request) => {
+    return archer.agents.delegate(DelegateInputSchema.parse(request.body));
+  });
+  app.get('/api/agents/:agentId/turns/:turnId/result', { preHandler: auth }, async (request) => {
+    const { agentId, turnId } = request.params as { agentId: string; turnId: string };
+    return (await requireAgent(agentId)).turns.result(turnId);
+  });
+  app.post('/api/agents/:agentId/turns/:turnId/observe', { preHandler: auth }, async (request) => {
+    const { agentId, turnId } = request.params as { agentId: string; turnId: string };
+    return (await requireAgent(agentId)).observe(
+      turnId,
+      ObserveOptionsSchema.parse(request.body ?? {}),
+    );
+  });
+
   app.get('/api/agents', { preHandler: auth }, async (request) => {
     const query = request.query as { afterId?: string; limit?: string };
     return archer.agents.list({
+      ...((query as Record<string, unknown>).parentAgentId &&
+      (query as Record<string, unknown>).parentTurnId
+        ? {
+            parent: {
+              agentId: String((query as Record<string, unknown>).parentAgentId),
+              turnId: String((query as Record<string, unknown>).parentTurnId),
+            },
+          }
+        : {}),
       ...(query.afterId ? { afterId: query.afterId } : {}),
       limit: parseLimitQuery(query.limit),
     });

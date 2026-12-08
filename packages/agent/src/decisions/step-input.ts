@@ -42,7 +42,7 @@ function nextTurnId(state: SessionState): string {
 
 export function createAgentDecision(
   state: SessionState | null,
-  options: CreateAgentOptions,
+  options: CreateAgentOptions & { allocation?: import('@archer/contracts').AgentAllocation },
   createKey: string,
   ctx: SessionContext,
 ): Result<SessionDecision, ArcherError> {
@@ -70,6 +70,8 @@ export function createAgentDecision(
           ? cloneContextProfile(options.inference.contextProfile)
           : defaultContextProfile(),
       },
+      ...(options.scope ? { scope: options.scope } : {}),
+      ...(options.allocation ? { allocation: options.allocation } : {}),
       capabilityFormat: 'provider',
       createKey,
       createdAt: ctx.now,
@@ -81,7 +83,7 @@ export function createAgentDecision(
 
 function startTurn(
   builder: DraftBuilder,
-  queued: { inputId: string; input: AgentInput },
+  queued: { inputId: string; input: AgentInput; source?: import('@archer/contracts').InputSource },
   options: {
     commandMode?: import('@archer/contracts').CommandMode;
     allowShell: boolean;
@@ -96,7 +98,7 @@ function startTurn(
   }
   const state = builder.state;
   const turnId = nextTurnId(state);
-  const userMessage = agentInputMessage(queued.input);
+  const userMessage = agentInputMessage(queued.input, queued.source);
 
   builder.agent({
     type: 'input.consumed',
@@ -147,16 +149,33 @@ export function previewInputAcceptance(
   state: SessionState,
   accepted: Pick<
     AcceptedInput,
-    'command' | 'requestId' | 'input' | 'allowShell' | 'commandMode' | 'limits' | 'inference'
+    | 'command'
+    | 'requestId'
+    | 'input'
+    | 'source'
+    | 'allowShell'
+    | 'commandMode'
+    | 'limits'
+    | 'inference'
   >,
 ): Result<InputAcceptancePreview, ArcherError> {
   if (state.removed) return err(new ArcherError('NOT_FOUND', `Agent 不存在：${state.agentId}`));
+  // Agent 协作来源不得借用用户身份提升 Shell 或自动/全量命令授权边界。
+  if (
+    accepted.source?.kind === 'agent' &&
+    (accepted.allowShell || (accepted.commandMode !== undefined && accepted.commandMode !== 'ask'))
+  ) {
+    return err(
+      new ArcherError('PERMISSION_DENIED', 'Agent 协作输入不能请求 Shell 或提升命令授权模式'),
+    );
+  }
 
   const signature = requestSignature(accepted.command, accepted.input, {
     allowShell: accepted.allowShell,
     commandMode: accepted.commandMode ?? 'ask',
     limits: accepted.limits,
     inference: accepted.inference,
+    source: accepted.source,
   });
   const existing = state.requests.get(accepted.requestId);
   if (existing) {
@@ -206,6 +225,7 @@ export function acceptInputDecision(
       requestId: accepted.requestId,
       command: accepted.command,
       input: accepted.input,
+      ...(accepted.source ? { source: accepted.source } : {}),
       allowShell: accepted.allowShell,
       commandMode: accepted.commandMode ?? 'ask',
       ...(accepted.limits ? { limits: accepted.limits } : {}),
@@ -223,7 +243,7 @@ export function acceptInputDecision(
     }
     const started = startTurn(
       builder,
-      { inputId, input: accepted.input },
+      { inputId, input: accepted.input, ...(accepted.source ? { source: accepted.source } : {}) },
       {
         allowShell: accepted.allowShell,
         commandMode: accepted.commandMode ?? 'ask',
@@ -277,12 +297,13 @@ export function consumeQueuedDecision(
 export function steerDecision(
   state: SessionState,
   input: AgentInput,
-  options: { requestId: string; turnId?: string },
+  options: { requestId: string; turnId?: string; source?: import('@archer/contracts').InputSource },
   ctx: SessionContext,
 ): Result<SessionDecision, ArcherError> {
   if (state.removed) return err(new ArcherError('NOT_FOUND', `Agent 不存在：${state.agentId}`));
   const signature = requestSignature('steer', input, {
     ...(options.turnId !== undefined ? { turnId: options.turnId } : {}),
+    ...(options.source !== undefined ? { source: options.source } : {}),
   });
   const existing = state.requests.get(options.requestId);
   if (existing) {
@@ -307,6 +328,7 @@ export function steerDecision(
       inputId: nextInputId(state),
       requestId: options.requestId,
       input,
+      ...(options.source ? { source: options.source } : {}),
       turnId: turn.turnId,
       receivedAt: ctx.now,
     },

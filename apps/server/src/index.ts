@@ -51,7 +51,7 @@ async function main(): Promise<void> {
       projectContextProvider(),
       { id: 'skills', create: () => skillsProvider({ roots: defaultSkillsRoots(dataDir) }) },
       journalProvider(dataDir),
-      createSubagentProvider({ camp: () => camp, scope: { readOnlyTools: true } }),
+      createSubagentProvider({ scope: { readOnlyTools: true } }),
       modelSettings.definition,
     ],
   });

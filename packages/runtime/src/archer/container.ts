@@ -103,6 +103,7 @@ class ArcherEngine implements Archer {
         clock: this.applicationContext.resolve(ARCHER_CLOCK),
         onError: this.reportError,
         onEffectExecuted: this.options.onEffectExecuted,
+        execution: this.options.execution,
       });
       await this.registry.load();
       this.registry.activateAll();
@@ -117,6 +118,8 @@ class ArcherEngine implements Archer {
             );
         }
       }
+      await this.registry.restoreOwnership();
+      for (const runtime of this.registry.runtimes()) void runtime.recoverObservations();
       if (this.stopRequested) throw new ArcherError('ABORTED', 'Startup was stopped.');
       this.currentState = 'running';
     } catch (error) {

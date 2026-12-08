@@ -90,7 +90,7 @@ Server 针对本次启动报告的失败标识保存原因，提供受管理令�
 
 计划使用普通 CALL 和结果元数据。[计划 Provider](../../packages/providers/src/tools/plan.ts) 从已提交历史重建本轮声明，以 `planId` 和 `expectedRevision` 校验创建、修订及顺序切换。计划进度来自工具结果事实，Runtime 以普通 CALL 的方式提交这些结果。
 
-Handler 为 Tool.invoke 的 OperationContext 提供当前调用的 turnId 与固定 CapabilityRef。已有 HistoryReader 增加精确 Turn、精确来源的只读分页 list，单页最多 128 项；read 仍提供有界结果正文。只列举成功收束且有模型调用身份的 CALL，不包含失败、未知或尚未提交的执行。来源版本不同不能借用旧结果推进新计划版本。该端口不暴露 Journal、写入或执行能力。
+Handler 为 Tool.invoke 的 OperationContext 提供当前调用的确定身份（`agentId`、`turnId`、`effectId` 与固定 `target`）、只读模型配置上下文（合并后的有效 `InferConfig` 与最近已提交响应解析出的 `provider`/`model`/`reasoning`，不含任何凭据）以及当前 Turn 的只读预算上下文（`tokenBudget`、`consumedTokens`、`remainingTokens` 与 `hasUnknownUsage`）。`AgentInput` 可选附带由可信宿主或进程内调用上下文确定的 `InputSource`（`user` / `agent` / `system`），随 `input.accepted` 与 `steering.accepted` 持久化，HTTP 请求体不接受伪造来源，且 `agent` 来源禁止请求 Shell 或提升命令授权模式；模型消息投影会明确标记非用户授权边界。已有 HistoryReader 增加精确 Turn、精确来源的只读分页 list，单页最多 128 项；read 仍提供有界结果正文。只列举成功收束且有模型调用身份的 CALL，不包含失败、未知或尚未提交的执行。来源版本不同不能借用旧结果推进新计划版本。该端口不暴露 Journal、写入或执行能力。
 
 历史快照和下一份声明的提交仍服从同 Agent 串行执行及每 Turn 单在途 Effect 不变量。结果提交失败或未知时沿用隔离规则；恢复不重放已成功计划调用。普通人工回答恢复同一 Turn，计划版本继续来自原事实；后续新 Turn 不自动继承当前计划。GUI 的输入区计划入口、分段工作记录与活动视图的修订记录仅投影事实，不承担授权、版本仲裁或调度。
 
@@ -99,6 +99,6 @@ Handler 为 Tool.invoke 的 OperationContext 提供当前调用的 turnId 与固
 Server 默认在 `createCamp` 中装配 `createSubagentProvider`（桌面端「能力来源」自动展示 `subagent` 及其 `delegate` 工具）；CLI 第一版暂不默认接入。
 
 - **能力形态**：`subagent` 通过标准 Tool（`delegate`）暴露给模型，走普通 `CALL` Effect。
-- **延迟引用**：`SubagentProviderOptions.camp` 支持 `Camp | (() => Camp)`，在工具 `invoke` 时解析父容器，避免宿主装配时的循环代理代码。
-- **隔离边界**：默认通过 `scopeCamp` 裁剪为只读且非人工交互的 Tool，工作区降为只读，自动禁止递归调用 `${providerId}:delegate`，禁用 Shell（`allowShell: false`），单次最多 12 步推理，并使用独立内存日志（不污染父会话日志）。
-- **验证方法**：`tests/archer/subagent.test.ts` 与 `tests/camp/scope.test.ts` 验证只读能力裁剪、防递归屏蔽与父子日志隔离；`pnpm typecheck` 验证全仓构建与类型检查。
+- **延迟引用与统一委托**：`subagent` 收敛为薄适配器，模型调用通过 Handler 注入的 `OperationContext.delegate` 走统一的 `AgentManager.delegate()` 与 `Agent.observe()`，与程序化委托共享同一套准入、预算和恢复机制；`delegate()` 必须归属于活跃父 Turn（非终态且未取消），父 Turn 提前结束时后续委托将被拒绝。
+- **隔离边界**：合并父 Agent 与子级 `CampScopePolicy`（默认只读、禁用递归 `${providerId}:delegate`、只紧不松），工作区降为只读，从 `OperationContext.model` 继承父 Turn 实际模型路由，`InputSource` 标记为 `agent` 协作来源，固定 `execution: 'write'`，拒绝 CALL_BATCH。执行等待、取消收束和结果观察分别有界，未确认终态保持 UNKNOWN 并保留 Provider 局部名额；完整 Turn 事件分页后交给 Agent 纯投影。局部配额不等于全局资源控制，见[委托边界](../decisions/subagent.md)。
+- **验证方法**：`tests/archer/agent-scope.test.ts` 验证同容器多 Agent 独立 `scopeCamp` 能力边界、持久化恢复、Provider 刷新隔离与本地/远程契约兼容；`tests/archer/subagent.test.ts` 与 `tests/camp/scope.test.ts` 验证只读能力裁剪、防递归屏蔽与父子日志隔离；`pnpm typecheck` 验证全仓构建与类型检查。

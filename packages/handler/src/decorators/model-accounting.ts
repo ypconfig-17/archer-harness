@@ -14,6 +14,12 @@ import { locateEffectInState, type SessionStore } from '../ports/session-store.j
 import { ExecutionCommitError, type HandlerContext } from '../types.js';
 
 export interface ModelAccountingEnv {
+  /** Runtime 在共享原子准入内核实亲属预算并提交请求事实；不包围物理模型 I/O。 */
+  readonly admitRequest?: (
+    agentId: string,
+    turnId: string,
+    commit: () => Promise<void>,
+  ) => Promise<void>;
   readonly clock: () => number;
   readonly isStopping: () => boolean;
 }
@@ -50,22 +56,27 @@ export function withModelAccounting(
         };
 
         let requestId = '';
-        await commitFact((builder, now) => {
-          const located = locateEffectInState(builder.state, operation.id);
-          if (
-            !located ||
-            located.effect.status !== 'started' ||
-            env.isStopping() ||
-            context.signal.aborted
-          ) {
-            throw new Error('模型请求已失效');
-          }
-          requestId = `${operation.id}:request:${located.effect.inferenceRequests.length + 1}`;
-          builder.turn(operation.turnId, {
-            type: 'inference.requested',
-            data: { effectId: operation.id, requestId, purpose, request, requestedAt: now },
+        const commitRequest = () =>
+          commitFact((builder, now) => {
+            const located = locateEffectInState(builder.state, operation.id);
+            if (
+              !located ||
+              located.effect.status !== 'started' ||
+              env.isStopping() ||
+              context.signal.aborted
+            ) {
+              throw new Error('模型请求已失效');
+            }
+            requestId = `${operation.id}:request:${located.effect.inferenceRequests.length + 1}`;
+            builder.turn(operation.turnId, {
+              type: 'inference.requested',
+              data: { effectId: operation.id, requestId, purpose, request, requestedAt: now },
+            });
           });
-        });
+
+        if (env.admitRequest)
+          await env.admitRequest(context.agentId, operation.turnId, commitRequest);
+        else await commitRequest();
 
         const diagnostics = channel('archer.stream');
         if (diagnostics.hasSubscribers) {

@@ -8,11 +8,13 @@
 import type {
   ActionPlan,
   AgentSnapshot,
+  CampScopePolicy,
   Effect,
   EffectResult,
   EffectStatus,
   ErrorData,
   InferConfig,
+  InputSource,
   Message,
   PendingInput,
   QueuedInput,
@@ -51,6 +53,8 @@ export interface SessionCompaction {
 }
 
 export interface SessionEffect {
+  /** observation 许可只允许采纳原操作结果，不允许重新开始外部执行。 */
+  observing?: boolean;
   effectId: string;
   effect: Effect;
   idempotencyKey: string;
@@ -83,6 +87,8 @@ export interface SessionPlan {
 }
 
 export interface SessionTurn {
+  source?: InputSource;
+  requestId?: string;
   turnId: string;
   /** turn.created 事件的 Agent seq */
   agentSeq: number;
@@ -118,6 +124,8 @@ export type RequestCommand =
   | 'clearQueue';
 
 export interface SessionRequest {
+  limits?: TurnLimits;
+  source?: InputSource;
   command: RequestCommand;
   signature: string;
   inputId?: string;
@@ -133,6 +141,7 @@ export interface SessionQueuedInput extends QueuedInput {
 }
 
 export interface SessionState {
+  allocation?: import('@archer/contracts').AgentAllocation;
   workspace?: import('@archer/contracts').Workspace;
   /** 恢复时校验的纯决策策略标识 */
   policyId: string;
@@ -145,6 +154,8 @@ export interface SessionState {
   title?: string;
   instructions: string;
   inference: InferConfig;
+  /** 可选的能力视图裁剪策略；从 agent.created 事实恢复 */
+  scope?: CampScopePolicy;
   executionRevision: number;
   messages: Message[];
   compactions: SessionCompaction[];
@@ -200,6 +211,9 @@ export function turnSnapshot(agentId: string, turn: SessionTurn): TurnSnapshot {
   return {
     agentId,
     turnId: turn.turnId,
+    ...(turn.source ? { source: turn.source } : {}),
+    ...(turn.requestId ? { requestId: turn.requestId } : {}),
+    limits: turn.limits,
     agentSeq: turn.agentSeq,
     createdAt: turn.createdAt,
     seq: turn.seq,
@@ -225,16 +239,19 @@ export function agentSnapshot(
     ...(state.title ? { title: state.title } : {}),
     seq: state.seq,
     activeTurnId: state.activeTurnId,
+    ...(state.allocation ? { owner: state.allocation } : {}),
     queuePaused: state.queuePaused,
     workspace: state.workspace,
     instructions: state.instructions,
     inference: state.inference,
+    ...(state.scope ? { scope: state.scope } : {}),
     executionRevision: state.executionRevision,
     messages: state.messages,
-    queuedInputs: state.queue.map(({ inputId, requestId, input }) => ({
+    queuedInputs: state.queue.map(({ inputId, requestId, input, source }) => ({
       inputId,
       requestId,
       input,
+      ...(source ? { source } : {}),
     })),
     pendingSteering: state.pendingSteering,
     activeTurn: active ? turnSnapshot(state.agentId, active) : null,
@@ -256,8 +273,10 @@ export function requestSignature(
     limits?: TurnLimits;
     inference?: InferConfig;
     turnId?: string;
+    source?: InputSource;
   } = {},
 ): string {
+  const sourceKey = options.source && options.source.kind !== 'user' ? options.source : null;
   return JSON.stringify([
     command,
     normalizedJson(input),
@@ -267,6 +286,7 @@ export function requestSignature(
     options.limits?.tokenBudget ?? null,
     options.turnId ?? null,
     normalizedJson(options.inference ?? null),
+    normalizedJson(sourceKey),
   ]);
 }
 

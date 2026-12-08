@@ -16,3 +16,4 @@ export * from './run-agent.js';
 export * from './decisions/step-effect.js';
 export * from './decisions/step-input.js';
 export * from './decisions/step-lifecycle.js';
+export * from './turn-outcome.js';

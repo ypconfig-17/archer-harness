@@ -8,6 +8,7 @@
 import { ArcherError } from '@archer/contracts';
 import {
   beginEffectDecision,
+  turnModel,
   DraftBuilder,
   ExecutionSuspended,
   isEffectPending,
@@ -120,7 +121,10 @@ function violatesExecutionBarrier(
   return false;
 }
 
-export function withAdmission(store: SessionStore): Decorator<HandlerContext> {
+export function withAdmission(
+  store: SessionStore,
+  authorize?: (state: SessionState, turnId: string) => void,
+): Decorator<HandlerContext> {
   async function admit(
     operation: AgentOperation,
     context: HandlerContext | undefined,
@@ -166,7 +170,8 @@ export function withAdmission(store: SessionStore): Decorator<HandlerContext> {
       if (
         latestExisting &&
         latestExisting.status !== 'created' &&
-        latestExisting.status !== 'resumed'
+        latestExisting.status !== 'resumed' &&
+        !(context.recovering && ['started', 'unknown'].includes(latestExisting.status))
       ) {
         return { kind: 'abort', result: { status: 'suspended', reason: 'stop' } };
       }
@@ -179,6 +184,16 @@ export function withAdmission(store: SessionStore): Decorator<HandlerContext> {
         for (const draft of operation.plannedFacts) builder.add(draft);
       }
 
+      // 观察恢复复用原开始事实，不授予重新 invoke 的许可。
+      if (context.recovering)
+        return {
+          kind: 'abort',
+          result: {
+            status: 'started',
+            state: latestState,
+            approved: latestExisting?.commandApproved === true,
+          },
+        };
       const beginDecision = beginEffectDecision(builder.state, operation.id, decisionContext);
       if (!beginDecision.ok) {
         if (beginDecision.error.code === 'CONFLICT') {
@@ -202,15 +217,28 @@ export function withAdmission(store: SessionStore): Decorator<HandlerContext> {
     if (txResult.status === 'retry') throw new RetryAdmission();
     if (txResult.status === 'suspended') throw new ExecutionSuspended(txResult.reason);
 
+    try {
+      authorize?.(txResult.state, operation.turnId);
+    } catch (error) {
+      return {
+        status: 'failed' as const,
+        error: {
+          code: 'PERMISSION_DENIED',
+          message: error instanceof Error ? error.message : String(error),
+        },
+      };
+    }
     const historySnap = committedHistory(txResult.state);
     const turn = txResult.state.turns.get(operation.turnId);
     const effect = turn?.effects.find((item) => item.effectId === operation.id);
+    const inferenceHistory = turn?.effects.flatMap((item) => item.inferenceRequests) ?? [];
     const admittedContext: HandlerContext = {
       ...context,
       history: historySnap.history,
       executionFacts: historySnap.facts,
       tokenBudget: turn?.limits.tokenBudget,
-      inferenceHistory: turn?.effects.flatMap((item) => item.inferenceRequests) ?? [],
+      modelContext: turn ? turnModel(txResult.state, turn) : undefined,
+      inferenceHistory,
       effectRequests: effect?.inferenceRequests ?? [],
       compactions: txResult.state.compactions,
       allowShell: turn?.allowShell === true,
@@ -222,9 +250,7 @@ export function withAdmission(store: SessionStore): Decorator<HandlerContext> {
   }
 
   return (next) => ({
-    infer: (operation, context) =>
-      admit(operation, context, (ctx) => next.infer(operation, ctx)),
-    call: (operation, context) =>
-      admit(operation, context, (ctx) => next.call(operation, ctx)),
+    infer: (operation, context) => admit(operation, context, (ctx) => next.infer(operation, ctx)),
+    call: (operation, context) => admit(operation, context, (ctx) => next.call(operation, ctx)),
   });
 }

@@ -34,6 +34,15 @@ export interface Waiter {
 }
 
 export interface SessionRuntimeOptions {
+  authorize?: (state: SessionState, turnId: string) => void;
+  execution?: import('@archer/contracts').ExecutionPolicy;
+  delegate?: import('@archer/handler').ResourceEnv['delegate'];
+  admitRequest?: import('@archer/handler').ModelAccountingEnv['admitRequest'];
+  onCommitted?: (
+    runtime: import('./session-runtime.js').SessionRuntime,
+    events: readonly AgentEvent[],
+  ) => void;
+  onIdle?: (runtime: import('./session-runtime.js').SessionRuntime) => void;
   /** 显式纯决策策略，身份必须与会话创建事实匹配 */
   agentPolicy?: SessionAgentPolicy;
   state: SessionState;

@@ -45,3 +45,13 @@ export async function openDependency<T>(
     close: () => (closing ??= Promise.resolve().then(() => opened.close())),
   };
 }
+
+/** 只停止观察 Promise，不取消底层事务；迟到拒绝仍被消费，资源由事实与执行实例持有。 */
+export function awaitSignal<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new ArcherError('ABORTED', '操作观察已取消'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    operation.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+    if (signal.aborted) onAbort();
+  });
+}

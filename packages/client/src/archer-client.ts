@@ -17,6 +17,7 @@ import type {
   ModelSettings,
   ModelSettingsUpdate,
   Agent,
+  DelegateInput,
   InferenceProgress,
   HumanTarget,
   HumanToken,
@@ -57,6 +58,17 @@ export class ArcherClient implements AgentManager {
 
   constructor(options: HttpOptions = {}) {
     this.http = new HttpClient(options);
+  }
+
+  delegate(
+    input: DelegateInput,
+    options: ReadOptions = {},
+  ): Promise<import('@archer/contracts').TurnRef> {
+    return this.http.request('/api/agents/delegate', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
   }
 
   recallMemory(
@@ -204,6 +216,10 @@ export class ArcherClient implements AgentManager {
     options: ReadOptions = {},
   ): Promise<readonly Snapshot<AgentSummary>[]> {
     const params = new URLSearchParams();
+    if (input.parent) {
+      params.set('parentAgentId', input.parent.agentId);
+      params.set('parentTurnId', input.parent.turnId);
+    }
     if (input.afterId !== undefined) params.set('afterId', input.afterId);
     if (input.limit !== undefined) params.set('limit', String(input.limit));
     const query = params.toString();

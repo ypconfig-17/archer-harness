@@ -6,20 +6,16 @@
  */
 
 import { ArcherError } from '@archer/contracts';
-import type { Camp, CapabilityRef, Contract, ProviderInfo, ToolMetadata } from '@archer/contracts';
+import type {
+  Camp,
+  CampScopePolicy,
+  CapabilityRef,
+  Contract,
+  ProviderInfo,
+  ToolMetadata,
+} from '@archer/contracts';
 
-export interface CampScopePolicy {
-  /** 仅允许指定的 Provider ID；省略则不按 Provider 过滤 */
-  allowProviders?: readonly string[];
-  /** 仅允许指定的能力键（格式：`providerId:capabilityId`） */
-  allowCapabilities?: readonly string[];
-  /** 显式禁止的能力键（格式：`providerId:capabilityId`） */
-  denyCapabilities?: readonly string[];
-  /** 仅保留只读且非人工交互的 Tool（`execution === 'read' && !interaction`） */
-  readOnlyTools?: boolean;
-  /** 是否隐藏所有 Skill 能力 */
-  hideSkills?: boolean;
-}
+export type { CampScopePolicy } from '@archer/contracts';
 
 function capabilityKey(ref: Pick<CapabilityRef, 'providerId' | 'capabilityId'>): string {
   return `${ref.providerId}:${ref.capabilityId}`;
@@ -112,5 +108,31 @@ export function scopeCamp(parent: Camp, policy: CampScopePolicy): Camp {
     async close() {
       // 借用视图不拥有父容器资源，关闭父容器由宿主负责。
     },
+  };
+}
+
+/** 对能力声明取交集；空集合禁止全部，缺省表示未额外限制，布尔约束只能收紧。 */
+export function intersectScope(
+  parent: CampScopePolicy = {},
+  requested: CampScopePolicy = {},
+): CampScopePolicy {
+  const intersect = (a?: readonly string[], b?: readonly string[]) =>
+    a === undefined
+      ? b === undefined
+        ? undefined
+        : [...b]
+      : b === undefined
+        ? [...a]
+        : a.filter((item) => b.includes(item));
+  const allowProviders = intersect(parent.allowProviders, requested.allowProviders);
+  const allowCapabilities = intersect(parent.allowCapabilities, requested.allowCapabilities);
+  return {
+    ...(allowProviders === undefined ? {} : { allowProviders }),
+    ...(allowCapabilities === undefined ? {} : { allowCapabilities }),
+    denyCapabilities: [
+      ...new Set([...(parent.denyCapabilities ?? []), ...(requested.denyCapabilities ?? [])]),
+    ],
+    readOnlyTools: parent.readOnlyTools === true || requested.readOnlyTools === true,
+    hideSkills: parent.hideSkills === true || requested.hideSkills === true,
   };
 }

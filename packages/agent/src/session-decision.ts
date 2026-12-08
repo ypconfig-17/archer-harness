@@ -76,6 +76,7 @@ export interface AcceptedInput {
   command: 'prompt' | 'send' | 'followUp';
   requestId: string;
   input: AgentInput;
+  source?: import('@archer/contracts').InputSource;
   commandMode?: import('@archer/contracts').CommandMode;
   allowShell: boolean;
   inference?: InferConfig;

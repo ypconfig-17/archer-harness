@@ -71,6 +71,7 @@ export interface StopOptions {
 }
 
 export interface ArcherOptions {
+  execution?: Partial<import('./agent-session.js').ExecutionPolicy>;
   camp: Dependency<Camp>;
   inference?: CapabilityRef;
   journal?: CapabilityRef;
@@ -106,6 +107,10 @@ export interface Archer {
 // ─────────────────────────────────────────────
 
 export interface AgentManager {
+  delegate(
+    input: import('./agent-session.js').DelegateInput,
+    options?: ReadOptions,
+  ): Promise<TurnRef>;
   create(options: CreateAgentOptions): Promise<Agent>;
   get(agentId: string, options?: ReadOptions): Promise<Agent | null>;
   list(input?: AgentListInput, options?: ReadOptions): Promise<readonly Snapshot<AgentSummary>[]>;
@@ -122,6 +127,10 @@ export interface AgentManager {
 }
 
 export interface TurnQueries {
+  result(
+    turnId: string,
+    options?: ReadOptions,
+  ): Promise<Snapshot<import('./agent-session.js').TurnOutcome> | null>;
   get(turnId: string, options?: ReadOptions): Promise<Snapshot<TurnSnapshot> | null>;
   findByRequestId(requestId: string, options?: ReadOptions): Promise<Snapshot<TurnSnapshot> | null>;
   list(input?: TurnListInput, options?: ReadOptions): Promise<readonly Snapshot<TurnSnapshot>[]>;
@@ -143,6 +152,10 @@ export interface Agent {
   followUp(input: AgentInput, options?: FollowUpOptions): Promise<void>;
   abort(options?: AbortOptions): Promise<void>;
   wait(turnId: string, options?: WaitOptions): Promise<void>;
+  observe(
+    turnId: string,
+    options?: import('./agent-session.js').ObserveOptions,
+  ): Promise<Snapshot<import('./agent-session.js').TurnOutcome>>;
   getState(options?: ReadOptions): Promise<Snapshot<AgentSnapshot>>;
   events(input?: EventReadInput, options?: ReadOptions): Promise<readonly Snapshot<AgentEvent>[]>;
   subscribe(listener: (event: AgentEvent) => void): () => void;
