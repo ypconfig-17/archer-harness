@@ -2,6 +2,30 @@
 
 All notable changes to Archer Harness are documented in this file.
 
+## [0.5.0] - 2026-12-08
+
+### Added
+- **并发子 Agent 协作**：主 Agent 通过一次 `subagent_delegate` 调用批量派发独立子任务，各子 Agent 在独立会话中并发执行，向父 Agent 返回结果与真实用量统计，由父 Agent 整合。
+- **桌面端子任务列表**：父会话内展示各子任务的标题、已提交活动、状态与耗时，展开后可查看任务输入和执行时间线；侧栏和会话管理隐藏受委托子 Agent。
+
+### Changed
+- **委托权限与资源边界**：子 Agent 继承父级能力权限、工作区及有效 Shell 授权，不继承单条命令的临时批准。会话历史独立，工作区可以共享；并发写入需要安排任务边界。当前禁止递归委托。
+- **执行限制**：推理步数与观察超时默认不限制，可显式配置；委托受 `maxDelegatedTurns` 并发名额、可选 `tokenBudget` 和父子取消传播约束。取消后的收束等待有界，不保证底层操作已经停止。
+- **统一委托与观察**：父子共用 Archer 的 AgentRegistry、执行机制和持久化 Journal 基础设施，历史按 Agent 隔离；提交、权限、取消及 UNKNOWN 对账沿用事实与恢复边界。
+
+### Fixed
+- **CI 测试并发限制**：直接向 Vitest 传入 `--maxWorkers=2`，避免通过包脚本多传一层 `--` 导致限制未生效、并行构建时界面测试超时。
+
+### Known Limitations
+- 同步委托遇到子任务等待人工审批时会中止并收束，程序化委托可单独处理审批。
+- 崩溃后的父 CALL 仍需 UNKNOWN 对账，不支持自动续接；不提供跨宿主分布式调度或共享工作区的并发写入隔离。
+- 已完成的子 Agent 保留事实与运行实例，不自动归档或卸载。
+
+### Verification
+- 运行 `pnpm typecheck`（含全仓构建）、`pnpm lint` 和 `pnpm exec vitest run --maxWorkers=2` 验证类型、构建及行为。
+- 委托权限、并发、取消与恢复边界见 `tests/archer/subagent.test.ts`、`tests/archer/subagent-boundaries.test.ts`；桌面任务列表见 `tests/desktop/renderer/subagent-timeline.test.ts`。
+- 桌面分发包通过 GitHub Actions `Package Desktop` 构建与验收；macOS 正式分发需要签名和公证凭据。离线测试不证明真实模型服务、强制取消或 UNKNOWN 自动恢复。
+
 ## [0.4.0] - 2026-12-07
 
 ### Added
