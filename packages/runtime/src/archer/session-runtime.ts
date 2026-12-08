@@ -752,9 +752,18 @@ export class SessionRuntime {
     const timeoutMs = options.timeoutMs ?? this.executionPolicy.observationTimeoutMs;
     const cancellationTimeoutMs =
       options.cancellationTimeoutMs ?? this.executionPolicy.cancellationTimeoutMs;
-    for (const value of [timeoutMs, cancellationTimeoutMs]) {
-      if (!Number.isSafeInteger(value) || value <= 0 || value > 2_147_483_647)
-        throw new ArcherError('INVALID_ARGUMENT', '观察期限必须为正有限整数');
+    if (
+      timeoutMs !== undefined &&
+      (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647)
+    ) {
+      throw new ArcherError('INVALID_ARGUMENT', '观察期限必须为正有限整数');
+    }
+    if (
+      !Number.isSafeInteger(cancellationTimeoutMs) ||
+      cancellationTimeoutMs <= 0 ||
+      cancellationTimeoutMs > 2_147_483_647
+    ) {
+      throw new ArcherError('INVALID_ARGUMENT', '观察期限必须为正有限整数');
     }
     const known = await this.turns.result(turnId);
     if (known) return known;
@@ -774,7 +783,7 @@ export class SessionRuntime {
         waiting.abort();
     });
     const signal = AbortSignal.any([
-      AbortSignal.timeout(timeoutMs),
+      ...(timeoutMs !== undefined ? [AbortSignal.timeout(timeoutMs)] : []),
       waiting.signal,
       ...(options.signal ? [options.signal] : []),
     ]);

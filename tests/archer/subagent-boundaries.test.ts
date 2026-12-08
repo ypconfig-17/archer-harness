@@ -81,7 +81,9 @@ async function setup(
                     {
                       id: 'request',
                       name: options.toolDelegates ? 'subagent_delegate' : 'human_ask',
-                      input: options.toolDelegates ? { task: 'work' } : {},
+                      input: options.toolDelegates
+                        ? { tasks: [{ title: '任务', task: 'work' }] }
+                        : {},
                     },
                   ],
                 };
@@ -835,7 +837,7 @@ describe('受委托 Agent 权限同构', () => {
           }),
         }),
       ],
-      parent: async (effect) => {
+      parent: async (_effect) => {
         parentStep += 1;
         if (parentStep === 1) {
           return {
@@ -1025,7 +1027,7 @@ describe('受委托 Agent 权限同构', () => {
       scope: { readOnlyTools: false },
     });
     const child = (await h.app.agents.get(ref.agentId))!;
-    const result = await child.observe(ref.turnId);
+    await child.observe(ref.turnId);
     expect((await child.turns.get(ref.turnId))?.status).toBe('completed');
     expect(shellCalls).toBe(0);
     expect(writeCalls).toBe(0);
@@ -1055,7 +1057,11 @@ describe('受委托 Agent 权限同构', () => {
             {
               id: 'call-del',
               name: 'subagent_delegate',
-              input: { task: 'work', allowShell: true, commandMode: 'full' },
+              input: {
+                tasks: [{ title: '任务', task: 'work' }],
+                allowShell: true,
+                commandMode: 'full',
+              },
             },
           ],
         };
@@ -1098,5 +1104,60 @@ describe('受委托 Agent 权限同构', () => {
     const reentered = await h.app.agents.delegate(req);
     expect(reentered).toEqual(ref);
     expect(h.childRequests()).toBe(1);
+  });
+
+  it('默认不限制推理步数且不在父子间切割，显式配置时独立生效', async () => {
+    const h = await setup({
+      providers: [
+        {
+          id: 'fs',
+          create: () =>
+            provider('fs', {
+              read: tool({
+                description: 'read',
+                execution: 'read',
+                inputSchema: { type: 'object' },
+                invoke: async () => 'ok',
+              }),
+            }),
+        },
+      ],
+      child: async (req) => {
+        const step = req.messages.filter((m) => m.role === 'assistant').length + 1;
+        return step >= 6
+          ? { content: `done-${step}` }
+          : {
+              content: '',
+              stopReason: 'toolUse',
+              toolCalls: [{ id: `tc-${step}`, name: 'fs_read', input: {} }],
+            };
+      },
+    });
+
+    // 默认策略下并发委托 3 个子任务，均不继承或切割步数上限，各自跑满 6 步完成
+    const refs = await Promise.all([
+      h.app.agents.delegate({ ...h.request('s1'), input: 'task-1' }),
+      h.app.agents.delegate({ ...h.request('s2'), input: 'task-2' }),
+      h.app.agents.delegate({ ...h.request('s3'), input: 'task-3' }),
+    ]);
+    for (const ref of refs) {
+      const child = (await h.app.agents.get(ref.agentId))!;
+      const state = await child.getState();
+      expect(state.owner?.limits.maxInferenceSteps).toBeUndefined();
+      const outcome = await child.observe(ref.turnId);
+      expect(outcome.stats.status).toBe('completed');
+      expect(outcome.stats.inferenceSteps).toBe(6);
+    }
+
+    // 显式指定单子任务 maxInferenceSteps 时独立受限，不受父 Turn 步数切割影响
+    const limitedRef = await h.app.agents.delegate({
+      ...h.request('limited'),
+      input: 'task-limited',
+      limits: { maxInferenceSteps: 2 },
+    });
+    const limitedChild = (await h.app.agents.get(limitedRef.agentId))!;
+    const limitedOutcome = await limitedChild.observe(limitedRef.turnId);
+    expect(limitedOutcome.stats.status).toBe('failed');
+    expect(limitedOutcome.stats.inferenceSteps).toBe(2);
   });
 });

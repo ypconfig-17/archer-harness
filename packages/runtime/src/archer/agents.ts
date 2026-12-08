@@ -157,7 +157,6 @@ interface ParkedAgent {
   summary: AgentSummary;
   allocation: AgentAllocation;
   chargedTokens: number | null;
-  inferenceSteps: number;
 }
 
 export class AgentRegistry implements AgentManager {
@@ -546,7 +545,6 @@ export class AgentRegistry implements AgentManager {
       summary: runtime.summary(),
       allocation: state.allocation,
       chargedTokens: summarizeTurnUsage(requests).consumedTokens,
-      inferenceSteps: [...state.turns.values()].reduce((sum, turn) => sum + turn.inferenceSteps, 0),
     });
     this.runtimeById.delete(runtime.id);
     this.handleById.delete(runtime.id);
@@ -568,10 +566,6 @@ export class AgentRegistry implements AgentManager {
         {
           allocation: state.allocation,
           terminal,
-          steps: terminal
-            ? (turn?.inferenceSteps ?? 0)
-            : (state.allocation.limits.maxInferenceSteps ??
-              this.execution.defaultLimits.maxInferenceSteps),
           charge: terminal ? usage.consumedTokens : (state.allocation.limits.tokenBudget ?? 0),
         },
       ];
@@ -581,7 +575,6 @@ export class AgentRegistry implements AgentManager {
       ...[...this.parked.values()].map((entry) => ({
         allocation: entry.allocation,
         terminal: true,
-        steps: entry.inferenceSteps,
         charge: entry.chargedTokens,
       })),
     ];
@@ -605,18 +598,6 @@ export class AgentRegistry implements AgentManager {
       charged += child.charge;
     }
     return Math.max(0, budget - charged);
-  }
-
-  /** 步数预留与 Token 预留取自同一归属关系；已结束任务仅计实际步数。 */
-  private remainingSteps(state: SessionState, turnId: string): number {
-    const turn = state.turns.get(turnId)!;
-    let used = turn.inferenceSteps;
-    for (const child of this.allocations()) {
-      const source = child.allocation.source;
-      if (source.kind === 'agent' && source.agentId === state.agentId && source.turnId === turnId)
-        used += child.steps;
-    }
-    return (turn.limits.maxInferenceSteps ?? this.execution.defaultLimits.maxInferenceSteps) - used;
   }
 
   /** 在每个 Effect 的统一准入边界重验父权限；父配置收紧后不能继续借用旧文件权限。 */
@@ -643,8 +624,7 @@ export class AgentRegistry implements AgentManager {
   }
 
   private assertBudget(state: SessionState, turnId: string): void {
-    if (this.remainingSteps(state, turnId) < 0)
-      throw new ArcherError('PERMISSION_DENIED', '所属 Turn 的推理步数预算已用尽');
+    // 推理步数作为单个 Turn 的独立防死循环上限，不再从父级切割或跨 Agent 累计；父子仅共享 tokenBudget 成本约束。
     const remaining = this.remaining(state, turnId);
     if (remaining !== undefined && remaining <= 0)
       throw new ArcherError('PERMISSION_DENIED', '所属 Turn 的计算预算已用尽或被预留');
@@ -659,13 +639,17 @@ export class AgentRegistry implements AgentManager {
 
   delegate(input: DelegateInput, options: ReadOptions = {}): Promise<TurnRef> {
     const parsed = DelegateInputSchema.parse(input);
-    const signal = AbortSignal.any([
-      AbortSignal.timeout(this.execution.observationTimeoutMs),
-      ...(options.signal ? [options.signal] : []),
-    ]);
+    const signals: AbortSignal[] = [];
+    if (this.execution.observationTimeoutMs !== undefined) {
+      signals.push(AbortSignal.timeout(this.execution.observationTimeoutMs));
+    }
+    if (options.signal) {
+      signals.push(options.signal);
+    }
+    const signal = signals.length > 0 ? AbortSignal.any(signals) : undefined;
     const operation = this.serial(() => this.delegateLocked(parsed, signal));
     // 观察提交超时不取消持久化事务，也不释放其资源；迟到回执仍按父任务状态收束。
-    return awaitSignal(operation, signal);
+    return signal ? awaitSignal(operation, signal) : operation;
   }
 
   private async delegateLocked(input: DelegateInput, signal?: AbortSignal): Promise<TurnRef> {
@@ -754,20 +738,11 @@ export class AgentRegistry implements AgentManager {
       if (!route)
         throw new OperationRejected('Parent model route is incomplete.', 'INVALID_ARGUMENT');
       const remaining = this.remaining(parent, parentTurn.turnId);
-      const requested = { ...this.execution.defaultLimits, ...input.limits };
-      const stepCapacity = this.remainingSteps(parent, parentTurn.turnId);
-      const steps =
-        input.limits?.maxInferenceSteps ??
-        Math.min(
-          requested.maxInferenceSteps,
-          Math.floor(stepCapacity / this.execution.maxDelegatedTurns),
-        );
-      if (steps <= 0 || steps > stepCapacity)
-        throw new OperationRejected(
-          'Parent inference step budget cannot fund this task.',
-          'PERMISSION_DENIED',
-        );
-      requested.maxInferenceSteps = steps;
+      // 子 Agent 与普通 Agent 采用一致的推理步数语义：仅继承显式策略或单次配置，不再按并发名额切割父级步数。
+      const requested = {
+        ...this.execution.defaultLimits,
+        ...input.limits,
+      };
       if (remaining !== undefined) {
         const reservation =
           input.limits?.tokenBudget ?? Math.floor(remaining / this.execution.maxDelegatedTurns);
@@ -849,25 +824,111 @@ export class AgentRegistry implements AgentManager {
   }
 
   private async delegateTool(
-    request: Pick<DelegateInput, 'input' | 'instructions' | 'scope'>,
+    request: {
+      readonly tasks: readonly import('@archer/contracts').DelegateTaskRequest[];
+      readonly legacySingle?: boolean;
+    },
     parent: DelegateInput['parent'],
     signal: AbortSignal,
   ): Promise<import('@archer/contracts').JsonValue> {
-    const ref = await this.delegate(
-      { parent, requestId: parent.effectId!, ...request },
-      { signal },
-    );
-    const agent = (await this.get(ref.agentId))!;
-    const result = await agent.observe(ref.turnId, {
-      signal,
-      cancelOnAbort: true,
-      stopOnWaiting: true,
-    });
-    if (result.stats.status !== 'completed')
-      throw Object.assign(new OperationRejected(result.stats.stopReason, 'TURN_FAILED'), {
-        details: { ...ref, stats: result.stats },
+    if (request.tasks.length === 0) {
+      throw new OperationRejected('At least one task is required.', 'INVALID_ARGUMENT');
+    }
+
+    // 旧日志单任务恢复兼容：保持原始 effectId 与原单一返回/抛错契约。
+    if (request.legacySingle && request.tasks.length === 1) {
+      const ref = await this.delegate(
+        { parent, requestId: parent.effectId!, ...request.tasks[0]! },
+        { signal },
+      );
+      const agent = (await this.get(ref.agentId))!;
+      const result = await agent.observe(ref.turnId, {
+        signal,
+        cancelOnAbort: true,
+        stopOnWaiting: true,
       });
-    return { ...ref, ...result } as unknown as import('@archer/contracts').JsonValue;
+      if (result.stats.status !== 'completed') {
+        throw Object.assign(new OperationRejected(result.stats.stopReason, 'TURN_FAILED'), {
+          details: { ...ref, stats: result.stats },
+        });
+      }
+      return { ...ref, ...result } as unknown as import('@archer/contracts').JsonValue;
+    }
+
+    // 1. 依次完成原子资源准入与非阻塞提交，不等待前一个子任务结束再提交下一个。
+    const submissions: Array<
+      | { readonly index: number; readonly ref: TurnRef }
+      | { readonly index: number; readonly error: string; readonly code: string }
+    > = [];
+    let unknownSubmissionError: unknown;
+    for (let index = 0; index < request.tasks.length; index += 1) {
+      const task = request.tasks[index]!;
+      const requestId = `${parent.effectId!}:${index}`;
+      try {
+        const ref = await this.delegate({ parent, requestId, ...task }, { signal });
+        submissions.push({ index, ref });
+      } catch (error) {
+        // 仅明确拒绝（OperationRejected）记为单任务提交失败；其余未知/断连/未确认错误必须向上保留 UNKNOWN 边界。
+        if (!(error instanceof OperationRejected) || error.code === 'UNKNOWN') {
+          unknownSubmissionError = error;
+          break;
+        }
+        submissions.push({
+          index,
+          error: error.message,
+          code: error.code,
+        });
+        // 若父信号已中止，不再继续提交后续任务；已提交的任务仍进入下方观察阶段完成收束。
+        if (signal.aborted) break;
+      }
+    }
+
+    // 2. 并发观察并收束全部已提交子任务（包括部分提交失败时的已提交任务），独立保留各自真实结果。
+    const results = await Promise.all(
+      submissions.map(async (item) => {
+        if (!('ref' in item)) {
+          return {
+            index: item.index,
+            status: 'failed',
+            error: item.error,
+            code: item.code,
+          };
+        }
+        const { ref } = item;
+        try {
+          const agent = (await this.get(ref.agentId))!;
+          const outcome = await agent.observe(ref.turnId, {
+            signal,
+            cancelOnAbort: true,
+            stopOnWaiting: true,
+          });
+          return {
+            index: item.index,
+            ...ref,
+            status: outcome.stats.status,
+            ...(outcome.output !== undefined ? { output: outcome.output } : {}),
+            ...(outcome.stats.status !== 'completed' ? { error: outcome.stats.stopReason } : {}),
+            stats: outcome.stats,
+          };
+        } catch (error) {
+          // 父级取消/超时中断整次 CALL 时向上抛出，保留 CALL 的 CANCELLED/UNKNOWN 语义。
+          if (signal.aborted) throw error;
+          const unknown = error instanceof ArcherError && error.code === 'COMMIT_UNKNOWN';
+          return {
+            index: item.index,
+            ...ref,
+            status: unknown ? 'unknown' : 'failed',
+            error: error instanceof Error ? error.message : String(error),
+          };
+        }
+      }),
+    );
+
+    if (unknownSubmissionError) {
+      throw unknownSubmissionError;
+    }
+
+    return { results } as unknown as import('@archer/contracts').JsonValue;
   }
 
   private onCommitted(runtime: SessionRuntime, facts: readonly AgentEvent[]): void {
