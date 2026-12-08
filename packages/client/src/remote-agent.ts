@@ -111,6 +111,16 @@ function eventQuery(input: EventReadInput): string {
 }
 
 export class RemoteTurnQueries implements TurnQueries {
+  result(
+    turnId: string,
+    options: ReadOptions = {},
+  ): Promise<Snapshot<import('@archer/contracts').TurnOutcome> | null> {
+    return this.http.request(
+      `/api/agents/${segment(this.agentId)}/turns/${segment(turnId)}/result`,
+      options.signal ? { signal: options.signal } : {},
+    );
+  }
+
   constructor(
     private readonly http: HttpClient,
     private readonly agentId: string,
@@ -250,6 +260,18 @@ export class RemoteAgent implements Agent {
 
   async wait(turnId: string, options: WaitOptions = {}): Promise<void> {
     await this.command(`/turns/${segment(turnId)}/wait`, {}, options.signal);
+  }
+
+  observe(
+    turnId: string,
+    options: import('@archer/contracts').ObserveOptions = {},
+  ): Promise<Snapshot<import('@archer/contracts').TurnOutcome>> {
+    const { signal, ...body } = options;
+    return this.http.request(`/api/agents/${segment(this.id)}/turns/${segment(turnId)}/observe`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      ...(signal ? { signal } : {}),
+    });
   }
 
   getState(options: ReadOptions = {}): Promise<Snapshot<AgentSnapshot>> {

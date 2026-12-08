@@ -8,6 +8,7 @@
 import { ArcherError, canonicalJson, type Inference } from '@archer/contracts';
 import {
   ExecutionSuspended,
+  DraftBuilder,
   outcomeFromSettledEffect,
   recordEffectOutcomeDecision,
   type AgentOperation,
@@ -56,11 +57,36 @@ function emptyContext(state: SessionState): HandlerContext {
 export function withDurability(store: SessionStore): Decorator<HandlerContext> {
   const inFlightIds = new Set<string>();
 
-  async function complete(operationId: string, outcome: SessionEffectOutcome) {
+  async function complete(operationId: string, outcome: SessionEffectOutcome, observing = false) {
     return store.transact<
       { readonly finishedAt: number; readonly state: SessionState } | SuspensionReason
     >((state, { decisionContext }) => {
-      const decision = recordEffectOutcomeDecision(state, operationId, outcome, decisionContext);
+      let basis = state;
+      const locatedBefore = locateEffectInState(state, operationId);
+      if (observing && locatedBefore?.effect.status === 'unknown') {
+        // 只有受控观察获得确定结果才提交 observation 许可；UNKNOWN 不产生重试许可。
+        if (outcome.status === 'unknown') return { kind: 'abort', result: 'unknown' };
+        const builder = new DraftBuilder(state);
+        builder.turn(locatedBefore.turn.turnId, {
+          type: 'effect.resumed',
+          data: {
+            effectId: operationId,
+            attempt: locatedBefore.effect.attempt,
+            kind: 'observation',
+            resumedAt: decisionContext.now,
+          },
+        });
+        basis = builder.state;
+        const observed = recordEffectOutcomeDecision(basis, operationId, outcome, decisionContext);
+        if (!observed.ok) throw observed.error;
+        for (const draft of observed.value.drafts) builder.add(draft);
+        return {
+          kind: 'commit',
+          decision: builder.finish(),
+          result: { finishedAt: decisionContext.now, state: builder.state },
+        };
+      }
+      const decision = recordEffectOutcomeDecision(basis, operationId, outcome, decisionContext);
       if (!decision.ok) {
         if (decision.error.code === 'CONFLICT') {
           return { kind: 'abort', result: 'cancelled' };
@@ -126,7 +152,10 @@ export function withDurability(store: SessionStore): Decorator<HandlerContext> {
         if (reused) {
           return { ...reused, committedState: state };
         }
-        if (existing.status === 'unknown' || existing.status === 'started') {
+        if (
+          (existing.status === 'unknown' || existing.status === 'started') &&
+          operation.input.type !== 'CALL'
+        ) {
           throw new ExecutionSuspended('unknown');
         }
         if (existing.status === 'suspended') {
@@ -136,6 +165,10 @@ export function withDurability(store: SessionStore): Decorator<HandlerContext> {
 
       const baseContext: HandlerContext = {
         ...(context ?? emptyContext(state)),
+        recovering:
+          existing?.observing === true ||
+          existing?.status === 'unknown' ||
+          existing?.status === 'started',
         snapshotState: state,
         snapshotRevision: state.executionRevision,
       };
@@ -143,7 +176,7 @@ export function withDurability(store: SessionStore): Decorator<HandlerContext> {
       inFlightIds.add(operation.id);
       try {
         const outcome = await run(baseContext);
-        const committed = await complete(operation.id, outcome);
+        const committed = await complete(operation.id, outcome, baseContext.recovering);
         if (typeof committed === 'string') throw new ExecutionSuspended(committed);
         return { ...outcome, finishedAt: committed.finishedAt, committedState: committed.state };
       } catch (error) {
@@ -156,9 +189,7 @@ export function withDurability(store: SessionStore): Decorator<HandlerContext> {
   }
 
   return (next) => ({
-    infer: (operation, context) =>
-      execute(operation, context, (ctx) => next.infer(operation, ctx)),
-    call: (operation, context) =>
-      execute(operation, context, (ctx) => next.call(operation, ctx)),
+    infer: (operation, context) => execute(operation, context, (ctx) => next.infer(operation, ctx)),
+    call: (operation, context) => execute(operation, context, (ctx) => next.call(operation, ctx)),
   });
 }

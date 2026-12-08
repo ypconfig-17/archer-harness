@@ -82,7 +82,11 @@ export function committedActivities(context: OperationContext): TaskActivity[] {
   const activities: TaskActivity[] = [];
   let offset: number | undefined;
   do {
-    const page = context.history.list({ ...context.call, offset });
+    const page = context.history.list({
+      turnId: context.call.turnId,
+      target: context.call.target,
+      offset,
+    });
     for (const call of page.calls) {
       if (call.isError) continue;
       let content = '';

@@ -497,6 +497,8 @@ describe('请求映射与结果投影', () => {
 
     expect(result).toEqual({
       content: 'Hello world',
+      provider: 'gateway',
+      model: 'test-model',
       stopReason: 'stop',
       reasoningLevel: 'off',
       toolCalls: [],

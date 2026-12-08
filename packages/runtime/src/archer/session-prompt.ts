@@ -64,10 +64,15 @@ export async function withPreparedPrompt<T>(
         if (host.getState().seq !== preparation.seq) return { retry: true };
         // 状态未变仍重做准入检查，避免停止或隔离后接收迟到的输入。
         if (!needsPrompt()) return { retry: true };
-        // 编译完成且事实重验后固定准备能力及其输入。
+        // 编译完成且事实重验后固定准备能力及其输入；受限会话只保留能力视图内允许的准备项。
         const camp = host.getCamp();
+        const allowedPreparations =
+          host.getState().scope !== undefined
+            ? new Set(camp.list(INFERENCE_PREPARE).map((item) => canonicalJson(item.ref)))
+            : null;
         const preparations = host
           .getPreparations()
+          .filter((ref) => !allowedPreparations || allowedPreparations.has(canonicalJson(ref)))
           .map((ref) => {
             const { metadata } = camp.resolve(ref, INFERENCE_PREPARE);
             return {

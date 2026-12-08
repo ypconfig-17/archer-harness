@@ -34,7 +34,7 @@ export type {
   ProviderDefinition,
   CapabilityRef,
 } from '@archer/contracts';
-export { scopeCamp, type CampScopePolicy } from './scope.js';
+export { scopeCamp, intersectScope, type CampScopePolicy } from './scope.js';
 
 /** 固定契约声明，避免注册后修改接口方法清单。 */
 export function contract<I, M extends object>(
@@ -80,9 +80,11 @@ export const TOOL = contract<Tool, ToolMetadata>(
       interaction: z.literal('human').optional(),
       serial: z.literal(true).optional(),
       resultView: z.literal('output').optional(),
+      recovery: z.literal('observe').optional(),
     })
     .strict(),
   ['invoke'],
+  ['recover'],
 );
 
 export const SKILL = contract<Skill, SkillMetadata>(
@@ -139,8 +141,8 @@ export function offer<I, M extends object>(
 }
 
 export function tool(input: ToolMetadata & Tool): Contribution<Tool, ToolMetadata> {
-  const { invoke, ...metadata } = input;
-  return offer(TOOL, metadata, { invoke });
+  const { invoke, recover, ...metadata } = input;
+  return offer(TOOL, metadata, { invoke, ...(recover ? { recover } : {}) });
 }
 export function skill(input: SkillMetadata & Skill): Contribution<Skill, SkillMetadata> {
   const { load, ...metadata } = input;

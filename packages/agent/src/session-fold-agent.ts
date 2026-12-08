@@ -5,7 +5,7 @@
  */
 
 import type { AgentDraft } from '@archer/contracts';
-import { ArcherError } from '@archer/contracts';
+import { ArcherError, canonicalJson } from '@archer/contracts';
 import { requestSignature, type SessionState } from './session-state.js';
 
 export function corrupt(message: string): never {
@@ -31,6 +31,8 @@ export function applyLifecycle(
       workspace: created.workspace,
       instructions: created.instructions,
       inference: created.inference,
+      ...(created.scope ? { scope: created.scope } : {}),
+      ...(created.allocation ? { allocation: created.allocation } : {}),
       executionRevision: 0,
       messages: [],
       compactions: [],
@@ -51,11 +53,26 @@ export function applyLifecycle(
       break;
     case 'input.accepted': {
       const data = fact.data;
+      const allocation = state.allocation;
+      if (
+        allocation &&
+        (data.command !== 'send' ||
+          data.requestId !== allocation.requestId ||
+          canonicalJson(data.source ?? null) !== canonicalJson(allocation.source) ||
+          canonicalJson(data.input) !== canonicalJson(allocation.input) ||
+          canonicalJson(data.limits ?? null) !== canonicalJson(allocation.limits) ||
+          data.allowShell !== allocation.allowShell ||
+          (data.commandMode ?? 'ask') !== allocation.commandMode ||
+          data.inference)
+      ) {
+        corrupt('委托接受事实与固定分配不匹配');
+      }
       state.inputCount += 1;
       state.queue.push({
         inputId: data.inputId,
         requestId: data.requestId,
         input: data.input,
+        ...(data.source ? { source: data.source } : {}),
         allowShell: data.allowShell,
         commandMode: data.commandMode ?? 'ask',
         ...(data.inference ? { inference: data.inference } : {}),
@@ -63,11 +80,14 @@ export function applyLifecycle(
       });
       state.requests.set(data.requestId, {
         command: data.command,
+        ...(data.limits ? { limits: data.limits } : {}),
+        ...(data.source ? { source: data.source } : {}),
         signature: requestSignature(data.command, data.input, {
           allowShell: data.allowShell,
           commandMode: data.commandMode ?? 'ask',
           limits: data.limits,
           inference: data.inference,
+          source: data.source,
         }),
         inputId: data.inputId,
       });
@@ -96,11 +116,15 @@ export function applyLifecycle(
         inputId: data.inputId,
         requestId: data.requestId,
         input: data.input,
+        ...(data.source ? { source: data.source } : {}),
         turnId: data.turnId,
       });
       state.requests.set(data.requestId, {
         command: 'steer',
-        signature: requestSignature('steer', data.input, { turnId: data.turnId }),
+        signature: requestSignature('steer', data.input, {
+          turnId: data.turnId,
+          source: data.source,
+        }),
         inputId: data.inputId,
         turnId: data.turnId,
       });

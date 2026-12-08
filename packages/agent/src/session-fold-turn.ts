@@ -116,7 +116,11 @@ export function applyTurn(
   if (fact.type === 'turn.created') {
     if (state.turns.has(fact.data.turnId)) corrupt(`Turn 重复创建：${fact.data.turnId}`);
     if (state.activeTurnId !== null) corrupt('同一 Agent 出现第二个活跃 Turn');
+    const request = [...state.requests.entries()].find(
+      ([, item]) => item.inputId === fact.data.inputId,
+    );
     const turn: SessionTurn = {
+      ...(request ? { requestId: request[0], source: request[1].source } : {}),
       turnId: fact.data.turnId,
       agentSeq: seq,
       seq: 1,
@@ -261,6 +265,7 @@ export function applyTurn(
     }
     case 'effect.started': {
       const effect = applyEffectTransition(turn, fact.data.effectId);
+      if (effect.observing) corrupt('观察恢复许可不能重新执行操作');
       if (fact.data.effectType !== effect.effect.type) corrupt('Effect 类型与创建事实不一致');
       if (effect.status !== 'created' && effect.status !== 'resumed') {
         corrupt(`非法 Effect 开始迁移：${effect.status} → started`);
@@ -447,12 +452,13 @@ export function applyTurn(
         fact.data.attempt !== effect.attempt ||
         (effect.status === 'suspended'
           ? fact.data.kind !== 'human'
-          : fact.data.kind !== 'reconcile_retry')
+          : !['reconcile_retry', 'observation'].includes(fact.data.kind))
       ) {
         corrupt('恢复许可与执行事实不匹配');
       }
       if (effect.effect.type === 'CALL' && fact.data.kind === 'human')
         effect.commandApproved = true;
+      effect.observing = fact.data.kind === 'observation';
       effect.status = 'resumed';
       const nextUnknown = turn.effects.find((item) => item.status === 'unknown' && !item.abandoned);
       turn.pending =
@@ -474,7 +480,7 @@ export function applyTurn(
         !(
           effect.status === 'resumed' &&
           effect.effect.type === 'CALL' &&
-          effect.effect.interaction === 'human'
+          (effect.effect.interaction === 'human' || effect.observing === true)
         )
       ) {
         corrupt('操作尚未执行或人工回复未经恢复许可');

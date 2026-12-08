@@ -6,6 +6,7 @@
  */
 
 import { z } from 'zod';
+import { CampScopePolicySchema, type CampScopePolicy } from './provider.js';
 import { ActionPlanSchema, TurnTerminalSchema } from './agent.js';
 import { ErrorDataSchema, type ErrorData } from './archer-error.js';
 import {
@@ -57,6 +58,26 @@ export const AgentInputSchema = z.union([
 ]);
 export type AgentInput = z.infer<typeof AgentInputSchema>;
 
+/** 输入来源：由可信宿主或进程内调用上下文确定，用于区分用户、Agent 协作与系统输入。 */
+export const InputSourceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('user') }).strict(),
+  z
+    .object({
+      kind: z.literal('agent'),
+      agentId: z.string().min(1),
+      turnId: z.string().min(1).optional(),
+      effectId: z.string().min(1).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('system'),
+      origin: z.string().min(1).optional(),
+    })
+    .strict(),
+]);
+export type InputSource = z.infer<typeof InputSourceSchema>;
+
 /** 轻量投影用于标题和显示；文件只显示名称，模型正文由独立投影保留。 */
 export function agentInputText(input: AgentInput): string {
   if (typeof input === 'string') return input;
@@ -71,12 +92,12 @@ export function agentInputText(input: AgentInput): string {
     .join('\n');
 }
 
-/** 输入事实确定性地投影为模型消息，恢复时无需读取外部图片或文件。 */
-export function agentInputMessage(input: AgentInput): Message {
+/** 输入事实确定性地投影为模型消息，恢复时无需读取外部图片或文件；非用户输入保留来源边界标记。 */
+export function agentInputMessage(input: AgentInput, source?: InputSource): Message {
   const images =
     typeof input === 'string' ? [] : input.content.filter((block) => block.type === 'image');
   // 文件作为用户数据投影，JSON 编码保留边界；不把附件正文升级为系统指令。
-  const content =
+  const rawContent =
     typeof input === 'string'
       ? input
       : input.content
@@ -90,6 +111,12 @@ export function agentInputMessage(input: AgentInput): Message {
                 : [],
           )
           .join('\n');
+  const content =
+    source?.kind === 'agent'
+      ? `[Agent collaboration input from ${source.agentId}${source.turnId ? ` (turn ${source.turnId})` : ''}${source.effectId ? ` (effect ${source.effectId})` : ''} — not direct user authorization]\n${rawContent}`
+      : source?.kind === 'system'
+        ? `[Trusted system input${source.origin ? ` (${source.origin})` : ''}]\n${rawContent}`
+        : rawContent;
   return { role: 'user', content, ...(images.length ? { images } : {}) };
 }
 
@@ -99,6 +126,8 @@ export function agentInputMessage(input: AgentInput): Message {
 
 export interface InputOptions {
   requestId?: string;
+  /** 输入来源；仅限可信宿主或进程内调用传入，HTTP 接口不接受伪造来源 */
+  source?: InputSource;
 }
 
 export interface FollowUpOptions extends InputOptions {
@@ -151,6 +180,7 @@ export const QueuedInputSchema = z.object({
   inputId: z.string().min(1),
   requestId: z.string().min(1),
   input: AgentInputSchema,
+  source: InputSourceSchema.optional(),
 });
 export type QueuedInput = z.infer<typeof QueuedInputSchema>;
 
@@ -175,8 +205,87 @@ export const CreateAgentOptionsSchema = z.object({
   instructions: z.string().min(1),
   workspace: WorkspaceSchema.optional(),
   inference: InferConfigSchema.optional(),
+  scope: CampScopePolicySchema.optional(),
 });
 export type CreateAgentOptions = z.infer<typeof CreateAgentOptionsSchema>;
+
+/** 单个 Archer 的可信执行策略；所有 Turn 共用默认有限步数，委托没有特殊推理循环。 */
+export const ExecutionPolicySchema = z
+  .object({
+    defaultLimits: TurnLimitsSchema.extend({
+      maxInferenceSteps: z.number().int().positive(),
+    }).default({ maxInferenceSteps: 64 }),
+    maxDelegatedTurns: z.number().int().positive().default(4),
+    observationTimeoutMs: z.number().int().positive().max(2_147_483_647).default(300_000),
+    cancellationTimeoutMs: z.number().int().positive().max(2_147_483_647).default(5_000),
+  })
+  .strict();
+export type ExecutionPolicy = z.infer<typeof ExecutionPolicySchema>;
+
+/** 归属和预留先随 Agent 创建落事实，实际接受仍由 input.accepted / Turn 表达。 */
+export const AgentAllocationSchema = z
+  .object({
+    source: InputSourceSchema.refine((source) => source.kind === 'agent'),
+    requestId: z.string().min(1),
+    input: AgentInputSchema,
+    limits: TurnLimitsSchema,
+    allowShell: z.boolean().default(false),
+    commandMode: CommandModeSchema.default('ask'),
+    requestKey: z.string().min(1),
+  })
+  .strict();
+export type AgentAllocation = z.infer<typeof AgentAllocationSchema>;
+
+/** 程序可用独立 requestId 委托，不需要伪造模型调用或 Effect。 */
+export const DelegateInputSchema = z
+  .object({
+    parent: z
+      .object({
+        agentId: z.string().min(1),
+        turnId: z.string().min(1),
+        effectId: z.string().min(1).optional(),
+      })
+      .strict(),
+    requestId: z.string().min(1),
+    input: AgentInputSchema,
+    instructions: z.string().min(1).optional(),
+    scope: CampScopePolicySchema.optional(),
+    limits: TurnLimitsSchema.optional(),
+    inference: InferConfigSchema.optional(),
+  })
+  .strict();
+export type DelegateInput = z.infer<typeof DelegateInputSchema>;
+
+export const ObserveOptionsSchema = z.object({
+  timeoutMs: z.number().int().positive().max(2_147_483_647).optional(),
+  cancellationTimeoutMs: z.number().int().positive().max(2_147_483_647).optional(),
+  cancelOnAbort: z.boolean().optional(), stopOnWaiting: z.boolean().optional(),
+}).strict();
+export interface ObserveOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  cancellationTimeoutMs?: number;
+  /** 观察中断时请求目标取消；不把中断本身当作取消已完成的证明。 */
+  cancelOnAbort?: boolean;
+  stopOnWaiting?: boolean;
+}
+export interface TurnOutcome {
+  output: string;
+  stats: {
+    status: string;
+    stopReason: string;
+    durationMs: number | null;
+    inferenceSteps: number;
+    inferenceRequests: number;
+    toolCalls: number;
+    usage: {
+      reportedRequests: number;
+      unknownRequests: number;
+      promptTokens: number;
+      completionTokens: number;
+    };
+  };
+}
 
 /** prompt / send 的跨进程请求体；signal 只存在于进程内调用 */
 export const SubmitAgentInputSchema = z
@@ -277,6 +386,7 @@ export interface AgentSummary {
   title?: string;
   seq: number;
   activeTurnId: string | null;
+  owner?: AgentAllocation;
   queuePaused: boolean;
 }
 
@@ -312,6 +422,9 @@ export function isTerminalTurnStatus(status: TurnStatus): boolean {
 }
 
 export interface TurnSnapshot extends TurnRef {
+  source?: InputSource;
+  requestId?: string;
+  limits?: TurnLimits;
   /** Turn 创建事件的 Agent 日志序号，用于定位历史窗口 */
   agentSeq: number;
   createdAt: number;
@@ -327,6 +440,7 @@ export interface AgentSnapshot extends AgentSummary {
   workspace?: Workspace;
   instructions: string;
   inference: z.infer<typeof InferConfigSchema>;
+  scope?: CampScopePolicy;
   executionRevision: number;
   messages: readonly z.infer<typeof MessageSchema>[];
   queuedInputs: readonly QueuedInput[];
@@ -337,6 +451,7 @@ export interface AgentSnapshot extends AgentSummary {
 }
 
 export interface AgentListInput {
+  parent?: TurnRef;
   afterId?: string;
   limit?: number;
 }
@@ -368,6 +483,7 @@ const InputAcceptedDataSchema = z.object({
   requestId: z.string().min(1),
   command: z.enum(CREATE_AGENT_COMMANDS),
   input: AgentInputSchema,
+  source: InputSourceSchema.optional(),
   commandMode: CommandModeSchema.optional(),
   allowShell: z.boolean(),
   limits: TurnLimitsSchema.optional(),
@@ -379,6 +495,7 @@ const SteeringAcceptedDataSchema = z.object({
   inputId: z.string().min(1),
   requestId: z.string().min(1),
   input: AgentInputSchema,
+  source: InputSourceSchema.optional(),
   turnId: z.string().min(1),
   receivedAt: z.number().int(),
 });
@@ -391,6 +508,8 @@ export const AgentLifecycleFactSchema = z.discriminatedUnion('type', [
       instructions: z.string().min(1),
       workspace: WorkspaceSchema.optional(),
       inference: InferConfigSchema,
+      scope: CampScopePolicySchema.optional(),
+      allocation: AgentAllocationSchema.optional(),
       capabilityFormat: z.literal('provider'),
       createKey: z.string().min(1),
       policyId: z.string().min(1),
@@ -643,7 +762,7 @@ export const TurnFactSchema = z.discriminatedUnion('type', [
     data: z.object({
       effectId: z.string().min(1),
       attempt: z.number().int().nonnegative(),
-      kind: z.enum(['human', 'reconcile_retry']),
+      kind: z.enum(['human', 'reconcile_retry', 'observation']),
       resumedAt: z.number().int(),
     }),
   }),

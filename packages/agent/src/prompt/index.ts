@@ -5,3 +5,4 @@ export * from './system.js';
 export * from './protocols/function-call.js';
 export * from './compile.js';
 export * from './observations.js';
+export * from './delegation.js';

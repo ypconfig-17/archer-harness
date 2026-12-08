@@ -342,6 +342,8 @@ export function createPiInference(input: unknown, options: PiInferenceOptions = 
       return {
         contextWindow: model.contextWindow,
         maxOutputTokens: model.maxTokens,
+        provider: route.provider,
+        model: model.id,
         // 图片编码长度不是视觉 token 数；以固定保守预留估算，避免 Base64 挤爆文本窗口。
         estimatedInputTokens:
           estimateTokens(
@@ -454,7 +456,12 @@ export function createPiInference(input: unknown, options: PiInferenceOptions = 
         if (signal.aborted) throw new PiInferenceError('ABORTED', '推理请求已取消');
         throw new PiInferenceError('PROVIDER_ERROR', redact(messageOf(error), apiKey));
       }
-      return { ...toInferResult(message, apiKey), reasoningLevel: reasoning };
+      return {
+        ...toInferResult(message, apiKey),
+        provider: route.provider,
+        model: model.id,
+        reasoningLevel: reasoning,
+      };
     },
   };
 }

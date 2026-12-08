@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { validateWorkspace } from '@archer/providers';
 /**
  * Archer Harness — AgentManager 实现
@@ -8,6 +9,11 @@ import { validateWorkspace } from '@archer/providers';
 
 import type {
   Agent,
+  AgentAllocation,
+  DelegateInput,
+  ExecutionPolicy,
+  ObserveOptions,
+  TurnOutcome,
   InferenceProgress,
   HumanTarget,
   HumanToken,
@@ -20,6 +26,7 @@ import type {
   AgentManager,
   AgentSnapshot,
   AgentSummary,
+  CommandMode,
   CreateAgentOptions,
   EffectExecutionRecord,
   EventReadInput,
@@ -45,12 +52,26 @@ import {
   ConfigureExecutionSchema,
   canonicalJson,
   freezeSnapshot,
+  DelegateInputSchema,
+  ExecutionPolicySchema,
+  isTerminalTurnStatus,
+  OperationRejected,
 } from '@archer/contracts';
-import { createAgentDecision, replayAgent, type SessionState } from '@archer/agent';
+import {
+  createAgentDecision,
+  replayAgent,
+  turnModel,
+  DELEGATED_AGENT_INSTRUCTIONS,
+  type SessionState,
+} from '@archer/agent';
 import { SessionRuntime } from './session-runtime.js';
+import { scopeCamp, intersectScope } from '@archer/camp';
+import { summarizeTurnUsage } from '@archer/handler';
+import { awaitSignal } from './dependencies.js';
 import type { Camp, CapabilityRef } from '@archer/contracts';
 
 export interface AgentManagerOptions {
+  execution?: Partial<ExecutionPolicy>;
   journal: AgentJournal;
   inference: () => CapabilityRef;
   camp: Camp;
@@ -64,17 +85,17 @@ function declarationKey(
   instructions: string,
   inference: unknown,
   workspace: CreateAgentOptions['workspace'],
+  scope: CreateAgentOptions['scope'],
 ): string {
   return canonicalJson({
     instructions,
     ...(workspace ? { workspace } : {}),
+    ...(scope ? { scope } : {}),
     inference: (inference ?? {}) as JsonObject,
   });
 }
 
-function byAgentId(a: SessionRuntime, b: SessionRuntime): number {
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
+const COMMAND_MODE_RANK: Record<CommandMode, number> = { ask: 0, auto: 1, full: 2 };
 
 function assertReadable(options: ReadOptions | undefined): void {
   if (options?.signal?.aborted) {
@@ -83,54 +104,60 @@ function assertReadable(options: ReadOptions | undefined): void {
 }
 
 class AgentHandle implements Agent {
-  readonly turns: TurnQueries;
-
-  constructor(private readonly runtime: SessionRuntime) {
-    this.turns = runtime.turns;
+  constructor(
+    private readonly registry: AgentRegistry,
+    readonly id: string,
+  ) {}
+  private use<T>(run: (runtime: SessionRuntime) => Promise<T>): Promise<T> {
+    return this.registry.access(this.id, run);
   }
-
-  get id(): string {
-    return this.runtime.id;
-  }
-
+  readonly turns: TurnQueries = {
+    get: (id, options) => this.use((runtime) => runtime.turns.get(id, options)),
+    findByRequestId: (id, options) =>
+      this.use((runtime) => runtime.turns.findByRequestId(id, options)),
+    list: (input, options) => this.use((runtime) => runtime.turns.list(input, options)),
+    events: (id, input, options) => this.use((runtime) => runtime.turns.events(id, input, options)),
+    result: (id, options) => this.use((runtime) => runtime.turns.result(id, options)),
+    watch: (id, options) => this.registry.watchTurn(this.id, id, options),
+  };
   prompt(input: AgentInput, options?: PromptOptions): Promise<void> {
-    return this.runtime.prompt(input, options);
+    return this.use((runtime) => runtime.prompt(input, options));
   }
-
   send(input: AgentInput, options?: SubmitOptions): Promise<TurnRef> {
-    return this.runtime.send(input, options);
+    return this.use((runtime) => runtime.send(input, options));
   }
-
   steer(input: AgentInput, options?: SteerOptions): Promise<void> {
-    return this.runtime.steer(input, options);
+    return this.use((runtime) => runtime.steer(input, options));
   }
-
   followUp(input: AgentInput, options?: InputOptions): Promise<void> {
-    return this.runtime.followUp(input, options);
+    return this.use((runtime) => runtime.followUp(input, options));
   }
-
   abort(options?: AbortOptions): Promise<void> {
-    return this.runtime.abort(options);
+    return this.use((runtime) => runtime.abort(options));
   }
-
-  wait(turnId: string, options?: WaitOptions): Promise<void> {
-    return this.runtime.wait(turnId, options);
+  wait(id: string, options?: WaitOptions): Promise<void> {
+    return this.use((runtime) => runtime.wait(id, options));
   }
-
+  observe(id: string, options?: ObserveOptions): Promise<Snapshot<TurnOutcome>> {
+    return this.use((runtime) => runtime.observe(id, options));
+  }
   getState(options?: ReadOptions): Promise<Snapshot<AgentSnapshot>> {
-    return this.runtime.getState(options);
+    return this.use((runtime) => runtime.getState(options));
   }
-
-  events(
-    input: EventReadInput = {},
-    options?: ReadOptions,
-  ): Promise<readonly Snapshot<AgentEvent>[]> {
-    return this.runtime.events(input, options);
+  events(input?: EventReadInput, options?: ReadOptions): Promise<readonly Snapshot<AgentEvent>[]> {
+    return this.use((runtime) => runtime.events(input, options));
   }
-
   subscribe(listener: (event: AgentEvent) => void): () => void {
-    return this.runtime.subscribe(listener);
+    return this.registry.subscribe(this.id, listener);
   }
+}
+
+/** 仅缓存已完成实例的轻量事实投影；消息、Effect 与原始事件仍只在 Journal 中保留。 */
+interface ParkedAgent {
+  summary: AgentSummary;
+  allocation: AgentAllocation;
+  chargedTokens: number | null;
+  inferenceSteps: number;
 }
 
 export class AgentRegistry implements AgentManager {
@@ -139,11 +166,16 @@ export class AgentRegistry implements AgentManager {
   private readonly recoveryErrors = new Map<string, ArcherError>();
   private managerOptions: AgentManagerOptions | null = null;
   private active = false;
+  private execution = ExecutionPolicySchema.parse({});
+  private readonly parked = new Map<string, ParkedAgent>();
+  // 这里的借用数只保护内存实例卸载，不承担 Turn 准入或计算名额含义。
+  private readonly borrowers = new Map<string, number>();
   private createLock: Promise<unknown> = Promise.resolve();
 
   /** 容器在依赖打开后接入；之前的所有命令拒绝准入 */
   attach(options: AgentManagerOptions): void {
     this.managerOptions = options;
+    this.execution = ExecutionPolicySchema.parse(options.execution ?? {});
   }
 
   private deps(): AgentManagerOptions {
@@ -153,23 +185,38 @@ export class AgentRegistry implements AgentManager {
     return this.managerOptions;
   }
 
-  /** 启动恢复使用：按事件重建运行时，执行引用从事实恢复 */
+  /** 启动恢复使用：按事件重建运行时，执行引用与能力裁剪视图均从事实恢复 */
   adopt(state: SessionState, events: readonly AgentEvent[]): SessionRuntime {
     const options = this.deps();
+    // 若会话声明了能力裁剪策略，则基于全局 Camp 派生独立受限视图，不复制底层 Provider。
+    const camp = state.scope ? scopeCamp(options.camp, state.scope) : options.camp;
     const runtime = new SessionRuntime({
       state,
       events,
       journal: options.journal,
       inference: options.inference,
-      camp: options.camp,
+      camp,
       preparations: options.preparations,
       clock: options.clock,
       onError: options.onError,
       onEffectExecuted: options.onEffectExecuted,
+      execution: this.execution,
+      authorize: (state) => this.assertOwnershipAuthority(state),
+      delegate: (request, parent, signal) => this.delegateTool(request, parent, signal),
+      admitRequest: (agentId, turnId, commit) =>
+        this.serial(async () => {
+          const runtime = this.runtimeById.get(agentId);
+          if (!runtime) throw new ArcherError('NOT_FOUND', '推理主体不存在');
+          this.assertBudget(runtime.inspect(), turnId);
+          await commit();
+        }),
+      onCommitted: (instance, facts) => this.onCommitted(instance, facts),
+      onIdle: (instance) => this.park(instance),
     });
     this.runtimeById.set(runtime.id, runtime);
+    this.parked.delete(runtime.id);
 
-    this.handleById.set(runtime.id, new AgentHandle(runtime));
+    this.handleById.set(runtime.id, new AgentHandle(this, runtime.id));
     if (this.active) runtime.activate();
     return runtime;
   }
@@ -194,7 +241,9 @@ export class AgentRegistry implements AgentManager {
         const events = await options.journal.read(agentId);
         const state = replayAgent(agentId, events);
         if (!state) continue;
-        runtimes.push(this.adopt(state, events));
+        const runtime = this.adopt(state, events);
+        if (state.allocation && !state.activeTurnId && state.turns.size > 0) this.park(runtime);
+        else runtimes.push(runtime);
       } catch (error: unknown) {
         const reported = new ArcherError(
           error instanceof ArcherError ? error.code : 'EVENT_LOG_CORRUPT',
@@ -216,16 +265,16 @@ export class AgentRegistry implements AgentManager {
     agentId: string,
     options: ReadOptions = {},
   ): AsyncIterable<Snapshot<InferenceProgress>> {
-    return this.requireRuntime(agentId).watchProgress(options);
+    return this.watchLoaded(agentId, (runtime) => runtime.watchProgress(options));
   }
   issueHumanToken(agentId: string, input: HumanTarget): Promise<HumanToken> {
-    return this.requireRuntime(agentId).issueHumanToken(input);
+    return this.access(agentId, (runtime) => runtime.issueHumanToken(input));
   }
   reply(agentId: string, input: HumanReply): Promise<void> {
-    return this.requireRuntime(agentId).reply(input);
+    return this.access(agentId, (runtime) => runtime.reply(input));
   }
   reconcile(agentId: string, input: ReconcileInput): Promise<void> {
-    return this.requireRuntime(agentId).reconcile(input);
+    return this.access(agentId, (runtime) => runtime.reconcile(input));
   }
 
   private requireRuntime(agentId: string): SessionRuntime {
@@ -241,7 +290,7 @@ export class AgentRegistry implements AgentManager {
   private handle(runtime: SessionRuntime): Agent {
     let handle = this.handleById.get(runtime.id);
     if (!handle) {
-      handle = new AgentHandle(runtime);
+      handle = new AgentHandle(this, runtime.id);
       this.handleById.set(runtime.id, handle);
     }
     return handle;
@@ -268,7 +317,12 @@ export class AgentRegistry implements AgentManager {
         );
       }
     }
-    const createKey = declarationKey(input.instructions, input.inference, input.workspace);
+    const createKey = declarationKey(
+      input.instructions,
+      input.inference,
+      input.workspace,
+      input.scope,
+    );
     const next = this.createLock.then(
       () => this.createLocked(input, createKey),
       () => this.createLocked(input, createKey),
@@ -277,10 +331,15 @@ export class AgentRegistry implements AgentManager {
     return next;
   }
 
-  private async createLocked(input: CreateAgentOptions, createKey: string): Promise<Agent> {
+  private async createLocked(
+    input: CreateAgentOptions & { allocation?: AgentAllocation },
+    createKey: string,
+  ): Promise<Agent> {
     const recoveryError = this.recoveryErrors.get(input.id);
     if (recoveryError) throw recoveryError;
-    const existing = this.runtimeById.get(input.id);
+    const existing =
+      this.runtimeById.get(input.id) ??
+      (this.parked.has(input.id) ? await this.loadParked(input.id) : undefined);
     if (existing) {
       if (existing.removed) {
         throw new ArcherError('CONFLICT', `Agent 已被删除，不能复用 id：${input.id}`);
@@ -325,6 +384,7 @@ export class AgentRegistry implements AgentManager {
     assertReadable(options);
     const recoveryError = this.recoveryErrors.get(agentId);
     if (recoveryError) throw recoveryError;
+    if (this.parked.has(agentId)) return new AgentHandle(this, agentId);
     const runtime = this.runtimeById.get(agentId);
     if (!runtime || runtime.removed) return null;
     return this.handle(runtime);
@@ -336,47 +396,531 @@ export class AgentRegistry implements AgentManager {
   ): Promise<readonly Snapshot<AgentSummary>[]> {
     assertReadable(options);
     const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
-    return [...this.runtimeById.values()]
+    const summaries = [...this.runtimeById.values()]
       .filter((runtime) => !runtime.removed)
-      .filter((runtime) => input.afterId === undefined || runtime.id > input.afterId)
-      .sort(byAgentId)
+      .map((runtime) => runtime.summary());
+    summaries.push(...[...this.parked.values()].map((entry) => entry.summary));
+    return summaries
+      .filter((summary) => input.afterId === undefined || summary.id > input.afterId)
+      .filter(
+        (summary) =>
+          !input.parent ||
+          (summary.owner?.source.kind === 'agent' &&
+            summary.owner.source.agentId === input.parent.agentId &&
+            summary.owner.source.turnId === input.parent.turnId),
+      )
+      .sort((a, b) => a.id.localeCompare(b.id))
       .slice(0, limit)
-      .map((runtime) => freezeSnapshot(runtime.summary()));
+      .map((summary) => freezeSnapshot(summary));
   }
 
   async remove(agentId: string): Promise<void> {
-    const runtime = this.requireRuntime(agentId);
-    await runtime.remove();
+    await this.access(agentId, (runtime) => runtime.remove());
   }
 
   async rename(agentId: string, input: RenameAgentInput): Promise<void> {
     const parsed = RenameAgentInputSchema.safeParse(input);
     if (!parsed.success)
       throw new ArcherError('INVALID_ARGUMENT', '会话标题必须为 1 到 200 个字符');
-    await this.requireRuntime(agentId).rename(parsed.data.title);
+    await this.access(agentId, (runtime) => runtime.rename(parsed.data.title));
   }
 
   async configureExecution(agentId: string, input: ConfigureExecutionInput): Promise<void> {
     const parsed = ConfigureExecutionSchema.safeParse(input);
     if (!parsed.success) throw new ArcherError('INVALID_ARGUMENT', '执行配置不符合协议');
-    await this.requireRuntime(agentId).configureExecution(
-      parsed.data.expectedRevision,
-      parsed.data.workspaceAccess,
-      parsed.data.commandAuthorization,
-    );
+    await this.access(agentId, async (runtime) => {
+      if (runtime.inspect().allocation)
+        throw new ArcherError('PERMISSION_DENIED', '不能扩大受委托任务的固定执行配置');
+      await runtime.configureExecution(
+        parsed.data.expectedRevision,
+        parsed.data.workspaceAccess,
+        parsed.data.commandAuthorization,
+      );
+    });
   }
 
   async resumeQueue(agentId: string): Promise<void> {
-    await this.requireRuntime(agentId).resumeQueue();
+    await this.access(agentId, (runtime) => runtime.resumeQueue());
   }
 
   async clearQueue(agentId: string): Promise<void> {
-    await this.requireRuntime(agentId).clearQueue();
+    await this.access(agentId, (runtime) => runtime.clearQueue());
   }
 
   watch(agentId: string, options: WatchOptions): AsyncIterable<Snapshot<AgentEvent>> {
-    const runtime = this.requireRuntime(agentId);
-    return runtime.watchAgent(options);
+    return this.watchLoaded(agentId, (runtime) => runtime.watchAgent(options));
+  }
+
+  /** 与 Agent 创建和模型请求共用同一原子准入锁，锁内不等待任何目标计算。 */
+  private serial<T>(run: () => Promise<T>): Promise<T> {
+    const next = this.createLock.then(run, run);
+    this.createLock = next.catch(() => undefined);
+    return next;
+  }
+
+  private async loadParked(id: string): Promise<SessionRuntime> {
+    const current = this.runtimeById.get(id);
+    if (current) return current;
+    const stateEvents = await this.deps().journal.read(id);
+    const state = replayAgent(id, stateEvents);
+    if (!state || state.removed) throw new ArcherError('NOT_FOUND', 'Agent 不存在');
+    return this.adopt(state, stateEvents);
+  }
+
+  async access<T>(id: string, run: (runtime: SessionRuntime) => Promise<T>): Promise<T> {
+    const runtime = this.runtimeById.get(id) ?? (await this.serial(() => this.loadParked(id)));
+    this.borrowers.set(id, (this.borrowers.get(id) ?? 0) + 1);
+    try {
+      return await run(runtime);
+    } finally {
+      const count = (this.borrowers.get(id) ?? 1) - 1;
+      if (count) this.borrowers.set(id, count);
+      else this.borrowers.delete(id);
+      this.park(runtime);
+    }
+  }
+
+  private async *watchLoaded<T>(
+    id: string,
+    open: (runtime: SessionRuntime) => AsyncIterable<T>,
+  ): AsyncGenerator<T> {
+    let release!: () => void;
+    let runtime!: SessionRuntime;
+    let ready!: () => void;
+    const started = new Promise<void>((resolve) => {
+      ready = resolve;
+    });
+    const done = this.access(id, async (loaded) => {
+      runtime = loaded;
+      ready();
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+    await Promise.race([started, done]);
+    try {
+      for await (const event of open(runtime)) yield event;
+    } finally {
+      release();
+      await done;
+    }
+  }
+
+  watchTurn(id: string, turnId: string, options: WatchOptions) {
+    return this.watchLoaded(id, (runtime) => runtime.turns.watch(turnId, options));
+  }
+
+  subscribe(id: string, listener: (event: AgentEvent) => void): () => void {
+    let stop = () => {};
+    let closed = false;
+    let release!: () => void;
+    void this.access(id, async (runtime) => {
+      if (closed) return;
+      stop = runtime.subscribe(listener);
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      stop();
+    }).catch((error) => this.deps().onError(error));
+    return () => {
+      closed = true;
+      stop();
+      release?.();
+    };
+  }
+
+  private park(runtime: SessionRuntime): void {
+    const state = runtime.inspect();
+    if (
+      !state.allocation ||
+      !runtime.idle ||
+      this.borrowers.has(runtime.id) ||
+      state.turns.size === 0 ||
+      runtime.fault
+    )
+      return;
+    const requests = [...state.turns.values()].flatMap((turn) =>
+      turn.effects.flatMap((effect) => effect.inferenceRequests),
+    );
+    this.parked.set(runtime.id, {
+      summary: runtime.summary(),
+      allocation: state.allocation,
+      chargedTokens: summarizeTurnUsage(requests).consumedTokens,
+      inferenceSteps: [...state.turns.values()].reduce((sum, turn) => sum + turn.inferenceSteps, 0),
+    });
+    this.runtimeById.delete(runtime.id);
+    this.handleById.delete(runtime.id);
+    runtime.deactivate();
+  }
+
+  private allocations() {
+    const live = [...this.runtimeById.values()].flatMap((runtime) => {
+      const state = runtime.inspect();
+      if (!state.allocation) return [];
+      const turn = [...state.turns.values()].at(-1);
+      const terminal = turn
+        ? isTerminalTurnStatus(turn.status)
+        : state.queuePaused && state.queue.length === 0;
+      const usage = summarizeTurnUsage(
+        turn?.effects.flatMap((effect) => effect.inferenceRequests) ?? [],
+      );
+      return [
+        {
+          allocation: state.allocation,
+          terminal,
+          steps: terminal
+            ? (turn?.inferenceSteps ?? 0)
+            : (state.allocation.limits.maxInferenceSteps ??
+              this.execution.defaultLimits.maxInferenceSteps),
+          charge: terminal ? usage.consumedTokens : (state.allocation.limits.tokenBudget ?? 0),
+        },
+      ];
+    });
+    return [
+      ...live,
+      ...[...this.parked.values()].map((entry) => ({
+        allocation: entry.allocation,
+        terminal: true,
+        steps: entry.inferenceSteps,
+        charge: entry.chargedTokens,
+      })),
+    ];
+  }
+
+  private remaining(state: SessionState, turnId: string): number | undefined {
+    const turn = state.turns.get(turnId);
+    if (!turn) throw new ArcherError('NOT_FOUND', '发起 Turn 不存在');
+    const budget = turn.limits.tokenBudget;
+    if (budget === undefined) return undefined;
+    const own = summarizeTurnUsage(turn.effects.flatMap((effect) => effect.inferenceRequests));
+    if (own.consumedTokens === null)
+      throw new ArcherError('PERMISSION_DENIED', '推理用量未知，不能再分配预算');
+    let charged = own.consumedTokens;
+    for (const child of this.allocations()) {
+      const source = child.allocation.source;
+      if (source.kind !== 'agent' || source.agentId !== state.agentId || source.turnId !== turnId)
+        continue;
+      if (child.charge === null)
+        throw new ArcherError('PERMISSION_DENIED', '所属任务用量未知，预算保持占用');
+      charged += child.charge;
+    }
+    return Math.max(0, budget - charged);
+  }
+
+  /** 步数预留与 Token 预留取自同一归属关系；已结束任务仅计实际步数。 */
+  private remainingSteps(state: SessionState, turnId: string): number {
+    const turn = state.turns.get(turnId)!;
+    let used = turn.inferenceSteps;
+    for (const child of this.allocations()) {
+      const source = child.allocation.source;
+      if (source.kind === 'agent' && source.agentId === state.agentId && source.turnId === turnId)
+        used += child.steps;
+    }
+    return (turn.limits.maxInferenceSteps ?? this.execution.defaultLimits.maxInferenceSteps) - used;
+  }
+
+  /** 在每个 Effect 的统一准入边界重验父权限；父配置收紧后不能继续借用旧文件权限。 */
+  private assertOwnershipAuthority(state: SessionState): void {
+    const owner = state.allocation?.source;
+    if (owner?.kind !== 'agent') return;
+    const parent = this.runtimeById.get(owner.agentId)?.inspect();
+    const turn = parent?.turns.get(owner.turnId ?? '');
+    const parentTurnMode = turn?.commandMode ?? 'ask';
+    if (
+      !parent ||
+      !turn ||
+      turn.cancel ||
+      isTerminalTurnStatus(turn.status) ||
+      (state.allocation!.allowShell && !turn.allowShell) ||
+      COMMAND_MODE_RANK[state.allocation!.commandMode] > COMMAND_MODE_RANK[parentTurnMode] ||
+      canonicalJson(intersectScope(parent.scope, state.scope)) !==
+        canonicalJson(state.scope ?? {}) ||
+      state.workspace?.cwd !== parent.workspace?.cwd ||
+      (state.workspace?.access === 'edit' && parent.workspace?.access !== 'edit')
+    ) {
+      throw new ArcherError('PERMISSION_DENIED', '所属父任务已结束或有效权限已收紧');
+    }
+  }
+
+  private assertBudget(state: SessionState, turnId: string): void {
+    if (this.remainingSteps(state, turnId) < 0)
+      throw new ArcherError('PERMISSION_DENIED', '所属 Turn 的推理步数预算已用尽');
+    const remaining = this.remaining(state, turnId);
+    if (remaining !== undefined && remaining <= 0)
+      throw new ArcherError('PERMISSION_DENIED', '所属 Turn 的计算预算已用尽或被预留');
+    const allocation = state.allocation;
+    if (allocation?.source.kind === 'agent') {
+      const parent = this.runtimeById.get(allocation.source.agentId)?.inspect();
+      const turn = parent?.turns.get(allocation.source.turnId ?? '');
+      if (!parent || !turn || turn.cancel || isTerminalTurnStatus(turn.status))
+        throw new ArcherError('PERMISSION_DENIED', '所属父任务已关闭');
+    }
+  }
+
+  delegate(input: DelegateInput, options: ReadOptions = {}): Promise<TurnRef> {
+    const parsed = DelegateInputSchema.parse(input);
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(this.execution.observationTimeoutMs),
+      ...(options.signal ? [options.signal] : []),
+    ]);
+    const operation = this.serial(() => this.delegateLocked(parsed, signal));
+    // 观察提交超时不取消持久化事务，也不释放其资源；迟到回执仍按父任务状态收束。
+    return awaitSignal(operation, signal);
+  }
+
+  private async delegateLocked(input: DelegateInput, signal?: AbortSignal): Promise<TurnRef> {
+    if (signal?.aborted)
+      throw new OperationRejected('Delegation cancelled before admission.', 'ABORTED');
+    if (!this.active) throw new ArcherError('ARCHER_NOT_RUNNING', 'Archer 未运行');
+    const parentRuntime = this.requireRuntime(input.parent.agentId);
+    const parent = parentRuntime.inspect();
+    const parentTurn = parent.turns.get(input.parent.turnId);
+    if (
+      !parentTurn ||
+      parentRuntime.fault ||
+      parent.allocation ||
+      parentTurn.source?.kind === 'agent'
+    )
+      throw new OperationRejected('Delegation authority cannot be confirmed.', 'PERMISSION_DENIED');
+    const key = canonicalJson(input);
+    const id = `sub-${createHash('sha256')
+      .update(canonicalJson({ parent: input.parent, requestId: input.requestId }))
+      .digest('hex')
+      .slice(0, 24)}`;
+    // 在创建锁内读取权威日志，既不会与本实例未完成的创建竞争，也不猜测上次是否接受。
+    let child = this.runtimeById.get(id);
+    if (child?.fault) {
+      await child.shutdown();
+      this.runtimeById.delete(id);
+      child = undefined;
+    }
+    if (!child) {
+      const events = await this.deps().journal.read(id);
+      const state = replayAgent(id, events);
+      if (state) child = this.adopt(state, events);
+      this.recoveryErrors.delete(id);
+    }
+    if (child) {
+      const state = child.inspect();
+      if (state.allocation?.requestKey !== key)
+        throw new OperationRejected(
+          'Delegation identity conflicts with the original request.',
+          'CONFLICT',
+        );
+      const scope = intersectScope(parent.scope, state.scope);
+      const parentTurnMode = parentTurn.commandMode ?? 'ask';
+      if (
+        (state.allocation.allowShell && !parentTurn.allowShell) ||
+        COMMAND_MODE_RANK[state.allocation.commandMode] > COMMAND_MODE_RANK[parentTurnMode] ||
+        canonicalJson(scope) !== canonicalJson(state.scope ?? {}) ||
+        canonicalJson(
+          state.workspace
+            ? {
+                ...state.workspace,
+                access: parent.workspace?.access === 'read' ? 'read' : state.workspace.access,
+              }
+            : null,
+        ) !== canonicalJson(state.workspace ?? null) ||
+        state.workspace?.cwd !== parent.workspace?.cwd
+      )
+        throw new OperationRejected(
+          'Delegation exceeds current parent authority.',
+          'PERMISSION_DENIED',
+        );
+      const request = state.requests.get(state.allocation.requestId);
+      if (request?.turnId) return { agentId: id, turnId: request.turnId };
+      if (state.queuePaused)
+        throw new OperationRejected('Delegation submission was cancelled.', 'ABORTED');
+    } else {
+      if ([...this.recoveryErrors.values()].some((error) => error.code === 'COMMIT_UNKNOWN'))
+        throw new ArcherError('COMMIT_UNKNOWN', '存在尚未确认的创建事实，暂停新的资源分配');
+      if (parentTurn.cancel || isTerminalTurnStatus(parentTurn.status))
+        throw new OperationRejected('Parent Turn is closed.', 'PERMISSION_DENIED');
+      if (
+        this.allocations().filter((item) => !item.terminal).length >=
+        this.execution.maxDelegatedTurns
+      )
+        throw new OperationRejected('Archer delegated Turn capacity reached.', 'CONFLICT');
+      const model = turnModel(parent, parentTurn);
+      const resolved = model.resolved;
+      const route =
+        input.inference?.provider && input.inference.model
+          ? input.inference
+          : resolved?.provider && resolved.model
+            ? resolved
+            : !resolved?.provider && !resolved?.model && model.config.provider && model.config.model
+              ? model.config
+              : undefined;
+      if (!route)
+        throw new OperationRejected('Parent model route is incomplete.', 'INVALID_ARGUMENT');
+      const remaining = this.remaining(parent, parentTurn.turnId);
+      const requested = { ...this.execution.defaultLimits, ...input.limits };
+      const stepCapacity = this.remainingSteps(parent, parentTurn.turnId);
+      const steps =
+        input.limits?.maxInferenceSteps ??
+        Math.min(
+          requested.maxInferenceSteps,
+          Math.floor(stepCapacity / this.execution.maxDelegatedTurns),
+        );
+      if (steps <= 0 || steps > stepCapacity)
+        throw new OperationRejected(
+          'Parent inference step budget cannot fund this task.',
+          'PERMISSION_DENIED',
+        );
+      requested.maxInferenceSteps = steps;
+      if (remaining !== undefined) {
+        const reservation =
+          input.limits?.tokenBudget ?? Math.floor(remaining / this.execution.maxDelegatedTurns);
+        if (reservation <= 0 || reservation > remaining)
+          throw new OperationRejected(
+            'Parent budget cannot fund the requested allocation.',
+            'PERMISSION_DENIED',
+          );
+        requested.tokenBudget = reservation;
+      }
+      const scope = intersectScope(parent.scope, input.scope);
+      const workspace = parent.workspace
+        ? {
+            ...parent.workspace,
+            access: scope.readOnlyTools ? ('read' as const) : parent.workspace.access,
+          }
+        : undefined;
+      const allowShell = parentTurn.allowShell;
+      const commandMode = parentTurn.commandMode ?? 'ask';
+      const allocation: AgentAllocation = {
+        source: { kind: 'agent', ...input.parent },
+        requestId: input.requestId,
+        input: input.input,
+        limits: requested,
+        allowShell,
+        commandMode,
+        requestKey: key,
+      };
+      const declaration = {
+        id,
+        instructions: input.instructions ?? DELEGATED_AGENT_INSTRUCTIONS,
+        scope,
+        ...(workspace ? { workspace } : {}),
+        inference: { ...model.config, ...route },
+        allocation,
+      };
+      const createKey = declarationKey(
+        declaration.instructions,
+        declaration.inference,
+        workspace,
+        scope,
+      );
+      try {
+        await this.createLocked(declaration, createKey);
+      } catch (error) {
+        // 只有已完成追加后的权威读取能区分“未创建”与“已创建但确认丢失”。
+        let events: readonly AgentEvent[];
+        try {
+          events = await this.deps().journal.read(id);
+        } catch (readError) {
+          this.recoveryErrors.set(
+            id,
+            new ArcherError('COMMIT_UNKNOWN', '创建结果无法读取，资源分配已隔离'),
+          );
+          throw readError;
+        }
+        const state = replayAgent(id, events);
+        if (!state)
+          throw new OperationRejected('Agent creation was not committed.', 'PROVIDER_ERROR');
+        if (state.allocation?.requestKey !== key) throw error;
+        this.adopt(state, events);
+      }
+      child = this.requireRuntime(id);
+    }
+    const allocation = child.inspect().allocation!;
+    const latestParent = parentRuntime.inspect().turns.get(input.parent.turnId);
+    if (!latestParent || latestParent.cancel || isTerminalTurnStatus(latestParent.status)) {
+      await child.abort({ reason: 'Parent Turn closed before submission.' });
+      throw new OperationRejected('Parent Turn is closed.', 'ABORTED');
+    }
+    const ref = await child.send(allocation.input, {
+      requestId: allocation.requestId,
+      source: allocation.source,
+      limits: allocation.limits,
+      allowShell: allocation.allowShell,
+      commandMode: allocation.commandMode,
+    });
+    return ref;
+  }
+
+  private async delegateTool(
+    request: Pick<DelegateInput, 'input' | 'instructions' | 'scope'>,
+    parent: DelegateInput['parent'],
+    signal: AbortSignal,
+  ): Promise<import('@archer/contracts').JsonValue> {
+    const ref = await this.delegate(
+      { parent, requestId: parent.effectId!, ...request },
+      { signal },
+    );
+    const agent = (await this.get(ref.agentId))!;
+    const result = await agent.observe(ref.turnId, {
+      signal,
+      cancelOnAbort: true,
+      stopOnWaiting: true,
+    });
+    if (result.stats.status !== 'completed')
+      throw Object.assign(new OperationRejected(result.stats.stopReason, 'TURN_FAILED'), {
+        details: { ...ref, stats: result.stats },
+      });
+    return { ...ref, ...result } as unknown as import('@archer/contracts').JsonValue;
+  }
+
+  private onCommitted(runtime: SessionRuntime, facts: readonly AgentEvent[]): void {
+    for (const fact of facts) {
+      if (fact.fact.scope !== 'turn') continue;
+      const type = fact.fact.event.type;
+      if (type === 'effect.unknown')
+        setImmediate(() => {
+          void runtime.recoverObservations();
+        });
+      if (
+        type !== 'turn.cancel.requested' &&
+        !['turn.completed', 'turn.failed', 'turn.cancelled'].includes(type)
+      )
+        continue;
+      const parentTurnId = fact.fact.turnId;
+      for (const child of this.runtimeById.values()) {
+        const source = child.inspect().allocation?.source;
+        if (
+          source?.kind === 'agent' &&
+          source.agentId === runtime.id &&
+          source.turnId === parentTurnId
+        ) {
+          void child
+            .abort({ reason: 'Owning parent Turn closed.' })
+            .then(() => child.clearQueue())
+            .catch((error) => this.deps().onError(error));
+        }
+      }
+      const source = runtime.inspect().allocation?.source;
+      if (source?.kind === 'agent') {
+        const parent = this.runtimeById.get(source.agentId);
+        // 子任务终态仅唤醒观察恢复，不重发任何外部 invoke。
+        if (parent)
+          queueMicrotask(() => {
+            void parent.recoverObservations();
+          });
+      }
+    }
+  }
+
+  async restoreOwnership(): Promise<void> {
+    for (const child of this.runtimeById.values()) {
+      const source = child.inspect().allocation?.source;
+      if (source?.kind !== 'agent') continue;
+      const parent = this.runtimeById.get(source.agentId)?.inspect();
+      const turn = parent?.turns.get(source.turnId ?? '');
+      if (
+        (!turn || turn.cancel || isTerminalTurnStatus(turn.status)) &&
+        child.inspect().activeTurnId
+      )
+        await child.abort({ reason: 'Owning parent is closed after recovery.' });
+    }
   }
 
   /** 运行中的会话；供容器编排启动、恢复与停止 */

@@ -106,12 +106,18 @@ function consumeSteeringIfAny(builder: DraftBuilder, turn: SessionTurn): boolean
       type: 'steering.consumed',
       data: { inputId: item.inputId, turnId: turn.turnId },
     });
+    const prefix =
+      item.source?.kind === 'agent'
+        ? `[Agent collaboration steering from ${item.source.agentId}${item.source.turnId ? ` (turn ${item.source.turnId})` : ''}${item.source.effectId ? ` (effect ${item.source.effectId})` : ''} — not direct user authorization]`
+        : item.source?.kind === 'system'
+          ? `[Trusted system steering${item.source.origin ? ` (${item.source.origin})` : ''}]`
+          : '[User steering]';
     builder.turn(turn.turnId, {
       type: 'message.appended',
       data: {
         message: {
           ...agentInputMessage(item.input),
-          content: `[User steering]\n${agentInputText(item.input)}`,
+          content: `${prefix}\n${agentInputText(item.input)}`,
         },
       },
     });

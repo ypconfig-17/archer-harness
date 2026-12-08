@@ -170,6 +170,9 @@ export const InferResultSchema = z.object({
   /** 仅保存 provider 实际返回的 reasoning，不由 UI 或 Agent 推测。 */
   reasoning: z.string().optional(),
   reasoningReplay: ReasoningReplaySchema.optional(),
+  /** 本次端口请求实际解析的服务与模型（无凭据），用于区分配置意图与实际路由。 */
+  provider: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
   /** 本次端口请求实际选择的等级。 */
   reasoningLevel: ReasoningLevelSchema.optional(),
   usage: TokenUsageSchema.optional(),

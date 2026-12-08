@@ -31,6 +31,12 @@ interface Preflight extends EffectTarget {
 }
 
 export interface ResourceEnv {
+  readonly delegate?: (
+    input: Pick<import('@archer/contracts').DelegateInput, 'input' | 'scope' | 'instructions'>,
+    parent: import('@archer/contracts').DelegateInput['parent'],
+    signal: AbortSignal,
+    recovery: boolean,
+  ) => Promise<import('@archer/contracts').JsonValue>;
   readonly openFiles?: (workspace: Workspace, signal: AbortSignal) => FileAccess;
   readonly clock: () => number;
   readonly isStopping: () => boolean;
@@ -137,6 +143,17 @@ export function withResource(camp: Camp, env: ResourceEnv): Decorator<HandlerCon
         if (!target) return target;
         return {
           ...target,
+          ...(target.recover
+            ? {
+                recover: async (
+                  input: import('@archer/contracts').JsonValue,
+                  ctx: import('@archer/contracts').OperationContext,
+                ) => {
+                  assertActive();
+                  return target.recover!(input, ctx);
+                },
+              }
+            : {}),
           invoke: async (input, ctx) => {
             assertActive();
             return target.invoke(input, ctx);
@@ -170,6 +187,19 @@ export function withResource(camp: Camp, env: ResourceEnv): Decorator<HandlerCon
       const historySnap = state ? committedHistory(state) : undefined;
       const resolvedInference = inference;
       const scopedContext: HandlerContext = {
+        ...(env.delegate
+          ? {
+              delegate: (request) => {
+                assertActive();
+                return env.delegate!(
+                  request,
+                  { agentId: state!.agentId, turnId: operation.turnId, effectId: operation.id },
+                  controller.signal,
+                  context?.recovering === true,
+                );
+              },
+            }
+          : {}),
         ...(context ?? {}),
         ...(historySnap ? { history: historySnap.history, executionFacts: historySnap.facts } : {}),
         agentId: state?.agentId ?? context?.agentId ?? '',

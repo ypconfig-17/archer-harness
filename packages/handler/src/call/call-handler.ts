@@ -13,8 +13,10 @@ import {
   type JsonValue,
 } from '@archer/contracts';
 import type { SessionEffectOutcome } from '@archer/agent';
+import { ExecutionSuspended } from '@archer/agent';
 import { authorizeEffect } from './authorization.js';
 import type { EffectTarget, HandlerContext } from '../types.js';
+import { summarizeTurnUsage } from '../infer/usage.js';
 import { abortedOutcome, elapsedMs, toErrorData, unknownSideEffect } from '../outcome.js';
 
 async function invokeTarget(
@@ -34,12 +36,23 @@ async function invokeTarget(
           },
         }
       : context.files;
-  const value = await target.invoke(structuredClone(input), {
+  const invoke = context.recovering ? target.recover : target.invoke;
+  if (!invoke || (context.recovering && target.metadata.recovery !== 'observe'))
+    throw new ExecutionSuspended('unknown');
+  const value = await invoke(structuredClone(input), {
+    ...(context.delegate ? { delegate: context.delegate } : {}),
     signal: context.signal,
     files,
     workspace: context.workspace,
     history: context.history,
-    call: { turnId: context.turnId, target: target.ref },
+    call: {
+      agentId: context.agentId,
+      turnId: context.turnId,
+      effectId: context.effectId,
+      target: target.ref,
+    },
+    ...(context.modelContext ? { model: context.modelContext } : {}),
+    budget: summarizeTurnUsage(context.inferenceHistory, context.tokenBudget),
   });
   assertJsonValue(value, 'Capability result');
   const outputView = target.metadata.resultView === 'output';
@@ -109,6 +122,7 @@ export async function call(
     const result = await invokeTarget(target, effect.input, context);
     return { status: 'completed', result, durationMs: elapsedMs(startedAt, context) };
   } catch (error) {
+    if (error instanceof ExecutionSuspended) throw error;
     if (context.signal.aborted && context.isStopping()) return null;
     if (target.metadata.execution === 'read' || error instanceof OperationRejected) {
       return {

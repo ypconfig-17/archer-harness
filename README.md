@@ -123,7 +123,7 @@ Provider 支持显式刷新，正在执行的调用保持原引用，旧资源�
 ### 持久化记忆与受限委托
 
 - **记忆**：支持个人与项目作用域，以及保存、召回、修订和遗忘。Server 与桌面内置服务默认在推理前召回相关记忆作为参考，数据由独立日志保存。[记忆配置](packages/memory/README.md)
-- **子 Agent**：通过 `subagent_delegate` 在独立会话中执行只读任务，向主任务返回结论与统计。默认子日志仅在内存中，不支持跨进程续接。[委托边界](docs/decisions/subagent.md)
+- **子 Agent**：通过 `subagent_delegate` 在独立会话中执行只读任务，向主任务返回结论与统计。父子通过同一 AgentManager 运行，使用共享持久化 Journal 并隔离历史；等待有界，崩溃后的父 CALL 仍需 UNKNOWN 对账，不支持自动续接。[委托边界](docs/decisions/subagent.md)
 
 ## 快速开始
 

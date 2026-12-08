@@ -44,6 +44,8 @@ import {
   ArcherError,
   InferConfigSchema,
   InferenceChunkSchema,
+  InputSourceSchema,
+  ExecutionPolicySchema,
   TurnLimitsSchema,
   canonicalJson,
   freezeSnapshot,
@@ -74,6 +76,7 @@ import {
   ExecutionSuspended,
   humanReplyDecision,
   pendingEffectsOf,
+  projectTurnOutcome,
   previewInputAcceptance,
   reconcileDecision,
   recoverDecision,
@@ -111,7 +114,6 @@ import {
   TERMINAL_TURN_FACTS,
   eventWindow,
   mapError,
-  turnEventsOf,
   turnFailure,
   type PromptPreparation,
   type SessionRuntimeOptions,
@@ -134,6 +136,9 @@ interface PendingTransaction<T> {
 export class SessionRuntime {
   private state: SessionState;
   private readonly eventsLog: AgentEvent[];
+  private readonly turnEvents = new Map<string, TurnEvent[]>();
+  private readonly executionPolicy: import('@archer/contracts').ExecutionPolicy;
+  private readonly options: SessionRuntimeOptions;
   private readonly journal: AgentJournal;
   private readonly inference: () => CapabilityRef;
   private readonly camp: Camp;
@@ -181,12 +186,15 @@ export class SessionRuntime {
   };
 
   constructor(options: SessionRuntimeOptions) {
+    this.options = options;
+    this.executionPolicy = options.execution ?? ExecutionPolicySchema.parse({});
     this.agentPolicy = options.agentPolicy;
     if ((options.agentPolicy?.id ?? 'function-call') !== options.state.policyId) {
       throw new ArcherError('CONFLICT', 'Agent 策略与持久化声明不一致');
     }
     this.state = options.state;
     this.eventsLog = [...options.events];
+    this.indexEvents(options.events);
     this.journal = options.journal;
     this.inference = options.inference;
     this.camp = options.camp;
@@ -213,6 +221,7 @@ export class SessionRuntime {
       withDurability(store),
       withResource(this.camp, {
         openFiles: workspaceFiles,
+        delegate: options.delegate,
         clock: this.clock,
         isStopping: () => this.stopping,
         registerInFlight: (controller) => {
@@ -229,11 +238,12 @@ export class SessionRuntime {
         },
       }),
       withModelAccounting(store, {
+        admitRequest: options.admitRequest,
         clock: this.clock,
         isStopping: () => this.stopping,
       }),
       withHumanInteraction(store, this.clock),
-      withAdmission(store),
+      withAdmission(store, options.authorize),
       withAuthorization(),
       ...audit,
       withProgress((turnId, effectId, chunk, phase, signal) => {
@@ -277,6 +287,7 @@ export class SessionRuntime {
       ...(this.state.title ? { title: this.state.title } : {}),
       seq: this.state.seq,
       activeTurnId: this.state.activeTurnId,
+      ...(this.state.allocation ? { owner: this.state.allocation } : {}),
       queuePaused: this.state.queuePaused,
     };
   }
@@ -486,6 +497,7 @@ export class SessionRuntime {
       preparation.controller.abort(preparationAbortReason);
     }
     this.eventsLog.push(...committed);
+    this.indexEvents(committed);
     if (this.state.removed) for (const listener of this.progressListeners) listener(null);
     if (this.latestProgress?.phase === 'generating') {
       const effect = this.locateEffect(this.latestProgress.effectId)?.effect;
@@ -498,6 +510,7 @@ export class SessionRuntime {
       }
     }
     this.publish(committed);
+    this.options.onCommitted?.(this, committed);
     return [...committed];
   }
 
@@ -543,8 +556,7 @@ export class SessionRuntime {
   }
 
   private parseLimits(limits: TurnLimits | undefined): TurnLimits | undefined {
-    if (!limits) return undefined;
-    const parsed = TurnLimitsSchema.safeParse(limits);
+    const parsed = TurnLimitsSchema.safeParse({ ...this.executionPolicy.defaultLimits, ...limits });
     if (!parsed.success) {
       throw new ArcherError('INVALID_ARGUMENT', 'TurnLimits 必须为正整数');
     }
@@ -557,22 +569,47 @@ export class SessionRuntime {
     options: SubmitOptions,
   ): Promise<{ turnId: string | null }> {
     const parsedInput = this.parseInput(input);
-    const limits = this.parseLimits(options.limits);
+    const requestId = options.requestId ?? randomUUID();
+    const acceptedRequest = this.state.requests.get(requestId);
+    const limits = this.state.allocation
+      ? TurnLimitsSchema.parse(options.limits ?? {})
+      : acceptedRequest && options.limits === undefined
+        ? acceptedRequest.limits
+        : this.parseLimits(options.limits);
     const inference =
       options.inference === undefined ? undefined : InferConfigSchema.safeParse(options.inference);
     if (inference && !inference.success) {
       throw new ArcherError('INVALID_ARGUMENT', '推理配置不合法');
     }
-    const requestId = options.requestId ?? randomUUID();
+    const source =
+      options.source === undefined ? undefined : InputSourceSchema.safeParse(options.source);
+    if (source && !source.success) {
+      throw new ArcherError('INVALID_ARGUMENT', '输入来源不合法');
+    }
     const allowShell = options.allowShell === true;
     const commandMode = options.commandMode ?? 'ask';
     if (!['ask', 'auto', 'full'].includes(commandMode)) {
       throw new ArcherError('INVALID_ARGUMENT', '命令模式不合法');
     }
+    const allocation = this.state.allocation;
+    if (
+      allocation &&
+      (command !== 'send' ||
+        options.requestId !== allocation.requestId ||
+        canonicalJson(parsedInput) !== canonicalJson(allocation.input) ||
+        canonicalJson(options.source ?? null) !== canonicalJson(allocation.source) ||
+        canonicalJson(limits ?? null) !== canonicalJson(allocation.limits) ||
+        allowShell !== allocation.allowShell ||
+        commandMode !== allocation.commandMode ||
+        options.inference !== undefined)
+    ) {
+      throw new ArcherError('PERMISSION_DENIED', '受委托 Agent 只接受已分配的原始请求');
+    }
     const base: Omit<AcceptedInput, 'promptFrame'> = {
       command,
       requestId,
       input: parsedInput,
+      ...(source?.success ? { source: source.data } : {}),
       allowShell,
       commandMode,
       ...(limits ? { limits } : {}),
@@ -617,7 +654,14 @@ export class SessionRuntime {
   }
 
   async steer(input: AgentInput, options: SteerOptions = {}): Promise<void> {
+    if (this.state.allocation)
+      throw new ArcherError('PERMISSION_DENIED', '一次性委托不接受额外输入');
     const parsedInput = this.parseInput(input);
+    const source =
+      options.source === undefined ? undefined : InputSourceSchema.safeParse(options.source);
+    if (source && !source.success) {
+      throw new ArcherError('INVALID_ARGUMENT', '输入来源不合法');
+    }
     const requestId = options.requestId ?? randomUUID();
     await this.withLock(async () => {
       this.requireOpen();
@@ -628,6 +672,7 @@ export class SessionRuntime {
         {
           requestId,
           ...(options.turnId !== undefined ? { turnId: options.turnId } : {}),
+          ...(source?.success ? { source: source.data } : {}),
         },
         this.decisionContext,
       );
@@ -697,6 +742,127 @@ export class SessionRuntime {
         this.waiters.add(waiter);
       });
     }
+  }
+
+  /** 观察与执行分离；失败只认终态事实，中断只代表观察停止。 */
+  async observe(
+    turnId: string,
+    options: import('@archer/contracts').ObserveOptions = {},
+  ): Promise<Snapshot<import('@archer/contracts').TurnOutcome>> {
+    const timeoutMs = options.timeoutMs ?? this.executionPolicy.observationTimeoutMs;
+    const cancellationTimeoutMs =
+      options.cancellationTimeoutMs ?? this.executionPolicy.cancellationTimeoutMs;
+    for (const value of [timeoutMs, cancellationTimeoutMs]) {
+      if (!Number.isSafeInteger(value) || value <= 0 || value > 2_147_483_647)
+        throw new ArcherError('INVALID_ARGUMENT', '观察期限必须为正有限整数');
+    }
+    const known = await this.turns.result(turnId);
+    if (known) return known;
+    if (!this.state.turns.has(turnId)) {
+      throw new ArcherError('NOT_FOUND', `Turn 不存在：${turnId}`, { turnId });
+    }
+    const waiting = new AbortController();
+    const unsubscribe = this.subscribe((event) => {
+      if (event.fact.scope !== 'turn' || event.fact.turnId !== turnId) return;
+      const fact = event.fact.event;
+      if (
+        options.stopOnWaiting &&
+        (fact.type === 'effect.suspended' ||
+          fact.type === 'effect.unknown' ||
+          (fact.type === 'turn.status' && fact.data.status === 'waiting'))
+      )
+        waiting.abort();
+    });
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(timeoutMs),
+      waiting.signal,
+      ...(options.signal ? [options.signal] : []),
+    ]);
+    try {
+      if (options.stopOnWaiting && this.state.turns.get(turnId)?.status === 'waiting')
+        waiting.abort();
+      try {
+        await this.wait(turnId, { signal });
+      } catch {
+        const terminal = await this.turns.result(turnId);
+        if (terminal) return terminal;
+        if (options.cancelOnAbort) {
+          // 取消请求自身不限制等待期限；底层不响应时保留在途执行与未知事实。
+          void this.abort({ turnId, reason: 'Owned Turn observation interrupted.' }).catch(
+            () => undefined,
+          );
+          await this.wait(turnId, { signal: AbortSignal.timeout(cancellationTimeoutMs) }).catch(
+            () => undefined,
+          );
+        }
+      }
+      const result = await this.turns.result(turnId);
+      if (result) return result;
+      throw new ArcherError('OBSERVATION_INTERRUPTED', '观察已结束，目标 Turn 尚未确认终态', {
+        agentId: this.id,
+        turnId,
+      });
+    } finally {
+      unsubscribe();
+    }
+  }
+
+  /** 只供同一 Runtime 装配读取已提交投影；不对 Provider 暴露可变容器。 */
+  inspect(): SessionState {
+    return this.state;
+  }
+
+  get idle(): boolean {
+    return (
+      !this.state.activeTurnId &&
+      this.state.queue.length === 0 &&
+      this.executions.size === 0 &&
+      this.preparationTasks.size === 0 &&
+      this.listeners.size === 0 &&
+      this.wakeups.size === 0
+    );
+  }
+
+  private indexEvents(events: readonly AgentEvent[]): void {
+    for (const event of events) {
+      if (event.fact.scope !== 'turn') continue;
+      const turnId = event.fact.turnId;
+      const entries = this.turnEvents.get(turnId) ?? [];
+      entries.push({
+        id: event.id,
+        agentId: event.agentId,
+        turnId,
+        agentSeq: event.seq,
+        seq: event.fact.turnSeq,
+        ts: event.ts,
+        ...event.fact.event,
+      });
+      this.turnEvents.set(turnId, entries);
+    }
+  }
+
+  /** 通用可恢复 CALL 只调用 Handler 的观察接口；纯计算循环不感知 Tool 名称。 */
+  async recoverObservations(): Promise<void> {
+    const turn = activeTurnOf(this.state);
+    if (!turn || turn.cancel || this.stopping || this.faultData) return;
+    for (const effect of turn.effects) {
+      // 仅对已进入 unknown 的调用发起观察恢复；仍在正常 in-flight 中的 started 由原调用负责收束。
+      if (effect.effect.type !== 'CALL' || effect.status !== 'unknown') continue;
+      try {
+        await this.agentHandler.call({
+          id: effect.effectId,
+          turnId: turn.turnId,
+          input: effect.effect,
+          plannedFacts: [],
+        });
+      } catch (error) {
+        if (!(error instanceof ExecutionSuspended))
+          this.onError(
+            error instanceof ArcherError ? error : new ArcherError('INTERNAL', String(error)),
+          );
+      }
+    }
+    this.driveTurn();
   }
 
   // ─────────────────────────────────────────────
@@ -960,6 +1126,16 @@ export class SessionRuntime {
   }
 
   readonly turns = {
+    result: async (
+      turnId: string,
+      options: ReadOptions = {},
+    ): Promise<Snapshot<import('@archer/contracts').TurnOutcome> | null> => {
+      this.requireReadable(options);
+      const turn = this.state.turns.get(turnId);
+      return turn && isTerminalTurnStatus(turn.status)
+        ? freezeSnapshot(projectTurnOutcome(this.turnEvents.get(turnId) ?? []))
+        : null;
+    },
     get: async (
       turnId: string,
       options: ReadOptions = {},
@@ -1006,8 +1182,8 @@ export class SessionRuntime {
     ): Promise<readonly Snapshot<TurnEvent>[]> => {
       this.requireReadable(options);
       const limit = Math.min(Math.max(input.limit ?? 200, 1), 200);
-      return eventWindow(turnEventsOf(this.eventsLog, this.state.turns, turnId), input, limit).map(
-        (entry) => freezeSnapshot(entry),
+      return eventWindow(this.turnEvents.get(turnId) ?? [], input, limit).map((entry) =>
+        freezeSnapshot(entry),
       );
     },
     watch: (turnId: string, options: WatchOptions): AsyncIterable<Snapshot<TurnEvent>> =>
@@ -1030,9 +1206,7 @@ export class SessionRuntime {
     let cursor = options.afterSeq;
     while (true) {
       if (this.faultData) throw this.isolatedError();
-      const batch = turnEventsOf(this.eventsLog, this.state.turns, turnId).filter(
-        (entry) => entry.seq > cursor,
-      );
+      const batch = (this.turnEvents.get(turnId) ?? []).filter((entry) => entry.seq > cursor);
       for (const entry of batch) {
         cursor = entry.seq;
         yield freezeSnapshot(entry);
@@ -1246,6 +1420,7 @@ export class SessionRuntime {
           this.driving = null;
         }
         this.executions.delete(execution);
+        this.options.onIdle?.(this);
         // 防止退出前的微任务间隙有新 Turn 或恢复提交导致唤醒丢失（Missed Wakeup）；等待/未知/阻塞条目不自旋。
         const turn = activeTurnOf(this.state);
         const pending = turn ? pendingEffectsOf(turn) : [];

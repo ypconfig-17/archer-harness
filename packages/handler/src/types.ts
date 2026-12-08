@@ -14,6 +14,7 @@ import type {
   JsonValue,
   KernelError,
   OperationContext,
+  OperationModelContext,
   Preparation,
   ToolMetadata,
   Workspace,
@@ -27,6 +28,7 @@ export type { EffectExecutionRecord } from '@archer/contracts';
 export interface EffectTarget {
   readonly ref: CapabilityRef;
   readonly metadata: ToolMetadata;
+  readonly recover?: import('@archer/contracts').Tool['recover'];
   readonly invoke: (input: JsonValue, context: OperationContext) => JsonValue | Promise<JsonValue>;
 }
 
@@ -39,9 +41,12 @@ export class ExecutionCommitError extends Error {
 
 /** Handler 执行所需的进程内上下文，不进入事件载荷。 */
 export interface HandlerContext {
+  readonly recovering?: boolean;
+  readonly delegate?: OperationContext['delegate'];
   readonly history?: import('@archer/contracts').HistoryReader;
   readonly executionFacts?: readonly ExecutionFact[];
   readonly tokenBudget?: number;
+  readonly modelContext?: OperationModelContext;
   readonly inferenceHistory: readonly SessionInferenceRequest[];
   readonly effectRequests: readonly SessionInferenceRequest[];
   readonly compactions: readonly SessionCompaction[];

@@ -19,7 +19,12 @@ export function resolveCall(camp: Camp, effect: CallEffect): EffectTarget {
   if (ref.contractId === TOOL.id) {
     // 参数与授权必须按原实现的声明检查，刷新后的同名声明可能已变更执行类型。
     const { metadata, implementation } = camp.resolve(ref, TOOL);
-    return { ref, metadata, invoke: implementation.invoke };
+    return {
+      ref,
+      metadata,
+      invoke: implementation.invoke,
+      ...(implementation.recover ? { recover: implementation.recover } : {}),
+    };
   }
   if (ref.contractId === SKILL.id) {
     const resolved = camp.resolve(ref, SKILL);
