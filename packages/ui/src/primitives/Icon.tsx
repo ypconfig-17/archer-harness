@@ -49,6 +49,8 @@ import { PaperclipIcon } from '@phosphor-icons/react/dist/csr/Paperclip';
 import { ImageIcon } from '@phosphor-icons/react/dist/csr/Image';
 import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch';
 import { BrainIcon } from '@phosphor-icons/react/dist/csr/Brain';
+import { RobotIcon } from '@phosphor-icons/react/dist/csr/Robot';
+import { TreeStructureIcon } from '@phosphor-icons/react/dist/csr/TreeStructure';
 export type IconName =
   | 'home'
   | 'more'
@@ -98,7 +100,9 @@ export type IconName =
   | 'paperclip'
   | 'image'
   | 'git-branch'
-  | 'brain';
+  | 'brain'
+  | 'robot'
+  | 'tree-structure';
 const ICONS: Record<IconName, PhosphorIcon> = {
   home: HouseIcon,
   more: DotsThreeIcon,
@@ -149,6 +153,8 @@ const ICONS: Record<IconName, PhosphorIcon> = {
   image: ImageIcon,
   'git-branch': GitBranchIcon,
   brain: BrainIcon,
+  robot: RobotIcon,
+  'tree-structure': TreeStructureIcon,
 };
 
 /** 图标只选语义尺寸与统一 regular 轮廓，实际尺寸集中在全局规范。 */
