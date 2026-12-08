@@ -209,14 +209,12 @@ export const CreateAgentOptionsSchema = z.object({
 });
 export type CreateAgentOptions = z.infer<typeof CreateAgentOptionsSchema>;
 
-/** 单个 Archer 的可信执行策略；所有 Turn 共用默认有限步数，委托没有特殊推理循环。 */
+/** 单个 Archer 的可信执行策略；默认不限制推理步数与观察超时，允许显式配置。 */
 export const ExecutionPolicySchema = z
   .object({
-    defaultLimits: TurnLimitsSchema.extend({
-      maxInferenceSteps: z.number().int().positive(),
-    }).default({ maxInferenceSteps: 64 }),
+    defaultLimits: TurnLimitsSchema.default({}),
     maxDelegatedTurns: z.number().int().positive().default(4),
-    observationTimeoutMs: z.number().int().positive().max(2_147_483_647).default(300_000),
+    observationTimeoutMs: z.number().int().positive().max(2_147_483_647).optional(),
     cancellationTimeoutMs: z.number().int().positive().max(2_147_483_647).default(5_000),
   })
   .strict();

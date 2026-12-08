@@ -116,12 +116,18 @@ export interface OperationBudgetContext {
   readonly hasUnknownUsage: boolean;
 }
 
+export interface DelegateTaskRequest {
+  readonly input: import('./agent-session.js').AgentInput;
+  readonly instructions?: string;
+  readonly scope?: CampScopePolicy;
+}
+
 export interface OperationContext {
-  /** Handler 绑定调用身份的受控程序入口，不能取得整个 AgentManager。 */
+  /** Handler 绑定调用身份的受控程序委托入口：批量提交、并发执行并统一收集结果，不能取得整个 AgentManager。 */
   readonly delegate?: (request: {
-    input: import('./agent-session.js').AgentInput;
-    instructions?: string;
-    scope?: CampScopePolicy;
+    readonly tasks: readonly DelegateTaskRequest[];
+    /** 仅用于恢复旧日志中的单任务输入，复用原始 effectId 作为 requestId。 */
+    readonly legacySingle?: boolean;
   }) => Promise<JsonValue>;
   readonly signal: AbortSignal;
   /** 当前调用的确定身份，只供能力读取本轮已提交历史与建立稳定委托关联，不进入模型消息。 */

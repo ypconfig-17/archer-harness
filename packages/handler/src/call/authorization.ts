@@ -52,10 +52,14 @@ export function authorizeEffect(
   if (target.metadata.execution === 'shell' && !context.allowShell) {
     return reject('PERMISSION_DENIED', 'Shell requires explicit turn authorization.');
   }
-  try {
-    validateInput(target.metadata.inputSchema, effect.input);
-  } catch (error) {
-    return reject('INVALID_ARGUMENT', error instanceof Error ? error.message : String(error));
+  // 观察恢复不按当前 Schema 重新校验历史参数：已提交输入是恢复依据，
+  // 旧格式由目标能力的 recover 兼容解析；新版 Schema 只约束新的模型调用。
+  if (!context.recovering) {
+    try {
+      validateInput(target.metadata.inputSchema, effect.input);
+    } catch (error) {
+      return reject('INVALID_ARGUMENT', error instanceof Error ? error.message : String(error));
+    }
   }
   return null;
 }

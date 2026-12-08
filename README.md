@@ -96,6 +96,16 @@ Provider 支持显式刷新，正在执行的调用保持原引用，旧资源�
 
 ![Archer 会话：任务回复、工具操作与后续输入](showcase/images/desktop-session.jpg)
 
+### 并发子 Agent 协作
+
+通过 `subagent_delegate` 批量派发多个隔离的子 Agent 并发执行独立子任务，在父会话时间线中实时查看各子任务的推理状态与耗时，并在完成后统一汇总结果。
+
+这是由主 Agent 拆分任务、派发并整合结果的多 Agent 协作。子 Agent 会话历史独立，继承父级能力权限与工作区边界；工作区可以共享，并发写入仍需由主 Agent 安排任务边界。
+
+默认不限制推理步数与观察超时，受 `maxDelegatedTurns` 并发名额、可选 `tokenBudget` 与父子取消传播约束。
+
+![Archer 子 Agent：批量派发、实时状态与耗时追踪](showcase/images/desktop-subagent.png)
+
 ### 可检查的上下文
 
 查看每次模型请求的消息、工具声明、参考内容和已报告用量，了解上下文由什么组成、何时进行了整理。面板依据已提交请求与结果展示历史记录。
@@ -123,7 +133,7 @@ Provider 支持显式刷新，正在执行的调用保持原引用，旧资源�
 ### 持久化记忆与受限委托
 
 - **记忆**：支持个人与项目作用域，以及保存、召回、修订和遗忘。Server 与桌面内置服务默认在推理前召回相关记忆作为参考，数据由独立日志保存。[记忆配置](packages/memory/README.md)
-- **子 Agent**：通过 `subagent_delegate` 在独立会话中执行只读任务，向主任务返回结论与统计。父子通过同一 AgentManager 运行，使用共享持久化 Journal 并隔离历史；等待有界，崩溃后的父 CALL 仍需 UNKNOWN 对账，不支持自动续接。[委托边界](docs/decisions/subagent.md)
+- **子 Agent**：通过 `subagent_delegate` 批量委托多个子 Agent 并发执行独立任务，向主 Agent 返回结果与统计。子 Agent 继承父级能力权限、工作区边界及有效 Shell 授权，不继承单条命令的临时批准；可在授权范围内读写文件、执行 Shell。父子由同一 Archer 的 AgentRegistry 管理，共享持久化 Journal 基础设施并隔离会话历史；子 Agent 之间由父 Agent 协调，当前禁止递归委托。观察超时默认不限制，取消后的收束等待有界；崩溃后的父 CALL 仍需 UNKNOWN 对账，不支持自动续接。[委托边界](docs/decisions/subagent.md)
 
 ## 快速开始
 

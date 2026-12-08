@@ -229,7 +229,12 @@
 
 .ui-trace.activity-elapsed[data-density="compact"]
   > .ui-trace-collapsible
-  > .ui-trace-collapsible-trigger:is(:hover, :focus-visible, [data-panel-open], [aria-expanded='true'])
+  > .ui-trace-collapsible-trigger:is(
+    :hover,
+    :focus-visible,
+    [data-panel-open],
+    [aria-expanded="true"]
+  )
   > .ui-trace-line
   > .ui-trace-title {
   color: var(--text-reading);
@@ -278,7 +283,12 @@
 
 .ui-trace.activity-wave[data-density="compact"]
   > .ui-trace-collapsible
-  > .ui-trace-collapsible-trigger:is(:hover, :focus-visible, [data-panel-open], [aria-expanded='true'])
+  > .ui-trace-collapsible-trigger:is(
+    :hover,
+    :focus-visible,
+    [data-panel-open],
+    [aria-expanded="true"]
+  )
   > .ui-trace-line
   > .ui-trace-title {
   color: var(--text-reading);
@@ -518,4 +528,140 @@
 .pending-interaction {
   margin-bottom: var(--space-2);
   font: var(--type-ui);
+}
+
+/* 子 Agent 紧凑任务列表：沿用 Trace 轻量线条与主题 Token，避免重复卡片边框。 */
+.subagent-task-list {
+  display: grid;
+  gap: var(--space-1);
+  margin-block: var(--space-1);
+}
+.subagent-task-list-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--type-caption);
+  color: var(--muted);
+}
+.subagent-task-list-label {
+  color: var(--text-reading);
+}
+.subagent-task-rows {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--border-soft);
+}
+.subagent-task-row .subagent-task-trigger {
+  /* 两行任务行让折叠箭头与首行耗时同处右边界，避免箭头落在两行之间。 */
+  align-items: flex-start;
+}
+.subagent-task-row .subagent-task-trigger > .ui-trace-line.subagent-task-line {
+  flex: 1 1 auto;
+  width: 100%;
+  align-items: flex-start;
+  padding-block: var(--space-1);
+}
+.subagent-task-row .subagent-task-trigger > .ui-trace-chevron {
+  margin-top: var(--space-2);
+}
+.subagent-task-icon {
+  margin-top: var(--space-1);
+}
+/* 紧凑 Trace 会淡化无状态行图标；任务状态是关键事实，保持完整透明度与主题状态色。 */
+.ui-trace[data-density="compact"]
+  .subagent-task-row
+  .subagent-task-line
+  > .ui-trace-icon.subagent-task-icon {
+  width: var(--icon-ui);
+  opacity: 1;
+  color: var(--muted);
+}
+.ui-trace[data-density="compact"]
+  .subagent-task-row
+  .subagent-task-line
+  > .ui-trace-icon.subagent-task-icon[data-tone="running"] {
+  color: var(--accent-text);
+}
+.ui-trace[data-density="compact"]
+  .subagent-task-row
+  .subagent-task-line
+  > .ui-trace-icon.subagent-task-icon[data-tone="ok"] {
+  color: var(--success);
+}
+.ui-trace[data-density="compact"]
+  .subagent-task-row
+  .subagent-task-line
+  > .ui-trace-icon.subagent-task-icon[data-tone="error"] {
+  color: var(--danger);
+}
+.ui-trace[data-density="compact"]
+  .subagent-task-row
+  .subagent-task-line
+  > .ui-trace-icon.subagent-task-icon[data-tone="warning"] {
+  color: var(--warning);
+}
+.subagent-task-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.subagent-task-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ui-trace[data-density="compact"] .subagent-task-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-reading);
+  /* 用活动标题刻度提升标题对比度，避免在组件样式里另立硬编码字重。 */
+  font: var(--type-activity-title);
+}
+.subagent-task-duration {
+  flex: none;
+  margin-inline-start: auto;
+  font: var(--type-caption);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ui-trace[data-density="compact"] .subagent-task-activity {
+  font: var(--type-caption);
+  color: var(--muted);
+}
+.subagent-task-content {
+  display: grid;
+  gap: var(--space-2);
+  padding-block-start: var(--space-1);
+}
+.subagent-task-prompt {
+  margin: 0;
+  font: var(--type-caption);
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.subagent-task-meta {
+  margin: 0;
+}
+.subagent-task-timeline {
+  padding-inline-start: var(--space-2);
+  border-inline-start: 1px solid var(--border-soft);
+}
+.subagent-rejected-detail {
+  display: grid;
+  gap: var(--space-1);
+}
+.subagent-rejected-raw {
+  margin: 0;
+  font: var(--type-caption);
+  font-family: var(--font-mono);
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
 }

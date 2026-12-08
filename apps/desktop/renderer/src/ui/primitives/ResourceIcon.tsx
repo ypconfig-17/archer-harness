@@ -1,4 +1,4 @@
-/** 图标映射仅为本地展示，不把装饰分类当作能力事实；记忆来源使用统一大脑图标。 */
+/** 图标映射仅为本地展示，不把装饰分类当作能力事实；记忆与子 Agent 来源使用统一语义图标。 */
 import type { CSSProperties } from 'react';
 import type { CapabilityDescriptor } from '@archer/contracts';
 import { Icon } from '@archer/ui';
@@ -15,6 +15,13 @@ export function ResourceIcon({
     return (
       <span className="resource-artwork-glyph" aria-hidden="true">
         <Icon name="brain" size="md" />
+      </span>
+    );
+  }
+  if (providerId === 'subagent') {
+    return (
+      <span className="resource-artwork-glyph" aria-hidden="true">
+        <Icon name={capability ? 'git-branch' : 'robot'} size="md" />
       </span>
     );
   }
