@@ -203,6 +203,8 @@ macOS 本地桌面打包：
 pnpm --filter @archer/desktop package:mac:local
 ```
 
+README 引用的架构、设计决策和使用指南随源码发布，公开文件在 `.gitignore` 中逐项声明；新增相对链接时，应一并提交目标及其链接依赖，并检查目标已被 Git 跟踪。其他本地设计资料继续忽略。
+
 测试覆盖事实回放、提交边界、未知写入、能力来源与资源生命周期，真实任务效果仍需单独评估。验证入口见 [架构总览](docs/architecture/overview.md)，组件用法见 [组件指南](docs/guides/ui-component-explorer.md)。
 
 ## 当前范围与后续方向

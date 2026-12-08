@@ -52,7 +52,7 @@ Archer.preparations 是明确选择，不自动触发所有 prepare 契约。按
 
 新 Turn 在首个 INFER 提交时固定推理能力的完整引用，同一 Turn 的后续 INFER 沿用该引用。Runtime 单次解析端口，窗口测量、摘要和正式请求使用这个端口。Server 保存模型设置时先校验候选，持久化成功再通过 Camp 发布；已开始的 Turn 使用原版本，新 Turn 选择同一能力当前发布的版本。排队任务在成为活跃 Turn 时固定能力版本，任务提交时指定的模型选项仍来自各自的输入事实。
 
-CLI 和 Server 的 Pi 推理来源指纹由解析后的模型配置生成，覆盖默认选择、端点、协议、窗口和请求配置。能力声明只公开摘要，实际凭据由端口在请求前解析。重启时只有当前配置生成的模型能力可用，仍需发送请求的旧版本会进入 blocked；已确认模型响应可以直接用于收束。运行 `pnpm exec vitest run tests/archer/model-settings.test.ts tests/archer/recovery.test.ts tests/inference-pi/inference.test.ts`，覆盖测量和发送之间保存设置、后续任务切换、同文件配置变化和重启恢复。
+Server（含桌面内置服务） 的 Pi 推理来源指纹由解析后的模型配置生成，覆盖默认选择、端点、协议、窗口和请求配置。能力声明只公开摘要，实际凭据由端口在请求前解析。重启时只有当前配置生成的模型能力可用，仍需发送请求的旧版本会进入 blocked；已确认模型响应可以直接用于收束。运行 `pnpm exec vitest run tests/archer/model-settings.test.ts tests/archer/recovery.test.ts tests/inference-pi/inference.test.ts`，覆盖测量和发送之间保存设置、后续任务切换、同文件配置变化和重启恢复。
 
 ## 恢复
 
@@ -62,7 +62,7 @@ CLI 和 Server 的 Pi 推理来源指纹由解析后的模型配置生成，覆�
 
 ## 项目参考
 
-CLI 与 Server 显式装配 projectContextProvider 并选择其准备引用，SDK 仍由宿主选择 preparations。准备只读取工作目录根部 AGENTS.md、README.md、package.json 和有限根目录索引，不导入或执行代码，也不递归扫描源码。单文件内容按 JSON 编码后的 UTF-8 限制为 16 KiB，根索引最多 64 项且最多 4 KiB，结果最多 56 KiB；省略内容和读取失败明确返回。
+Server（含桌面内置服务）显式装配 projectContextProvider 并选择其准备引用，SDK 仍由宿主选择 preparations。准备只读取工作目录根部 AGENTS.md、README.md、package.json 和有限根目录索引，不导入或执行代码，也不递归扫描源码。单文件内容按 JSON 编码后的 UTF-8 限制为 16 KiB，根索引最多 64 项且最多 4 KiB，结果最多 56 KiB；省略内容和读取失败明确返回。
 
 单文档预算保证根约定与 README 通常全文进入本次参考；AGENTS.md 自身保持在 16 KiB 内，新增细节写入 docs 并在其中链接。总预算等于三份文档上限加 8 KiB 索引与告警余量，并低于 Handler 单次准备结果的 64 KiB 上限，因此不改变推理侧准入边界。参考是每次 INFER 的固定前缀成本：完整注入两份根文档约 1 万 token，内容稳定时可命中模型前缀缓存，编辑根文档后缓存重新建立。
 
@@ -96,9 +96,9 @@ Handler 为 Tool.invoke 的 OperationContext 提供当前调用的确定身份�
 
 ## 受限子 Agent 委托
 
-Server 默认在 `createCamp` 中装配 `createSubagentProvider`（桌面端「能力来源」自动展示 `subagent` 及其 `delegate` 工具）；CLI 第一版暂不默认接入。
+Server 默认在 `createCamp` 中装配 `createSubagentProvider`（桌面端「能力来源」自动展示 `subagent` 及其 `delegate` 工具）。
 
 - **能力形态**：`subagent` 通过标准 Tool（`delegate`）暴露给模型，走普通 `CALL` Effect（`execution: 'write'`、`recovery: 'observe'`），统一接收非空 `tasks` 数组以支持批量并发派发与统一收集结果；`tasks[i].title` 必填但只用于界面展示，不进入子 Agent 输入。恢复路径不按当前 Schema 重新校验已提交参数，由 `recover` 兼容缺少 `title` 的 `tasks` 与旧版单任务输入，避免字段演进阻断旧日志重启。
 - **延迟引用与统一委托**：`subagent` 收敛为薄适配器，模型调用通过 Handler 注入的 `OperationContext.delegate` 对 `tasks` 按 `${effectId}:${index}` 依次原子准入并调用 `AgentManager.delegate()` 非阻塞提交，随后并发 `Agent.observe()` 收集各任务独立结果；`delegate()` 必须归属于活跃父 Turn（非终态且未取消），父 Turn 提前结束时后续委托将被拒绝，已提交子任务按现有归属规则收束。
-- **隔离与权限继承边界**：合并父 Agent 与 `DelegateInput.scope` 的 `CampScopePolicy`（默认继承父级 `scope`，不强制 `readOnlyTools: true`，按交集只紧不松）；默认继承父 Agent 的 `workspace` 配置而不强制降级为 `read`；从父 Turn 继承 `allowShell` 与 `commandMode` 并持久化到 `AgentAllocation`（不继承父 Turn 单条命令的 `commandApproved`）；从 `OperationContext.model` 继承父 Turn 实际模型路由，`InputSource` 标记为 `agent` 协作来源（仅在与持久化 `allocation` 一致时允许非默认 Shell 授权，普通 Agent 的 `agent` 来源仍禁止提权），固定 `execution: 'write'`，拒绝 CALL_BATCH。同步工具调用（`subagent_delegate`）配置 `stopOnWaiting: true` 以防死锁，程序化 `delegate()` + `observe()` 仍支持通过 `HumanToken` 完成人工审批。`CampScopePolicy` 与 `workspace.access: 'read'` 均不是操作系统沙箱，不限制非沙箱 Shell 的写入。执行等待、取消收束和结果观察分别有界，未确认终态保持 UNKNOWN 并保留 Provider 局部名额；完整 Turn 事件分页后交给 Agent 纯投影。局部配额不等于全局资源控制，见[委托边界](../decisions/subagent.md)。
+- **隔离与权限继承边界**：合并父 Agent 与 `DelegateInput.scope` 的 `CampScopePolicy`（默认继承父级 `scope`，不强制 `readOnlyTools: true`，按交集只紧不松）；默认继承父 Agent 的 `workspace` 配置而不强制降级为 `read`；从父 Turn 继承 `allowShell` 与 `commandMode` 并持久化到 `AgentAllocation`（不继承父 Turn 单条命令的 `commandApproved`）；从 `OperationContext.model` 继承父 Turn 实际模型路由，`InputSource` 标记为 `agent` 协作来源（仅在与持久化 `allocation` 一致时允许非默认 Shell 授权，普通 Agent 的 `agent` 来源仍禁止提权），固定 `execution: 'write'`，拒绝 CALL_BATCH。同步工具调用（`subagent_delegate`）配置 `stopOnWaiting: true` 以防死锁，程序化 `delegate()` + `observe()` 仍支持通过 `HumanToken` 完成人工审批。`CampScopePolicy` 与 `workspace.access: 'read'` 均不是操作系统沙箱，不限制非沙箱 Shell 的写入。观察超时默认不限制，可显式配置；取消收束等待有界，未确认终态保持 UNKNOWN，AgentRegistry 不把它当成已结束任务释放名额。完整 Turn 事件分页后交给 Agent 纯投影。同一 Archer 的 Tool 与程序化委托共用配额，跨宿主资源控制不在当前范围，见[委托边界](../decisions/subagent.md)。
 - **验证方法**：`tests/archer/agent-scope.test.ts` 验证同容器多 Agent 独立 `scopeCamp` 能力边界、持久化恢复、Provider 刷新隔离与本地/远程契约兼容；`tests/archer/subagent.test.ts`、`tests/archer/subagent-boundaries.test.ts`、`tests/desktop/renderer/subagent-timeline.test.ts` 与 `tests/camp/scope.test.ts` 验证批量真并发、部分失败隔离、能力裁剪、Shell/工作区权限继承与防提权、重启恢复与前端实时子时间线；`pnpm typecheck`、`pnpm build` 与 `pnpm test` 验证全仓类型检查、构建与测试。
