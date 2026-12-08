@@ -114,7 +114,7 @@ function SubagentRow({
         <TraceCollapsibleTrigger className="subagent-task-trigger">
           <TraceLine status={traceStatus(status.tone)} className="subagent-task-line">
             <TraceIcon className="subagent-task-icon" data-tone={status.tone}>
-              <Icon name="robot" size="xs" />
+              <Icon name="robot" size="sm" />
             </TraceIcon>
             <div className="subagent-task-main">
               <div className="subagent-task-head">
@@ -182,7 +182,7 @@ function RejectedDispatchesRow({ entries }: { entries: readonly EffectEntry[] })
         <TraceCollapsibleTrigger className="subagent-task-trigger">
           <TraceLine status="warning" className="subagent-task-line">
             <TraceIcon className="subagent-task-icon" data-tone="warning">
-              <Icon name="alert" size="xs" />
+              <Icon name="alert" size="sm" />
             </TraceIcon>
             <div className="subagent-task-main">
               <div className="subagent-task-head">
@@ -264,7 +264,7 @@ export function SubagentTaskList({
   return (
     <div className="subagent-task-list" role="region" aria-label="子 Agent 任务">
       <div className="subagent-task-list-header">
-        <Icon name="tree-structure" size="xs" />
+        <Icon name="tree-structure" size="sm" />
         <span className="subagent-task-list-label">子 Agent</span>
         {statParts.length > 0 && (
           <span className="subagent-task-list-count">{statParts.join(' · ')}</span>
