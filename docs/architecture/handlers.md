@@ -69,7 +69,7 @@ flowchart TD
 
 **核心算法：** 按固定顺序检查 targetError、目标存在性、interaction 一致性、allowShell 和 JSON Schema，首次拒绝即返回 failed。INFER 透传。`recovering` 为真时不按当前 Schema 重新校验已提交输入，历史参数由目标的 `recover` 解释，避免字段演进阻断旧日志恢复；资源预检的输入校验同样只在非恢复路径执行。Runtime 在此之前按 CapabilityRef 解析原实现，并在开始提交前重新验证 executionRevision。
 
-**好处：** 不能按名称偷偷选择新实现；拒绝作为已提交结果保留；Provider 不接管权限决策。Shell 仍使用宿主权限，审批不是操作系统隔离。
+**好处：** 固定引用阻止同名实现替换，拒绝作为已提交结果保留。Runtime 检查命令授权，Shell Provider 保留宿主选定的执行边界。 [安全说明](../../SECURITY.md)
 
 ## 4. AuditHandler
 

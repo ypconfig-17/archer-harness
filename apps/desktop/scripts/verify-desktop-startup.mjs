@@ -52,7 +52,25 @@ const expression = `(async () => {
     throw new Error('主窗口没有连接内置回环服务');
   }
   const response = await fetch(apiUrl + '/api/health');
-  if (!response.ok || !(await response.json()).ok) throw new Error('内置服务健康检查失败');
+  if (!response.ok) throw new Error('内置服务健康检查失败');
+  const health = await response.json();
+  if (!health.ok) throw new Error('内置服务健康检查失败');
+  if (health.shellSandbox !== ${JSON.stringify(process.platform === 'darwin' ? 'os' : 'none')}) {
+    throw new Error('内置服务的 Shell 沙箱模式与桌面平台不符');
+  }
+  if (health.shellSandbox === 'os') {
+    const providers = await fetch(apiUrl + '/api/providers');
+    if (!providers.ok) throw new Error('内置服务能力列表不可用');
+    const entries = await providers.json();
+    const sandbox = entries.find((provider) => provider.id === 'sandbox')
+      ?.capabilities.find(({ ref }) => ref.capabilityId === 'seatbelt')?.ref;
+    const shell = entries.find((provider) => provider.id === 'shell')
+      ?.capabilities.find(({ ref }) => ref.capabilityId === 'bash')?.metadata.sandbox;
+    if (sandbox?.contractId !== 'archer.sandbox@1' || !shell ||
+        Object.keys(sandbox).some((key) => sandbox[key] !== shell[key])) {
+      throw new Error('Shell 没有绑定独立注册的沙箱引用');
+    }
+  }
   return true;
 })()`;
 

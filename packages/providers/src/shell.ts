@@ -1,10 +1,16 @@
 /** Shell 工具的目录来自当前 Agent 工作环境，不捕获全局项目目录。 */
 import { createHash } from 'node:crypto';
 import { provider, tool } from '@archer/camp';
-import { OperationRejected } from '@archer/contracts';
+import { CapabilityRefSchema, OperationRejected, type CapabilityRef } from '@archer/contracts';
 import { ShellProvider, type ShellProviderOptions } from './shell-provider.js';
-import { SHELL_ROOT_DESCRIPTION, SHELL_SCHEMA, SHELL_SUMMARY } from './tools/prompt.js';
-export function shellProvider(options: ShellProviderOptions = {}) {
+import {
+  SANDBOXED_SHELL_ROOT_DESCRIPTION,
+  SHELL_ROOT_DESCRIPTION,
+  SHELL_SCHEMA,
+  SHELL_SUMMARY,
+} from './tools/prompt.js';
+export function shellProvider(options: ShellProviderOptions & { sandbox?: CapabilityRef } = {}) {
+  const sandbox = options.sandbox && CapabilityRefSchema.parse(options.sandbox);
   const environment = Object.fromEntries(
     Object.entries(options.env ?? {})
       .filter(([, value]) => value !== undefined)
@@ -18,7 +24,7 @@ export function shellProvider(options: ShellProviderOptions = {}) {
       JSON.stringify({
         envMode: options.envMode ?? null,
         allowEnv: options.allowEnv ?? [],
-        sandbox: options.sandbox ?? null,
+        sandbox: sandbox ?? null,
       }),
     )
     .digest('hex');
@@ -26,7 +32,9 @@ export function shellProvider(options: ShellProviderOptions = {}) {
     'shell',
     {
       bash: tool({
-        description: SHELL_ROOT_DESCRIPTION,
+        // 告诉模型当前工具的执行边界，避免把宿主直跑的说明用于沙箱内命令。
+        description: sandbox ? SANDBOXED_SHELL_ROOT_DESCRIPTION : SHELL_ROOT_DESCRIPTION,
+        ...(sandbox ? { sandbox } : {}),
         summary: SHELL_SUMMARY,
         inputSchema: SHELL_SCHEMA,
         execution: 'shell',
@@ -37,12 +45,11 @@ export function shellProvider(options: ShellProviderOptions = {}) {
               'Shell requires an explicitly configured workspace.',
               'PERMISSION_DENIED',
             );
-          const readOnly = options.sandbox?.readOnly ?? context.workspace.access === 'read';
-          const effectiveOptions: ShellProviderOptions =
-            options.sandbox?.mode === 'os'
-              ? { ...options, sandbox: { ...options.sandbox, readOnly } }
-              : options;
-          return new ShellProvider(context.workspace.cwd, effectiveOptions).execute(
+          const confine = sandbox ? context.confine : undefined;
+          if (sandbox && !confine) {
+            throw new OperationRejected('Shell sandbox is unavailable.', 'PERMISSION_DENIED');
+          }
+          return new ShellProvider(context.workspace.cwd, options, confine).execute(
             input,
             context.signal,
           );

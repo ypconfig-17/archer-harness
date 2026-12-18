@@ -83,10 +83,11 @@ it('回形针打开已有附件选择器，不提交消息', async () => {
   expect(submit).not.toHaveBeenCalled();
 });
 
-it('免逐条确认先关菜单再开确认框，取消不会提交授权', async () => {
+it('免逐条确认先关菜单再开确认框，展示服务声明的沙箱边界', async () => {
   const change = vi.fn();
   const queryClient = new QueryClient();
   queryClient.setQueryData(['model-settings'], { models: [] });
+  queryClient.setQueryData(['health'], { ok: true, version: 'test', shellSandbox: 'os' });
   const target = {
     turnId: 'turn-1',
     expectedRevision: 3,
@@ -106,6 +107,9 @@ it('免逐条确认先关菜单再开确认框，取消不会提交授权', asyn
   const trigger = host.querySelector<HTMLButtonElement>('.command-picker')!;
   async function chooseUnrestricted() {
     await act(async () => trigger.click());
+    expect(document.querySelector('[role="menu"]')?.textContent).toContain(
+      'macOS Shell 沙箱已启用',
+    );
     const rows = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
     expect(rows).toHaveLength(3);
     expect(rows[0]?.getAttribute('aria-checked')).toBe('true');
@@ -114,6 +118,7 @@ it('免逐条确认先关菜单再开确认框，取消不会提交授权', asyn
     expect(dialog).not.toBeNull();
     expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(dialog.textContent).toContain('同时授权当前等待确认的命令');
+    expect(dialog.textContent).toContain('Shell 沙箱继续生效');
     expect(change).not.toHaveBeenCalled();
     return dialog;
   }

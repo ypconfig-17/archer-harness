@@ -222,6 +222,7 @@ export class SessionRuntime {
       withResource(this.camp, {
         openFiles: workspaceFiles,
         delegate: options.delegate,
+        resolveSandbox: options.resolveSandbox,
         clock: this.clock,
         isStopping: () => this.stopping,
         registerInFlight: (controller) => {

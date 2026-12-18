@@ -4,6 +4,7 @@ import {
   ArcherError,
   assertJsonValue,
   canonicalJson,
+  CapabilityRefSchema,
   JsonObjectSchema,
   JsonValueSchema,
   SkillResourceSchema,
@@ -25,6 +26,7 @@ import type {
   AgentJournal,
   InferencePrepare,
   PrepareMetadata,
+  Sandbox,
 } from '@archer/contracts';
 export type {
   Camp,
@@ -77,12 +79,16 @@ export const TOOL = contract<Tool, ToolMetadata>(
       summary: z.string().min(1).optional(),
       inputSchema: JsonObjectSchema,
       execution: z.enum(['read', 'write', 'shell']),
+      sandbox: CapabilityRefSchema.optional(),
       interaction: z.literal('human').optional(),
       serial: z.literal(true).optional(),
       resultView: z.literal('output').optional(),
       recovery: z.literal('observe').optional(),
     })
-    .strict(),
+    .strict()
+    .refine((metadata) => !metadata.sandbox || metadata.execution === 'shell', {
+      message: 'Only shell tools may declare a sandbox.',
+    }),
   ['invoke'],
   ['recover'],
 );
@@ -113,6 +119,12 @@ export const JOURNAL = contract<AgentJournal, { description: string }>(
   'archer.journal@1',
   z.object({ description: z.string() }).strict(),
   ['ids', 'read', 'append'],
+);
+
+export const SANDBOX = contract<Sandbox, { description: string }>(
+  'archer.sandbox@1',
+  z.object({ description: z.string() }).strict(),
+  ['confine'],
 );
 
 export const INFERENCE_PREPARE = contract<InferencePrepare, PrepareMetadata>(
@@ -154,6 +166,48 @@ export function provider(
   options: Omit<Provider, 'id' | 'capabilities' | 'identity'> & { identity?: JsonObject } = {},
 ): Provider {
   return { ...options, id, identity: options.identity ?? { provider: id }, capabilities };
+}
+
+function describeCapability(provider: Provider, capabilityId: string) {
+  if (!Object.hasOwn(provider.capabilities, capabilityId)) {
+    throw new ArcherError('CAPABILITY_UNAVAILABLE', 'Provider capability is not declared.');
+  }
+  const { contract, metadata } = provider.capabilities[capabilityId]!;
+  validateContract(contract);
+  const validated: unknown = contract.metadata.parse(metadata);
+  assertJsonValue(validated, 'Capability metadata');
+  return {
+    providerId: provider.id,
+    capabilityId,
+    contractId: contract.id,
+    metadata: JsonObjectSchema.parse(validated),
+    source: canonicalJson({
+      identity: provider.identity,
+      contractId: contract.id,
+      metadata: validated,
+    }),
+  };
+}
+
+async function buildCapabilityRef({
+  providerId,
+  capabilityId,
+  contractId,
+  source,
+}: ReturnType<typeof describeCapability>): Promise<CapabilityRef> {
+  const bytes = new TextEncoder().encode(source);
+  const revision = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+    .map((n) => n.toString(16).padStart(2, '0'))
+    .join('');
+  return { providerId, capabilityId, contractId, revision };
+}
+
+/** 宿主装配时可从声明固定依赖引用；实际实现仍须在 Camp 中注册和解析。 */
+export async function capabilityRef(
+  provider: Provider,
+  capabilityId: string,
+): Promise<CapabilityRef> {
+  return buildCapabilityRef(describeCapability(provider, capabilityId));
 }
 
 /** 所有声明先校验，随后按顺序初始化；只释放成功交付的资源。 */
@@ -203,14 +257,7 @@ async function createProviderCamp(
     capabilities: { ...source.capabilities },
   }));
   const entries = new Map<string, { descriptor: CapabilityDescriptor; implementation: unknown }>();
-  const pending: {
-    providerId: string;
-    capabilityId: string;
-    contractId: string;
-    metadata: JsonObject;
-    implementation: unknown;
-    source: string;
-  }[] = [];
+  const pending: (ReturnType<typeof describeCapability> & { implementation: unknown })[] = [];
   const ids = new Set<string>();
   const key = (ref: Pick<CapabilityRef, 'providerId' | 'capabilityId'>) =>
     `${ref.providerId}:${ref.capabilityId}`;
@@ -222,9 +269,7 @@ async function createProviderCamp(
     for (const [id, contribution] of Object.entries(source.capabilities)) {
       if (!/^[A-Za-z][A-Za-z0-9._-]*$/.test(id)) throw new Error(`Invalid capability ID: ${id}`);
       const type = contribution.contract;
-      validateContract(type);
-      const metadata = type.metadata.parse(contribution.metadata);
-      assertJsonValue(metadata, 'Capability metadata');
+      const declaration = describeCapability(source, id);
       const bound: Record<string, unknown> = {};
       for (const method of [...type.methods, ...(type.optionalMethods ?? [])]) {
         const fn = contribution.implementation?.[method];
@@ -233,27 +278,14 @@ async function createProviderCamp(
         bound[method] = fn.bind(contribution.implementation);
       }
       pending.push({
-        providerId: source.id,
-        capabilityId: id,
-        contractId: type.id,
-        metadata: JsonObjectSchema.parse(metadata),
+        ...declaration,
         implementation: Object.freeze(bound),
-        source: canonicalJson({ identity: source.identity, contractId: type.id, metadata }),
       });
     }
   }
   // 首次异步等待前固定全部声明和方法，调用方之后的修改不改变已接入来源。
   for (const item of pending) {
-    const bytes = new TextEncoder().encode(item.source);
-    const revision = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
-      .map((n) => n.toString(16).padStart(2, '0'))
-      .join('');
-    const ref = {
-      providerId: item.providerId,
-      capabilityId: item.capabilityId,
-      contractId: item.contractId,
-      revision,
-    };
+    const ref = await buildCapabilityRef(item);
     entries.set(key(ref), {
       descriptor: { ref, metadata: item.metadata },
       implementation: item.implementation,

@@ -4,10 +4,12 @@ import type { AuthorizationConfirmation } from '../../lib/authorization';
 import { Button, Dialog, Icon } from '@archer/ui';
 
 export function FullAccessDialog({
+  sandboxed,
   target,
   onConfirm,
   onClose,
 }: {
+  sandboxed: boolean;
   target: AuthorizationConfirmation | null;
   onConfirm(): void;
   onClose(): void;
@@ -35,7 +37,11 @@ export function FullAccessDialog({
       <div className="full-access-description">
         <p className="full-access-warning">
           <Icon name="alert" size="sm" />
-          <span>命令使用宿主权限，可能访问工作区外的文件和网络。</span>
+          <span>
+            {sandboxed
+              ? 'Shell 沙箱继续生效。工作区外写入和网络访问受限，命令仍可读取宿主允许访问的文件。'
+              : '命令可能访问工作区外的文件和网络，实际范围由执行服务决定。'}
+          </span>
         </p>
         <dl className="full-access-scope">
           <dt>生效范围</dt>

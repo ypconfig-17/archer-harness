@@ -24,13 +24,14 @@ async function fixture(mode: string, onFailure: (message: string) => void = () =
       HOST: '0.0.0.0',
       PORT: '3000',
       HARNESS_TOKEN: 'old-token',
+      HARNESS_SHELL_SANDBOX: process.platform === 'darwin' ? 'none' : 'os',
     },
     onFailure,
   });
   backends.push(backend);
   return backend;
 }
-it('同一次启动复用子进程，强制回环监听、临时端口和随机令牌，退出幂等', async () => {
+it('同一次启动复用子进程，固定监听、鉴权与沙箱边界，退出幂等', async () => {
   const backend = await fixture('normal');
   const first = backend.start();
   expect(backend.start()).toBe(first);

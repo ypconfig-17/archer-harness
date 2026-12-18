@@ -65,6 +65,15 @@ Initial cwd defaults to the workspace; this is not filesystem or network isolati
 Requires turn Shell authorization and follows the configured approval policy.
 Inspect actual output before claiming a host setting changed.`;
 
+/** 启用 Shell 沙箱时的模型可见说明。 */
+export const SANDBOXED_SHELL_ROOT_DESCRIPTION = `Execute a shell command in the host's sandbox and return stdout, stderr, and exit code.
+The initial working directory defaults to the workspace.
+File writes require an allowed path. A read-only workspace normally disallows writes inside it.
+Network access is denied by default. File reads follow the host user's permissions.
+The shell environment follows the host's export policy. Interactive startup scripts are not loaded.
+Requires turn Shell authorization and follows the configured approval policy.
+Inspect actual output before claiming a host setting changed.`;
+
 /** Shell 工具摘要，供宿主界面展示 */
 export const SHELL_SUMMARY = '在宿主机执行命令，返回标准输出、标准错误与退出码。';
 

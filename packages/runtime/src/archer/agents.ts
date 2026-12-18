@@ -65,7 +65,7 @@ import {
   type SessionState,
 } from '@archer/agent';
 import { SessionRuntime } from './session-runtime.js';
-import { scopeCamp, intersectScope } from '@archer/camp';
+import { SANDBOX, scopeCamp, intersectScope } from '@archer/camp';
 import { summarizeTurnUsage } from '@archer/handler';
 import { awaitSignal } from './dependencies.js';
 import type { Camp, CapabilityRef } from '@archer/contracts';
@@ -195,6 +195,7 @@ export class AgentRegistry implements AgentManager {
       journal: options.journal,
       inference: options.inference,
       camp,
+      resolveSandbox: (ref) => options.camp.resolve(ref, SANDBOX).implementation,
       preparations: options.preparations,
       clock: options.clock,
       onError: options.onError,

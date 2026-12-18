@@ -8,6 +8,7 @@ import type { InferConfig } from './message.js';
 import type { InferenceChunk } from './progress.js';
 import type { ReasoningLevel } from './reasoning.js';
 import type { SchemaDescriptor } from './schema.js';
+import type { SandboxCommand } from './sandbox.js';
 
 export interface Contract<I = unknown, M extends object = JsonObject> {
   readonly id: string;
@@ -140,6 +141,8 @@ export interface OperationContext {
   readonly history?: import('./history.js').HistoryReader;
   readonly files?: FileAccess;
   readonly workspace?: import('./agent-session.js').Workspace;
+  /** 仅为声明了沙箱引用的 Shell 工具开放，工作区由 Handler 固定。 */
+  readonly confine?: (command: SandboxCommand) => SandboxCommand;
   readonly inference?: Snapshot<Pick<InferEffect, 'messages' | 'config'>>;
   readonly model?: OperationModelContext;
   readonly budget?: OperationBudgetContext;
@@ -164,6 +167,8 @@ export interface ToolMetadata {
   description: string;
   inputSchema: SchemaDescriptor;
   execution: 'read' | 'write' | 'shell';
+  /** 宿主装配时固定 Shell 所用沙箱的来源与版本。 */
+  sandbox?: CapabilityRef;
   /** 宿主界面用的简短说明，不进入模型声明；缺失时界面退回契约用途。 */
   summary?: string;
   interaction?: 'human';

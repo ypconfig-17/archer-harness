@@ -37,6 +37,7 @@ export interface SessionRuntimeOptions {
   authorize?: (state: SessionState, turnId: string) => void;
   execution?: import('@archer/contracts').ExecutionPolicy;
   delegate?: import('@archer/handler').ResourceEnv['delegate'];
+  resolveSandbox?: import('@archer/handler').ResourceEnv['resolveSandbox'];
   admitRequest?: import('@archer/handler').ModelAccountingEnv['admitRequest'];
   onCommitted?: (
     runtime: import('./session-runtime.js').SessionRuntime,

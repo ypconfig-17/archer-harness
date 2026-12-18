@@ -27,6 +27,7 @@ export * from './model-settings.js';
 export * from './progress.js';
 export * from './schema.js';
 export * from './provider.js';
+export * from './sandbox.js';
 export * from './inference-tools.js';
 
 export * from './context-handoff.js';

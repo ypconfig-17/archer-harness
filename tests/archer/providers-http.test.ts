@@ -7,11 +7,12 @@ import { buildServer } from '../../apps/server/src/app';
 it('HTTP 与客户端列出 Provider，入口鉴权覆盖能力声明', async () => {
   const archer = createArcher({ camp: testCamp() });
   await archer.start();
-  const server = await buildServer({ archer, token: 'admin' });
+  const server = await buildServer({ archer, token: 'admin', shellSandbox: 'none' });
   try {
     expect((await server.inject({ method: 'GET', url: '/api/providers' })).statusCode).toBe(401);
     const address = await server.listen({ host: '127.0.0.1', port: 0 });
     const client = new ArcherClient({ baseUrl: address, token: 'admin' });
+    expect(await client.health()).toMatchObject({ shellSandbox: 'none' });
     const providers = await client.providers();
     expect(providers.map((item) => item.id)).toEqual(['journal', 'inference', 'files', 'shell']);
     expect(

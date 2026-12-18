@@ -9,6 +9,7 @@ import {
 } from '../../lib/model-selection';
 import { useQuery } from '@tanstack/react-query';
 import { client } from '../../lib/api';
+import { useHealth } from '../../hooks/use-runtime';
 import type { CommandMode, ReasoningLevel } from '@archer/contracts';
 import { usePreferences } from '../../store/preferences';
 import {
@@ -67,6 +68,8 @@ export function ComposerControls({
   } | null>(null);
   const prefs = usePreferences();
   const settings = useModelSettings();
+  // 用执行服务声明的模式展示状态，连接远程服务时也以服务端为准。
+  const sandboxed = useHealth().data?.shellSandbox === 'os';
   const models = settings.data?.models ?? [];
   const chosen = selectedModel(prefs.model, settings.data);
   const reasoning = chosen ? selectedReasoning(chosen, prefs.reasoningByModel) : 'off';
@@ -98,6 +101,7 @@ export function ComposerControls({
     <div ref={controls} className="composer-controls">
       {confirmation && (
         <FullAccessDialog
+          sandboxed={sandboxed}
           target={confirmation.target}
           onClose={closeConfirmation}
           onConfirm={() => {
@@ -111,6 +115,7 @@ export function ComposerControls({
         {leading}
         <CommandModePicker
           currentTask={Boolean(authorizationTarget)}
+          sandboxed={sandboxed}
           workspace={workspace}
           value={commandMode}
           disabled={disabled || shellDisabled}
@@ -209,8 +214,10 @@ function CommandModePicker({
   onChange,
   workspace,
   currentTask,
+  sandboxed,
 }: {
   currentTask: boolean;
+  sandboxed: boolean;
   workspace?: string;
   value: CommandMode | 'disabled';
   disabled: boolean;
@@ -223,7 +230,7 @@ function CommandModePicker({
       value: 'full',
       icon: 'shield-outline',
       label: '免逐条确认',
-      description: '使用宿主权限执行命令',
+      description: '执行前无需逐条确认',
     },
   ] as const satisfies readonly {
     value: CommandMode;
@@ -249,7 +256,7 @@ function CommandModePicker({
         className={`composer-picker command-picker${value === 'full' ? ' is-danger-mode' : ''}`}
         disabled={disabled}
         aria-label={`${currentTask ? '当前任务命令授权' : '项目命令授权'}：${label}`}
-        title={`当前工作区：${workspace ?? '未选择'}。命令使用宿主权限。`}
+        title={`当前工作区：${workspace ?? '未选择'}`}
       >
         <Icon name="shield-outline" size="sm" />
         {label}
@@ -284,10 +291,18 @@ function CommandModePicker({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
-        <p className="command-mode-scope">
-          <Icon name="folder-closed" size="xs" />
-          {currentTask ? '当前任务及此项目后续任务' : '此项目后续发送的任务'}
-        </p>
+        <div className="command-mode-scope">
+          <p>
+            <Icon name="folder-closed" size="xs" />
+            {currentTask ? '当前任务及此项目后续任务' : '此项目后续发送的任务'}
+          </p>
+          {sandboxed && (
+            <p>
+              <Icon name="shield-outline" size="xs" />
+              macOS Shell 沙箱已启用
+            </p>
+          )}
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -138,9 +138,8 @@
 }
 
 .command-mode-scope {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  display: grid;
+  gap: var(--space-1);
   margin: var(--space-1) 0 0;
   padding: var(--space-2);
   border-top: 1px solid var(--border-soft);
@@ -148,6 +147,13 @@
   font: var(--type-caption);
 }
 
-.command-mode-scope > .ui-icon {
+.command-mode-scope > p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.command-mode-scope .ui-icon {
   flex: none;
 }

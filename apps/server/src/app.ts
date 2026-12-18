@@ -11,7 +11,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import cors from '@fastify/cors';
 import { ModelSettingsUpdateSchema, ArcherError } from '@archer/contracts';
 import type { ModelSettingsService } from './model-settings.js';
-import type { Archer } from '@archer/contracts';
+import type { Archer, HealthInfo } from '@archer/contracts';
 import { createAuthHook } from './auth.js';
 import { registerErrorHandler } from './error-handler.js';
 import { registerAgentRoutes } from './routes/agents.js';
@@ -26,6 +26,7 @@ export interface ServerOptions {
   archer: Archer;
   modelSettings?: ModelSettingsService;
   skillLibrary?: SkillLibrary;
+  shellSandbox?: HealthInfo['shellSandbox'];
   /** 显式选择供宿主管理的作用域记忆 Provider。 */
   memoryProviderId?: string;
   /** 启动恢复诊断，不参与会话事实或调度。 */
@@ -44,6 +45,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerErrorHandler(app);
 
   registerHealthRoute(app, {
+    shellSandbox: options.shellSandbox,
     recoveryFailures: options.recoveryRecords
       ? () => options.recoveryRecords!.list().length
       : undefined,

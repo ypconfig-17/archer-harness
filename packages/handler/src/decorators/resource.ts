@@ -8,10 +8,12 @@
 
 import type {
   Camp,
+  CapabilityRef,
   FileAccess,
   InferEffect,
   Inference,
   KernelError,
+  Sandbox,
   Workspace,
 } from '@archer/contracts';
 import { ArcherError, assertJsonValue, freezeSnapshot, validateInput } from '@archer/contracts';
@@ -31,6 +33,8 @@ interface Preflight extends EffectTarget {
 }
 
 export interface ResourceEnv {
+  /** 沙箱引用在准入前从宿主 Camp 解析，工具裁剪仍由会话 Camp 决定。 */
+  readonly resolveSandbox?: (ref: CapabilityRef) => Sandbox;
   readonly delegate?: (
     request: {
       readonly tasks: readonly import('@archer/contracts').DelegateTaskRequest[];
@@ -77,7 +81,7 @@ export function withResource(camp: Camp, env: ResourceEnv): Decorator<HandlerCon
     try {
       try {
         if (effect.type === 'CALL') {
-          const target = resolveCall(camp, effect);
+          const target = resolveCall(camp, effect, env.resolveSandbox);
           preflight = { ...target, release: camp.acquire() };
           // 观察恢复沿用已提交的历史参数，不能按当前 Schema 重新裁决原意图；
           // 旧参数的解释由目标能力的 recover 负责，新调用的参数仍在下方严格校验。
@@ -97,11 +101,11 @@ export function withResource(camp: Camp, env: ResourceEnv): Decorator<HandlerCon
           batchRelease = camp.acquire();
           for (const item of effect.calls) {
             try {
-              const target = resolveCall(camp, {
-                type: 'CALL',
-                target: item.target,
-                input: item.input,
-              });
+              const target = resolveCall(
+                camp,
+                { type: 'CALL', target: item.target, input: item.input },
+                env.resolveSandbox,
+              );
               batchTargets.push(target);
               batchErrors.push(null);
             } catch (error) {

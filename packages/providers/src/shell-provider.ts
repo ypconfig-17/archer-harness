@@ -1,24 +1,15 @@
 /**
  * Archer Harness — Node Shell provider
  *
- * 提供宿主 Shell 执行后端：
- *   - 命令工作目录限制在工作目录边界内；
- *   - 继承宿主进程环境，允许显式覆盖；
- *   - 支持 AbortSignal 与超时；
- *   - 不提供文件系统、进程或网络隔离。
+ * 初始工作目录位于工作区内，执行支持 AbortSignal 与超时。
+ * 宿主可选择 macOS 沙箱限制写入和网络，并为命令提供最小环境变量集合。
  */
 
 import { exec, execFile } from 'node:child_process';
 import { realpathSync, statSync } from 'node:fs';
 import * as path from 'node:path';
-import type { JsonValue, SchemaDescriptor } from '@archer/contracts';
+import type { JsonValue, OperationContext, SchemaDescriptor } from '@archer/contracts';
 import { OperationRejected } from '@archer/contracts';
-import {
-  buildShellEnv,
-  resolveSandboxedExec,
-  type ShellEnvMode,
-  type ShellSandboxOptions,
-} from './shell-sandbox.js';
 import {
   SHELL_CANCELLED_OR_TIMEOUT,
   SHELL_COMMAND_EMPTY,
@@ -33,6 +24,38 @@ import {
   shellExitCodeLine,
 } from './tools/prompt.js';
 
+export type ShellEnvMode = 'inherit' | 'minimal';
+
+const MINIMAL_ENV_KEYS = [
+  'PATH',
+  'HOME',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'TERM',
+  'LANG',
+  'LC_ALL',
+  'LC_CTYPE',
+  'TMPDIR',
+  'TZ',
+] as const;
+
+/** 最小环境只透传基础变量与宿主显式授权的变量，不随具体沙箱后端变化。 */
+export function buildShellEnv(
+  baseEnv: NodeJS.ProcessEnv,
+  extraEnv: NodeJS.ProcessEnv,
+  envMode: ShellEnvMode,
+  allowEnv: readonly string[] = [],
+): NodeJS.ProcessEnv {
+  if (envMode === 'inherit') return { ...baseEnv, ...extraEnv };
+
+  const filtered: NodeJS.ProcessEnv = {};
+  for (const key of [...MINIMAL_ENV_KEYS, ...allowEnv]) {
+    if (baseEnv[key] !== undefined) filtered[key] = baseEnv[key];
+  }
+  return { ...filtered, ...extraEnv };
+}
+
 export interface ShellProviderOptions {
   /** 默认超时，毫秒 */
   timeoutMs?: number;
@@ -44,8 +67,6 @@ export interface ShellProviderOptions {
   envMode?: ShellEnvMode;
   /** 在 `'minimal'` 模式下额外允许从宿主继承的环境变量名 */
   allowEnv?: readonly string[];
-  /** 可选 OS 级沙箱配置 */
-  sandbox?: ShellSandboxOptions;
 }
 
 interface ShellPayload {
@@ -91,9 +112,11 @@ export class ShellProvider {
   private readonly extraEnv: NodeJS.ProcessEnv;
   private readonly envMode: ShellEnvMode;
   private readonly allowEnv: readonly string[];
-  private readonly sandbox: ShellSandboxOptions;
-
-  constructor(rootDir: string, options: ShellProviderOptions = {}) {
+  constructor(
+    rootDir: string,
+    options: ShellProviderOptions = {},
+    private readonly confine?: OperationContext['confine'],
+  ) {
     if (!path.isAbsolute(rootDir)) {
       throw new Error(`ShellProvider 工作目录必须是绝对路径：${rootDir}`);
     }
@@ -104,8 +127,7 @@ export class ShellProvider {
     this.defaultTimeoutMs = options.timeoutMs ?? 30_000;
     this.maxBuffer = options.maxBuffer ?? 10 * 1024 * 1024;
     this.extraEnv = options.env ?? {};
-    this.sandbox = options.sandbox ?? {};
-    this.envMode = options.envMode ?? (this.sandbox.mode === 'os' ? 'minimal' : 'inherit');
+    this.envMode = options.envMode ?? (this.confine ? 'minimal' : 'inherit');
     this.allowEnv = options.allowEnv ?? [];
   }
 
@@ -152,7 +174,6 @@ export class ShellProvider {
     }
 
     const timeout = Math.max(1, Math.min(payload.timeout ?? this.defaultTimeoutMs, 5 * 60 * 1000));
-    const sandboxed = resolveSandboxedExec(payload.command, this.rootDir, this.sandbox);
 
     const result = await new Promise<{
       stdout: string;
@@ -209,8 +230,10 @@ export class ShellProvider {
         });
       };
 
-      if (sandboxed) {
-        execFile(sandboxed.file, sandboxed.args, execOptions, handleCallback);
+      if (this.confine) {
+        // 沙箱只封装启动参数；已选择后端时，封装失败不能转为宿主直跑。
+        const command = this.confine({ file: '/bin/sh', args: ['-c', payload.command] });
+        execFile(command.file, command.args, execOptions, handleCallback);
       } else {
         exec(payload.command, execOptions, handleCallback);
       }

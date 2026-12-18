@@ -8,6 +8,7 @@ import { VERSION } from '../version.js';
 
 export interface HealthRouteOptions {
   recoveryFailures?: () => number;
+  shellSandbox?: HealthInfo['shellSandbox'];
 }
 
 export function registerHealthRoute(app: FastifyInstance, options: HealthRouteOptions): void {
@@ -16,6 +17,7 @@ export function registerHealthRoute(app: FastifyInstance, options: HealthRouteOp
     async (): Promise<HealthInfo> => ({
       ok: true,
       ...(options.recoveryFailures ? { recoveryFailures: options.recoveryFailures() } : {}),
+      ...(options.shellSandbox ? { shellSandbox: options.shellSandbox } : {}),
       version: VERSION,
     }),
   );

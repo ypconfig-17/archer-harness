@@ -4,7 +4,11 @@ Archer 当前为实验性源码项目，没有长期支持版本或安全更新�
 
 ## 信任边界
 
-Provider 是可信代码；能力元数据和只读接口不是操作系统隔离。Shell 使用宿主权限，命令审批不等于沙箱。文件 read/edit 范围不限制 Shell 或其他进程写入。
+Provider 是可信代码。Runtime 执行命令审批，Shell 通过 Camp 中固定的 Sandbox Provider 引用取得系统沙箱策略。沙箱来源缺失或版本不符时阻断该命令。
+
+macOS 桌面内置服务使用 Seatbelt 执行 Shell。`edit` 工作区允许在工作区内写入，`read` 工作区禁止写入。Shell 默认禁止网络访问，仅继承基础环境变量，文件读取沿用宿主用户权限。免逐条确认也继续应用同一沙箱。应用自身及其他 Provider 的操作由各自的权限边界约束。
+
+其他平台的桌面内置服务和独立 Server 默认使用宿主 Shell。此时 `workspace.access` 只约束文件工具。独立 Server 可设置 `HARNESS_SHELL_SANDBOX=os` 启用同一沙箱。平台不支持或找不到 `sandbox-exec` 时，Shell 调用明确拒绝。连接外部 Server 的桌面界面遵循该服务的配置。
 
 独立 Server 默认监听回环地址；未设置 HARNESS_TOKEN 时关闭鉴权。不要把未鉴权接口暴露到公网。远程使用还需要部署者提供传输保护与访问控制。
 

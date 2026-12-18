@@ -152,6 +152,8 @@ pnpm dev:desktop
 
 启动后，在「设置 → 模型设置」添加并保存模型服务，再选择工作区、创建会话。桌面内置服务支持将 API Key 加密保存在本机。
 
+macOS 的桌面内置服务默认启用 Shell 沙箱。打开输入框左下角的命令授权菜单，可看到「macOS Shell 沙箱已启用」。要试用，在可编辑的临时工作区请 Agent 调用 Shell 写一个本地测试文件，再尝试向 `/tmp` 写入另一个测试文件。第一条命令可成功，第二条命令应被系统拦截。
+
 构建后也可以运行 `pnpm start:desktop` 启动生产预览。
 
 ### HTTP/SSE 服务
@@ -164,7 +166,7 @@ HARNESS_AI_CONFIG=/absolute/path/to/inference.json pnpm dev:server
 
 默认监听 `127.0.0.1:3000`。数据保存在 `./data`，可通过 `HARNESS_DATA_DIR` 指定；设置 `HARNESS_TOKEN` 后启用 Bearer 鉴权。
 
-Shell 使用宿主权限，桌面默认逐次询问；文件工具的只读范围不限制 Shell。权限与部署边界见 [安全说明](SECURITY.md)。
+独立 Server 默认使用宿主 Shell。在 macOS 上可通过 `HARNESS_SHELL_SANDBOX=os` 启用沙箱。权限与部署边界见 [安全说明](SECURITY.md)。
 
 ## 项目结构
 
@@ -177,7 +179,7 @@ Shell 使用宿主权限，桌面默认逐次询问；文件工具的只读范�
 | `packages/camp` | Provider 声明、能力解析与资源生命周期 |
 | `packages/handler` | 执行装饰器、上下文治理与 SessionStore 端口 |
 | `packages/runtime` | Archer、SessionStore 实现、装配与调度恢复 |
-| `packages/providers` | 文件、Shell、历史与项目参考能力 |
+| `packages/providers` | 文件、Shell、进程沙箱、历史与项目参考能力 |
 | `packages/skills` | 技能包发现、加载与只读资源工具 |
 | `packages/memory` | 独立持久化记忆与推理前召回 |
 | `packages/storage` | JSONL AgentJournal 与 Journal Provider |

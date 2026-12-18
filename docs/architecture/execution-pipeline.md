@@ -37,6 +37,8 @@ Agent 固定完整历史意图，Handler 包统一负责 Context、Preparation�
 
 人工交互和命令审批通过已提交等待恢复。授权凭证只绑定指定 Agent、Turn 和 Effect，重签或消费后失效，明文不进入日志。结果提交未确认时，Runtime 隔离会话并保留此次调用的不确定性。Shell 权限和运行环境见 [安全说明](../../SECURITY.md)。
 
+Shell 声明可以固定一个沙箱能力引用。资源装饰器在准入前解析该引用，来源缺失时先阻断 CALL。已提交开始事实后，Shell 使用绑定到当前工作区的封装端口取得进程参数，仍由原 CALL 启动。 [Shell 沙箱契约](capability-contracts.md#shell-沙箱)
+
 ## 末端接口
 
 | Effect | 执行接口 | 结果 |

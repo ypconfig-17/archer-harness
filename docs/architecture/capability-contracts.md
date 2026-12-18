@@ -36,6 +36,7 @@ await camp.close();
 | `archer.skill@1` | `load(context)` | 宿主或 Runtime 的技能加载适配 |
 | `archer.inference@1` | `infer(effect, signal, onProgress?)` | INFER Handler |
 | `archer.journal@1` | `ids()`、`read()`、`append()` | Runtime 唯一提交端口 |
+| `archer.sandbox@1` | `confine(command, workspace)` | 为已准入的 Shell 调用封装进程参数 |
 | `archer.inference.prepare@1` | `prepare(input, context)` | 宿主显式选择的推理前准备 |
 
 Tool 元数据包含模型可见描述、JSON 输入 Schema、执行分类 `read | write | shell`，可选人工交互声明和模型正文投影。可选的 `summary` 是给宿主界面看的中文简述，只进入能力声明，不进入模型消息；缺失时界面退回契约用途。Skill 只声明名称与描述，正文在 load 时返回。基础设施不会因为存在 Contract 就成为模型工具。
@@ -72,7 +73,23 @@ Camp 拒绝重复 Provider ID、非法能力 ID、缺少方法、不可序列化
 
 Camp 固定 Provider ID 与宿主提供的创建定义，允许显式刷新对应实例。acquire 返回幂等释放函数；关闭先拒绝新使用，再等待既有借用结束，最后逆序 close。宿主应先停止所有借用方，再关闭 Camp；不要一边关闭共享 Camp 一边继续提交工作。
 
-能力实现是可信进程内代码。execution 分类、只读文件端口和 Schema 不是操作系统沙箱；宿主负责选择可信实现。`shellProvider` 可选配置 `envMode: 'minimal'`（剥离敏感宿主环境变量）与 `sandbox: { mode: 'os' }`：在 macOS 上通过 `/usr/bin/sandbox-exec`（Seatbelt）限制文件写入边界（联动 `workspace.access`）并默认阻断网络；不支持的平台显式拒绝执行，不静默降级为宿主直跑。沙箱配置纳入 Provider `identity`，确保 `CapabilityRef.revision` 区分沙箱边界。
+## Shell 沙箱
+
+`archer.sandbox@1` 表达独立的进程封装能力，避免 Shell 直接依赖系统沙箱入口和策略实现。`confine` 接受可执行文件、参数和已选工作区，返回受限的启动参数。Shell 仍负责启动进程、环境变量、超时、取消和退出结果。`Sandbox` 只在本进程使用，启动参数与运行句柄不写入事件。`archer.sandbox@1` 属于基础设施，模型只能调用普通 Shell 工具。
+
+宿主通过 Camp 接入两个 Provider。`capabilityRef` 使用与 Camp 注册相同的声明和版本算法，可在装配时取得完整引用。宿主显式选择 `seatbelt`，无需按扫描顺序选择候选。
+
+```ts
+const sandbox = sandboxProvider();
+const ref = await capabilityRef(sandbox, 'seatbelt');
+const camp = await createCamp({ providers: [sandbox, shellProvider({ sandbox: ref })] });
+```
+
+Shell 声明包含固定的沙箱引用。沙箱策略修改会改变沙箱 revision，并进一步改变引用它的 Shell revision。Handler 先按会话范围解析 Shell，再从宿主 Camp 解析 Shell 声明中的沙箱。仅当 CALL 已准入时，Shell 才能使用绑定到当次工作区的 `confine`。缺失或来源不符沿用 `blocked` 语义，旧 CALL 只能使用原引用。该资源复用 CALL 的 Camp 借用与吊销边界，不增加 Effect 或改变日志格式。
+
+macOS 后端通过 `/usr/bin/sandbox-exec` 执行 Seatbelt 策略。默认仅允许可编辑工作区内写入，阻断网络，读取沿用宿主权限。配置沙箱的 Shell 默认使用最小环境变量集合。显式启用后，平台或系统入口不可用会拒绝执行。桌面内置 Server 的模式仍由桌面宿主选择，并通过 `/api/health` 报告给界面。
+
+运行 `pnpm test tests/archer/sandbox.test.ts tests/providers/shell-sandbox.test.ts tests/desktop/backend.test.ts tests/desktop/renderer/composer-controls.test.ts` 验证审批、固定引用、桌面启动参数及状态显示。macOS 上会通过真实 Seatbelt 验证工作区内外写入、`read` 工作区、最小环境与回环网络。
 
 ## 推理窗口测量
 

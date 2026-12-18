@@ -11,10 +11,11 @@ import './stream-diagnostics.js';
 import * as path from 'node:path';
 import { buildServer } from './app.js';
 import { createArcher, createSubagentProvider } from '@archer/runtime';
-import { createCamp, INFERENCE_PREPARE } from '@archer/camp';
+import { capabilityRef, createCamp, INFERENCE_PREPARE } from '@archer/camp';
 import {
   toolsProvider,
   historyProvider,
+  sandboxProvider,
   shellProvider,
   projectContextProvider,
 } from '@archer/providers';
@@ -32,6 +33,11 @@ async function main(): Promise<void> {
   const token = process.env.HARNESS_TOKEN || undefined;
   const dataDir = path.resolve(process.env.HARNESS_DATA_DIR ?? './data');
   const aiConfigPath = process.env.HARNESS_AI_CONFIG?.trim() || undefined;
+  // 启动时固定 Shell 边界。无效配置明确失败，避免拼写错误导致命令在宿主直跑。
+  const shellSandbox = process.env.HARNESS_SHELL_SANDBOX ?? 'none';
+  if (shellSandbox !== 'none' && shellSandbox !== 'os') {
+    throw new Error('HARNESS_SHELL_SANDBOX 必须为 none 或 os。');
+  }
 
   const resolveApiKey = desktopModelKeyResolver();
   const modelSettings: ModelSettingsService = await createModelSettings(
@@ -42,12 +48,16 @@ async function main(): Promise<void> {
   );
 
   const recoveryRecords = new RecoveryRecords(dataDir);
+  // 宿主显式选择后端，把完整引用固定到 Shell 声明，再交给同一个 Camp 注册。
+  const sandbox = shellSandbox === 'os' ? sandboxProvider() : undefined;
+  const shell = shellProvider({ sandbox: sandbox && (await capabilityRef(sandbox, 'seatbelt')) });
   const camp: Awaited<ReturnType<typeof createCamp>> = await createCamp({
     providers: [
       toolsProvider(),
       historyProvider(),
       workspaceMemoryProvider({ directory: path.join(dataDir, 'memory'), namespace: 'archer' }),
-      shellProvider(),
+      ...(sandbox ? [sandbox] : []),
+      shell,
       projectContextProvider(),
       { id: 'skills', create: () => skillsProvider({ roots: defaultSkillsRoots(dataDir) }) },
       journalProvider(dataDir),
@@ -85,6 +95,7 @@ async function main(): Promise<void> {
         camp.refreshProvider('skills'),
       ),
       token,
+      shellSandbox,
       logger: { level: process.env.LOG_LEVEL ?? 'info' },
     });
     await archer.start();
