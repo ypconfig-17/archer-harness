@@ -1,8 +1,9 @@
-/** macOS Seatbelt Provider，根据当前工作区生成受限进程参数。 */
+/** 本机 Shell 沙箱 Provider，根据宿主平台封装或托管执行命令。 */
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { SANDBOX, offer, provider } from '@archer/camp';
 import { OperationRejected, type SandboxCommand, type Workspace } from '@archer/contracts';
+import { executeWindowsSandboxed } from './sandbox-windows.js';
 
 export interface SandboxProviderOptions {
   /** 是否允许网络访问，默认关闭。 */
@@ -52,12 +53,53 @@ function buildDarwinSeatbeltProfile(options: {
   return rules.join('\n');
 }
 
+export type SandboxCapabilityName = 'seatbelt' | 'windows';
+
+/** 按宿主平台返回默认的沙箱能力名；macOS 保持 seatbelt，Windows 使用 windows。 */
+export function defaultSandboxCapabilityName(
+  platform: NodeJS.Platform = process.platform,
+): SandboxCapabilityName {
+  return platform === 'win32' ? 'windows' : 'seatbelt';
+}
+
 export function sandboxProvider(options: SandboxProviderOptions = {}) {
   const allowNetwork = options.allowNetwork === true;
   const allowWritePaths = [...(options.allowWritePaths ?? [])];
   const policyRevision = createHash('sha256')
     .update(JSON.stringify({ allowNetwork, allowWritePaths }))
     .digest('hex');
+
+  if (process.platform === 'win32') {
+    return provider(
+      'sandbox',
+      {
+        windows: offer(
+          SANDBOX,
+          { description: 'Windows MXC native process sandbox.' },
+          {
+            confine(): SandboxCommand {
+              throw new OperationRejected(
+                'Windows sandbox executes processes directly via execute() rather than command wrapping.',
+                'PERMISSION_DENIED',
+              );
+            },
+            execute(request, workspace) {
+              return executeWindowsSandboxed(request, workspace, { allowNetwork, allowWritePaths });
+            },
+          },
+        ),
+      },
+      {
+        identity: {
+          implementation: 'windows-mxc',
+          revision: 1,
+          runnerVersion: '1.2.0',
+          policyRevision,
+        },
+      },
+    );
+  }
+
   return provider(
     'sandbox',
     {

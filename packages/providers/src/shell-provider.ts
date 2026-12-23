@@ -2,7 +2,7 @@
  * Archer Harness — Node Shell provider
  *
  * 初始工作目录位于工作区内，执行支持 AbortSignal 与超时。
- * 宿主可选择 macOS 沙箱限制写入和网络，并为命令提供最小环境变量集合。
+ * 宿主可选择系统沙箱，并为命令提供最小环境变量集合。
  */
 
 import { exec, execFile } from 'node:child_process';
@@ -40,6 +40,24 @@ const MINIMAL_ENV_KEYS = [
   'TZ',
 ] as const;
 
+const WIN32_MINIMAL_ENV_KEYS = [
+  'ComSpec',
+  'SystemRoot',
+  'WINDIR',
+  'SystemDrive',
+  'PATHEXT',
+  'USERPROFILE',
+  'OS',
+  'TEMP',
+  'TMP',
+  'ProgramFiles',
+  'ProgramFiles(x86)',
+  'ProgramData',
+  'CommonProgramFiles',
+  'PROCESSOR_ARCHITECTURE',
+  'NUMBER_OF_PROCESSORS',
+] as const;
+
 /** 最小环境只透传基础变量与宿主显式授权的变量，不随具体沙箱后端变化。 */
 export function buildShellEnv(
   baseEnv: NodeJS.ProcessEnv,
@@ -49,8 +67,9 @@ export function buildShellEnv(
 ): NodeJS.ProcessEnv {
   if (envMode === 'inherit') return { ...baseEnv, ...extraEnv };
 
+  const platformKeys = process.platform === 'win32' ? WIN32_MINIMAL_ENV_KEYS : [];
   const filtered: NodeJS.ProcessEnv = {};
-  for (const key of [...MINIMAL_ENV_KEYS, ...allowEnv]) {
+  for (const key of [...MINIMAL_ENV_KEYS, ...platformKeys, ...allowEnv]) {
     if (baseEnv[key] !== undefined) filtered[key] = baseEnv[key];
   }
   return { ...filtered, ...extraEnv };
@@ -116,6 +135,7 @@ export class ShellProvider {
     rootDir: string,
     options: ShellProviderOptions = {},
     private readonly confine?: OperationContext['confine'],
+    private readonly sandboxExecute?: OperationContext['sandboxExecute'],
   ) {
     if (!path.isAbsolute(rootDir)) {
       throw new Error(`ShellProvider 工作目录必须是绝对路径：${rootDir}`);
@@ -127,7 +147,7 @@ export class ShellProvider {
     this.defaultTimeoutMs = options.timeoutMs ?? 30_000;
     this.maxBuffer = options.maxBuffer ?? 10 * 1024 * 1024;
     this.extraEnv = options.env ?? {};
-    this.envMode = options.envMode ?? (this.confine ? 'minimal' : 'inherit');
+    this.envMode = options.envMode ?? (this.confine || this.sandboxExecute ? 'minimal' : 'inherit');
     this.allowEnv = options.allowEnv ?? [];
   }
 
@@ -175,69 +195,80 @@ export class ShellProvider {
 
     const timeout = Math.max(1, Math.min(payload.timeout ?? this.defaultTimeoutMs, 5 * 60 * 1000));
 
-    const result = await new Promise<{
-      stdout: string;
-      stderr: string;
-      exitCode: number;
-      killed: boolean;
-      spawnError: string | null;
-    }>((resolve) => {
-      const execOptions = {
-        cwd,
-        timeout,
-        maxBuffer: this.maxBuffer,
-        env: this.environment(),
-        signal,
-      };
-      const handleCallback = (error: Error | null, stdout: string, stderr: string) => {
-        const execError = error as (Error & { code?: number | string; killed?: boolean }) | null;
-        if (execError && execError.killed) {
-          resolve({
-            stdout: stdout ?? '',
-            stderr: stderr ?? '',
-            exitCode: 124,
-            killed: true,
-            spawnError: null,
-          });
-          return;
-        }
-        if (execError && typeof execError.code === 'number') {
-          resolve({
-            stdout: stdout ?? '',
-            stderr: stderr ?? '',
-            exitCode: execError.code,
-            killed: false,
-            spawnError: null,
-          });
-          return;
-        }
-        if (execError) {
-          resolve({
-            stdout: stdout ?? '',
-            stderr: stderr ?? '',
-            exitCode: 1,
-            killed: false,
-            spawnError: execError.message,
-          });
-          return;
-        }
-        resolve({
-          stdout: stdout ?? '',
-          stderr: stderr ?? '',
-          exitCode: 0,
-          killed: false,
-          spawnError: null,
-        });
-      };
+    const result = this.sandboxExecute
+      ? await this.sandboxExecute({
+          command: payload.command,
+          cwd,
+          env: this.environment(),
+          timeoutMs: timeout,
+          maxBuffer: this.maxBuffer,
+          signal,
+        })
+      : await new Promise<{
+          stdout: string;
+          stderr: string;
+          exitCode: number;
+          killed: boolean;
+          spawnError: string | null;
+        }>((resolve) => {
+          const execOptions = {
+            cwd,
+            timeout,
+            maxBuffer: this.maxBuffer,
+            env: this.environment(),
+            signal,
+          };
+          const handleCallback = (error: Error | null, stdout: string, stderr: string) => {
+            const execError = error as
+              | (Error & { code?: number | string; killed?: boolean })
+              | null;
+            if (execError && execError.killed) {
+              resolve({
+                stdout: stdout ?? '',
+                stderr: stderr ?? '',
+                exitCode: 124,
+                killed: true,
+                spawnError: null,
+              });
+              return;
+            }
+            if (execError && typeof execError.code === 'number') {
+              resolve({
+                stdout: stdout ?? '',
+                stderr: stderr ?? '',
+                exitCode: execError.code,
+                killed: false,
+                spawnError: null,
+              });
+              return;
+            }
+            if (execError) {
+              resolve({
+                stdout: stdout ?? '',
+                stderr: stderr ?? '',
+                exitCode: 1,
+                killed: false,
+                spawnError: execError.message,
+              });
+              return;
+            }
+            resolve({
+              stdout: stdout ?? '',
+              stderr: stderr ?? '',
+              exitCode: 0,
+              killed: false,
+              spawnError: null,
+            });
+          };
 
-      if (this.confine) {
-        // 沙箱只封装启动参数；已选择后端时，封装失败不能转为宿主直跑。
-        const command = this.confine({ file: '/bin/sh', args: ['-c', payload.command] });
-        execFile(command.file, command.args, execOptions, handleCallback);
-      } else {
-        exec(payload.command, execOptions, handleCallback);
-      }
-    });
+          if (this.confine) {
+            // 沙箱只封装启动参数；已选择后端时，封装失败不能转为宿主直跑。
+            const command = this.confine({ file: '/bin/sh', args: ['-c', payload.command] });
+            execFile(command.file, command.args, execOptions, handleCallback);
+          } else {
+            exec(payload.command, execOptions, handleCallback);
+          }
+        });
 
     if (result.killed) {
       throw new Error(SHELL_CANCELLED_OR_TIMEOUT);

@@ -4,6 +4,8 @@
 
 在 Windows 上运行 `pnpm build`，再运行 `pnpm --filter @archer/desktop package:win`。`apps/desktop/release/` 下的 `Archer Setup <version>.exe` 是安装包，`Archer <version>.exe` 是便携版；便携版会先解包到临时目录再运行。
 
+Windows 构建校验并提取固定版本的 MXC 启动器。安装包和便携版将它保存在内置服务的 `@archer/providers/dist/windows-sandbox/` 中。启动验收核对内置服务注册的沙箱引用。实际隔离测试在支持 PSEC 的 Windows 上运行。 [Windows Shell 沙箱](../decisions/windows-shell-sandbox.md)
+
 GitHub Actions 的 **Package Desktop** 选择 `windows` 或 `both` 后，在 Windows Runner 中安装最终安装包，并分别启动安装后的应用与便携版。验收使用独立用户目录和数据目录，检查主窗口加载、预加载桥接、React 挂载，以及通过桌面鉴权访问内置服务 `/api/health`；任一检查失败都不上传产物。验收不会发送模型任务，也不代表所有桌面功能或 SmartScreen 信任已通过。下载附件中的 `build-info.json` 记录源码提交、构建链接与两个 EXE 的 SHA-256，用于确认实际运行的文件来源。
 
 本机可运行 `node apps/desktop/scripts/verify-desktop-startup.mjs "C:\安装目录\Archer.exe"` 检查已安装应用；也可传入便携版 EXE 的绝对路径。检查只开启本次进程的本机调试端口，结束后关闭本次进程树并清理测试数据。启动服务时出现 `ERR_MODULE_NOT_FOUND`（例如 `dotenv`）表示成品资源中的服务依赖无法解析，需要检查该 EXE 对应的构建与 `resources/server/node_modules`，不能通过在用户机器上安装 Node 或手动补包完成发布验收。

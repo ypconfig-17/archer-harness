@@ -108,3 +108,43 @@ it.each(['缺失', '换版'])('已选沙箱%s时，免逐条确认的命令也�
     }),
   );
 });
+
+it('直接托管执行的沙箱后端（如 Windows）通过 sandboxExecute 接收固定工作区与最小环境变量', async () => {
+  const execute = vi.fn(async () => ({
+    stdout: 'win-sandboxed\n',
+    stderr: '',
+    exitCode: 0,
+    killed: false,
+    spawnError: null,
+  }));
+  const confine = vi.fn(() => {
+    throw new Error('should not call confine when execute is provided');
+  });
+  const source = provider(
+    'sandbox',
+    { local: offer(SANDBOX, { description: 'Execute sandbox.' }, { confine, execute }) },
+    { identity: { revision: 1 } },
+  );
+  const { archer, agent, workspace } = await startSandboxAgent(source, source);
+  const turn = await agent.send('Run.', { allowShell: true, commandMode: 'full' });
+  await agent.wait(turn.turnId);
+  expect(confine).not.toHaveBeenCalled();
+  expect(execute).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      command: 'printf host-shell',
+      cwd: expect.any(String),
+    }),
+    workspace,
+  );
+  const events = await agent.turns.events(turn.turnId);
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: 'effect.completed',
+      data: expect.objectContaining({
+        effectType: 'CALL',
+        result: expect.objectContaining({ modelContent: expect.stringContaining('win-sandboxed') }),
+      }),
+    }),
+  );
+  void archer;
+});

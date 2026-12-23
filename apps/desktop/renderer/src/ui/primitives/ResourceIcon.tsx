@@ -25,6 +25,13 @@ export function ResourceIcon({
       </span>
     );
   }
+  if (providerId === 'sandbox' || capability?.ref.contractId === 'archer.sandbox@1') {
+    return (
+      <span className="resource-artwork-glyph" aria-hidden="true">
+        <Icon name="shield-outline" size="md" />
+      </span>
+    );
+  }
   const [column, row] = resourceArtwork(providerId, capability);
   return (
     <span

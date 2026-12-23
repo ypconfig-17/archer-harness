@@ -6,7 +6,8 @@ if (
   process.env.HOST !== '127.0.0.1' ||
   process.env.PORT !== '0' ||
   !process.env.HARNESS_TOKEN ||
-  process.env.HARNESS_SHELL_SANDBOX !== (process.platform === 'darwin' ? 'os' : 'none') ||
+  process.env.HARNESS_SHELL_SANDBOX !==
+    (process.platform === 'darwin' || process.platform === 'win32' ? 'os' : 'none') ||
   realpathSync(process.env.HARNESS_DATA_DIR) !== process.cwd()
 )
   process.exit(8);

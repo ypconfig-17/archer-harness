@@ -43,6 +43,7 @@ GEMINI.md
 !/docs/decisions/journal-append-validation.md
 !/docs/decisions/local-skills.md
 !/docs/decisions/subagent.md
+!/docs/decisions/windows-shell-sandbox.md
 !/docs/guides/
 /docs/guides/*
 !/docs/guides/desktop-ui-library.md

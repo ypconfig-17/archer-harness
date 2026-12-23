@@ -36,7 +36,7 @@ await camp.close();
 | `archer.skill@1` | `load(context)` | 宿主或 Runtime 的技能加载适配 |
 | `archer.inference@1` | `infer(effect, signal, onProgress?)` | INFER Handler |
 | `archer.journal@1` | `ids()`、`read()`、`append()` | Runtime 唯一提交端口 |
-| `archer.sandbox@1` | `confine(command, workspace)` | 为已准入的 Shell 调用封装进程参数 |
+| `archer.sandbox@1` | `confine(command, workspace)`、可选 `execute(request, workspace)` | 为已准入的 Shell 调用配置或托管受限进程 |
 | `archer.inference.prepare@1` | `prepare(input, context)` | 宿主显式选择的推理前准备 |
 
 Tool 元数据包含模型可见描述、JSON 输入 Schema、执行分类 `read | write | shell`，可选人工交互声明和模型正文投影。可选的 `summary` 是给宿主界面看的中文简述，只进入能力声明，不进入模型消息；缺失时界面退回契约用途。Skill 只声明名称与描述，正文在 load 时返回。基础设施不会因为存在 Contract 就成为模型工具。
@@ -75,21 +75,21 @@ Camp 固定 Provider ID 与宿主提供的创建定义，允许显式刷新对�
 
 ## Shell 沙箱
 
-`archer.sandbox@1` 表达独立的进程封装能力，避免 Shell 直接依赖系统沙箱入口和策略实现。`confine` 接受可执行文件、参数和已选工作区，返回受限的启动参数。Shell 仍负责启动进程、环境变量、超时、取消和退出结果。`Sandbox` 只在本进程使用，启动参数与运行句柄不写入事件。`archer.sandbox@1` 属于基础设施，模型只能调用普通 Shell 工具。
+`archer.sandbox@1` 表达独立的进程隔离能力，避免 Shell 直接依赖系统沙箱入口和策略实现。`confine` 接受可执行文件、参数和已选工作区，返回 Seatbelt 需要的启动参数。可选方法 `execute` 接受已经校验的命令、工作目录、环境变量与超时和取消控制，供 Windows 启动器使用独立的配置文件托管进程。Shell 统一处理工作区校验、环境变量过滤、结果组装及取消语义。`Sandbox` 只在本进程使用，启动参数与运行句柄不写入事件。`archer.sandbox@1` 属于基础设施，模型只能调用普通 Shell 工具。
 
-宿主通过 Camp 接入两个 Provider。`capabilityRef` 使用与 Camp 注册相同的声明和版本算法，可在装配时取得完整引用。宿主显式选择 `seatbelt`，无需按扫描顺序选择候选。
+宿主通过 Camp 接入两个 Provider。`capabilityRef` 使用与 Camp 注册相同的声明和版本算法，可在装配时取得完整引用。宿主按平台通过 `defaultSandboxCapabilityName()` 显式选择 `seatbelt`（macOS）或 `windows`（Windows），无需按扫描顺序选择候选。
 
 ```ts
 const sandbox = sandboxProvider();
-const ref = await capabilityRef(sandbox, 'seatbelt');
+const ref = await capabilityRef(sandbox, defaultSandboxCapabilityName());
 const camp = await createCamp({ providers: [sandbox, shellProvider({ sandbox: ref })] });
 ```
 
-Shell 声明包含固定的沙箱引用。沙箱策略修改会改变沙箱 revision，并进一步改变引用它的 Shell revision。Handler 先按会话范围解析 Shell，再从宿主 Camp 解析 Shell 声明中的沙箱。仅当 CALL 已准入时，Shell 才能使用绑定到当次工作区的 `confine`。缺失或来源不符沿用 `blocked` 语义，旧 CALL 只能使用原引用。该资源复用 CALL 的 Camp 借用与吊销边界，不增加 Effect 或改变日志格式。
+Shell 声明包含固定的沙箱引用。沙箱策略修改会改变沙箱 revision，并进一步改变引用它的 Shell revision。Handler 先按会话范围解析 Shell，再从宿主 Camp 解析 Shell 声明中的沙箱。仅当 CALL 已准入时，Shell 才能使用绑定到当次工作区的 `confine` 或 `sandboxExecute`。缺失或来源不符沿用 `blocked` 语义，旧 CALL 只能使用原引用。该资源复用 CALL 的 Camp 借用与吊销边界，不增加 Effect 或改变日志格式。
 
-macOS 后端通过 `/usr/bin/sandbox-exec` 执行 Seatbelt 策略。默认仅允许可编辑工作区内写入，阻断网络，读取沿用宿主权限。配置沙箱的 Shell 默认使用最小环境变量集合。显式启用后，平台或系统入口不可用会拒绝执行。桌面内置 Server 的模式仍由桌面宿主选择，并通过 `/api/health` 报告给界面。
+macOS 后端通过 `/usr/bin/sandbox-exec` 执行 Seatbelt 策略，默认仅允许可编辑工作区内写入，阻断网络，读取沿用宿主权限。Windows 后端通过固定版本的 `wxc-exec.exe` 启动原生 MXC ProcessContainer，按目录限制读写并默认阻断网络，要求宿主系统支持 PSEC。配置沙箱的 Shell 默认使用最小环境变量集合。系统或启动器无法应用策略时拒绝执行。桌面内置 Server 通过 `/api/health` 报告选用的模式。 [安全说明](../../SECURITY.md)
 
-运行 `pnpm test tests/archer/sandbox.test.ts tests/providers/shell-sandbox.test.ts tests/desktop/backend.test.ts tests/desktop/renderer/composer-controls.test.ts` 验证审批、固定引用、桌面启动参数及状态显示。macOS 上会通过真实 Seatbelt 验证工作区内外写入、`read` 工作区、最小环境与回环网络。
+运行 `pnpm test tests/archer/sandbox.test.ts tests/providers/shell-sandbox.test.ts tests/desktop/backend.test.ts tests/desktop/renderer/composer-controls.test.ts` 验证审批、固定引用、桌面启动参数及状态显示。macOS 与支持 PSEC 的 Windows 上会验证工作区内外写入、`read` 工作区、最小环境和回环网络。Windows 平台构建验证启动器完整性，成品启动验收核对 Camp 发布的能力引用。 [Windows Shell 沙箱决策](../decisions/windows-shell-sandbox.md)
 
 ## 推理窗口测量
 

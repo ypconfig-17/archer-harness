@@ -152,7 +152,7 @@ pnpm dev:desktop
 
 启动后，在「设置 → 模型设置」添加并保存模型服务，再选择工作区、创建会话。桌面内置服务支持将 API Key 加密保存在本机。
 
-macOS 的桌面内置服务默认启用 Shell 沙箱。打开输入框左下角的命令授权菜单，可看到「macOS Shell 沙箱已启用」。要试用，在可编辑的临时工作区请 Agent 调用 Shell 写一个本地测试文件，再尝试向 `/tmp` 写入另一个测试文件。第一条命令可成功，第二条命令应被系统拦截。
+macOS 与 Windows 的桌面内置服务默认配置 Shell 沙箱。输入框左下角的命令授权菜单显示「已配置系统 Shell 沙箱」。Windows 需要支持 MXC 原生 PSEC 的 Windows 11 24H2 或更新系统，启动器随 Windows 安装包分发。在可编辑的临时工作区试用时，可以让 Agent 用 Shell 写一个本地测试文件，再尝试在工作区外创建文件。预期工作区内写入成功，外部写入被系统拒绝。 [安全说明](SECURITY.md)
 
 构建后也可以运行 `pnpm start:desktop` 启动生产预览。
 
@@ -166,7 +166,7 @@ HARNESS_AI_CONFIG=/absolute/path/to/inference.json pnpm dev:server
 
 默认监听 `127.0.0.1:3000`。数据保存在 `./data`，可通过 `HARNESS_DATA_DIR` 指定；设置 `HARNESS_TOKEN` 后启用 Bearer 鉴权。
 
-独立 Server 默认使用宿主 Shell。在 macOS 上可通过 `HARNESS_SHELL_SANDBOX=os` 启用沙箱。权限与部署边界见 [安全说明](SECURITY.md)。
+独立 Server 默认使用宿主 Shell。在 macOS 与 Windows 上可通过 `HARNESS_SHELL_SANDBOX=os` 启用沙箱。权限与部署边界见 [安全说明](SECURITY.md)。
 
 ## 项目结构
 

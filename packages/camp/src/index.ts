@@ -125,6 +125,7 @@ export const SANDBOX = contract<Sandbox, { description: string }>(
   'archer.sandbox@1',
   z.object({ description: z.string() }).strict(),
   ['confine'],
+  ['execute'],
 );
 
 export const INFERENCE_PREPARE = contract<InferencePrepare, PrepareMetadata>(

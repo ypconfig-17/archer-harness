@@ -8,7 +8,7 @@ import type { InferConfig } from './message.js';
 import type { InferenceChunk } from './progress.js';
 import type { ReasoningLevel } from './reasoning.js';
 import type { SchemaDescriptor } from './schema.js';
-import type { SandboxCommand } from './sandbox.js';
+import type { SandboxCommand, SandboxExecuteRequest, SandboxExecuteResult } from './sandbox.js';
 
 export interface Contract<I = unknown, M extends object = JsonObject> {
   readonly id: string;
@@ -143,6 +143,8 @@ export interface OperationContext {
   readonly workspace?: import('./agent-session.js').Workspace;
   /** 仅为声明了沙箱引用的 Shell 工具开放，工作区由 Handler 固定。 */
   readonly confine?: (command: SandboxCommand) => SandboxCommand;
+  /** 仅为支持直接托管启动受限进程的沙箱后端开放，工作区由 Handler 固定。 */
+  readonly sandboxExecute?: (request: SandboxExecuteRequest) => Promise<SandboxExecuteResult>;
   readonly inference?: Snapshot<Pick<InferEffect, 'messages' | 'config'>>;
   readonly model?: OperationModelContext;
   readonly budget?: OperationBudgetContext;

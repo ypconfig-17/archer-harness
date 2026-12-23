@@ -8,9 +8,15 @@ import {
   SHELL_ROOT_DESCRIPTION,
   SHELL_SCHEMA,
   SHELL_SUMMARY,
+  WINDOWS_SANDBOXED_SHELL_DESCRIPTION,
 } from './tools/prompt.js';
 export function shellProvider(options: ShellProviderOptions & { sandbox?: CapabilityRef } = {}) {
   const sandbox = options.sandbox && CapabilityRefSchema.parse(options.sandbox);
+  const description = sandbox
+    ? process.platform === 'win32'
+      ? WINDOWS_SANDBOXED_SHELL_DESCRIPTION
+      : SANDBOXED_SHELL_ROOT_DESCRIPTION
+    : SHELL_ROOT_DESCRIPTION;
   const environment = Object.fromEntries(
     Object.entries(options.env ?? {})
       .filter(([, value]) => value !== undefined)
@@ -33,7 +39,7 @@ export function shellProvider(options: ShellProviderOptions & { sandbox?: Capabi
     {
       bash: tool({
         // 告诉模型当前工具的执行边界，避免把宿主直跑的说明用于沙箱内命令。
-        description: sandbox ? SANDBOXED_SHELL_ROOT_DESCRIPTION : SHELL_ROOT_DESCRIPTION,
+        description,
         ...(sandbox ? { sandbox } : {}),
         summary: SHELL_SUMMARY,
         inputSchema: SHELL_SCHEMA,
@@ -46,10 +52,11 @@ export function shellProvider(options: ShellProviderOptions & { sandbox?: Capabi
               'PERMISSION_DENIED',
             );
           const confine = sandbox ? context.confine : undefined;
-          if (sandbox && !confine) {
+          const sandboxExecute = sandbox ? context.sandboxExecute : undefined;
+          if (sandbox && !confine && !sandboxExecute) {
             throw new OperationRejected('Shell sandbox is unavailable.', 'PERMISSION_DENIED');
           }
-          return new ShellProvider(context.workspace.cwd, options, confine).execute(
+          return new ShellProvider(context.workspace.cwd, options, confine, sandboxExecute).execute(
             input,
             context.signal,
           );

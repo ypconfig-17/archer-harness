@@ -24,7 +24,8 @@ async function fixture(mode: string, onFailure: (message: string) => void = () =
       HOST: '0.0.0.0',
       PORT: '3000',
       HARNESS_TOKEN: 'old-token',
-      HARNESS_SHELL_SANDBOX: process.platform === 'darwin' ? 'none' : 'os',
+      HARNESS_SHELL_SANDBOX:
+        process.platform === 'darwin' || process.platform === 'win32' ? 'none' : 'os',
     },
     onFailure,
   });

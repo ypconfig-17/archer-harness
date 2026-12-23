@@ -38,7 +38,8 @@ export class DesktopBackend {
         HARNESS_TOKEN: this.token,
         HARNESS_DATA_DIR: this.options.dataDir,
         // 沙箱由桌面宿主选择，继承的环境变量不能改变本机命令的执行边界。
-        HARNESS_SHELL_SANDBOX: process.platform === 'darwin' ? 'os' : 'none',
+        HARNESS_SHELL_SANDBOX:
+          process.platform === 'darwin' || process.platform === 'win32' ? 'os' : 'none',
         ARCHER_DESKTOP_MODEL_KEYS: this.options.resolveModelKey ? '1' : undefined,
       },
       windowsHide: true,

@@ -16,11 +16,11 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node scripts/prepare-windows-sandbox.mjs && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@archer/contracts": "workspace:*",
-    "@archer/camp": "workspace:*"
+    "@archer/camp": "workspace:*",
+    "@archer/contracts": "workspace:*"
   }
 }

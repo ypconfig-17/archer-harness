@@ -7,6 +7,8 @@ import path from 'node:path';
 import process from 'node:process';
 import { setTimeout } from 'node:timers/promises';
 
+const sandboxCapability = { darwin: 'seatbelt', win32: 'windows' }[process.platform];
+
 const executable = process.argv[2] ? path.normalize(process.argv[2]) : undefined;
 if (!executable || !path.isAbsolute(executable)) {
   throw new Error('请提供最终应用可执行文件的绝对路径。');
@@ -55,7 +57,7 @@ const expression = `(async () => {
   if (!response.ok) throw new Error('内置服务健康检查失败');
   const health = await response.json();
   if (!health.ok) throw new Error('内置服务健康检查失败');
-  if (health.shellSandbox !== ${JSON.stringify(process.platform === 'darwin' ? 'os' : 'none')}) {
+  if (health.shellSandbox !== ${JSON.stringify(sandboxCapability ? 'os' : 'none')}) {
     throw new Error('内置服务的 Shell 沙箱模式与桌面平台不符');
   }
   if (health.shellSandbox === 'os') {
@@ -63,7 +65,7 @@ const expression = `(async () => {
     if (!providers.ok) throw new Error('内置服务能力列表不可用');
     const entries = await providers.json();
     const sandbox = entries.find((provider) => provider.id === 'sandbox')
-      ?.capabilities.find(({ ref }) => ref.capabilityId === 'seatbelt')?.ref;
+      ?.capabilities.find(({ ref }) => ref.capabilityId === ${JSON.stringify(sandboxCapability ?? '')})?.ref;
     const shell = entries.find((provider) => provider.id === 'shell')
       ?.capabilities.find(({ ref }) => ref.capabilityId === 'bash')?.metadata.sandbox;
     if (sandbox?.contractId !== 'archer.sandbox@1' || !shell ||

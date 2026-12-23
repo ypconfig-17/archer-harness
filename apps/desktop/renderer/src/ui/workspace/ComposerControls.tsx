@@ -299,7 +299,7 @@ function CommandModePicker({
           {sandboxed && (
             <p>
               <Icon name="shield-outline" size="xs" />
-              macOS Shell 沙箱已启用
+              已配置系统 Shell 沙箱
             </p>
           )}
         </div>

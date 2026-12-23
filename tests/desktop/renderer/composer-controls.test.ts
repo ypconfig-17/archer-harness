@@ -107,9 +107,7 @@ it('免逐条确认先关菜单再开确认框，展示服务声明的沙箱边�
   const trigger = host.querySelector<HTMLButtonElement>('.command-picker')!;
   async function chooseUnrestricted() {
     await act(async () => trigger.click());
-    expect(document.querySelector('[role="menu"]')?.textContent).toContain(
-      'macOS Shell 沙箱已启用',
-    );
+    expect(document.querySelector('[role="menu"]')?.textContent).toContain('已配置系统 Shell 沙箱');
     const rows = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
     expect(rows).toHaveLength(3);
     expect(rows[0]?.getAttribute('aria-checked')).toBe('true');

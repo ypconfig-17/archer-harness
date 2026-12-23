@@ -97,6 +97,12 @@ if (
 ) {
   throw new Error('缺少构建产物，请先在仓库根目录运行 pnpm build。');
 }
+if (
+  target === 'win' &&
+  !existsSync(path.join(repoRoot, 'packages/providers/dist/windows-sandbox/wxc-exec.exe'))
+) {
+  throw new Error('缺少 Windows MXC 启动器，请在 Windows 上运行 pnpm build 后再打包。');
+}
 
 // Electron 在首次使用时会准备二进制；本机打包复用它，避免打包器再下载一份。
 const localElectronDist = localMac
@@ -139,6 +145,14 @@ try {
   }
   // Windows 安装包不保留目录符号链接，传递依赖必须展开到 Node 能向上找到的真实目录。
   materializeProductionModules(path.join(serverTarget, 'node_modules'));
+  if (
+    target === 'win' &&
+    !existsSync(
+      path.join(serverTarget, 'node_modules/@archer/providers/dist/windows-sandbox/wxc-exec.exe'),
+    )
+  ) {
+    throw new Error('桌面生产依赖缺少 Windows MXC 启动器。');
+  }
 
   // 3. 桌面主进程仅在运行时引用 @archer/client -> @archer/contracts -> zod；扁平复制避免 pnpm 软链接并确保被 electron-builder 收录
   const stagingModules = path.join(stagingDir, 'node_modules');

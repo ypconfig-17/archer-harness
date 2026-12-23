@@ -65,6 +65,14 @@ Initial cwd defaults to the workspace; this is not filesystem or network isolati
 Requires turn Shell authorization and follows the configured approval policy.
 Inspect actual output before claiming a host setting changed.`;
 
+/** Windows 本机沙箱按目录授权读取和写入，命令按 cmd.exe 语义解释。 */
+export const WINDOWS_SANDBOXED_SHELL_DESCRIPTION = `Execute a Windows cmd.exe command in the host sandbox and return stdout, stderr, and exit code.
+The initial working directory defaults to the workspace.
+File access is limited to allowed locations. The workspace permits writes only in edit mode.
+Network access is denied by default. Interactive startup scripts are not loaded.
+Requires turn Shell authorization and follows the configured approval policy.
+Inspect actual output before claiming a host setting changed.`;
+
 /** 启用 Shell 沙箱时的模型可见说明。 */
 export const SANDBOXED_SHELL_ROOT_DESCRIPTION = `Execute a shell command in the host's sandbox and return stdout, stderr, and exit code.
 The initial working directory defaults to the workspace.

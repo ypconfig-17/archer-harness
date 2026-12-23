@@ -1,6 +1,7 @@
 /** 只读来源浏览遵守真实注册、完整引用和原始 Schema 的边界。 */
 import { expect, it } from 'vitest';
 import type { ProviderInfo } from '@archer/contracts';
+import { contractInfo } from '../../../apps/desktop/renderer/src/lib/provider-presentation';
 import {
   capabilityKey,
   providerDescription,
@@ -90,6 +91,11 @@ it('入口仅显示真实来源卡片，不默认展开契约或补造示例来�
     expect(html).toContain('1 项能力');
     expect(html).not.toContain('Schema 阅读方式');
     expect(html).not.toContain('shell');
+    expect(contractInfo('archer.sandbox@1')).toEqual({
+      label: '沙箱',
+      icon: 'shield-outline',
+      purpose: '隔离命令进程执行边界',
+    });
     client.clear();
   } finally {
     vi.unstubAllGlobals();

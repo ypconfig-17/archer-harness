@@ -15,6 +15,7 @@ import { capabilityRef, createCamp, INFERENCE_PREPARE } from '@archer/camp';
 import {
   toolsProvider,
   historyProvider,
+  defaultSandboxCapabilityName,
   sandboxProvider,
   shellProvider,
   projectContextProvider,
@@ -50,7 +51,9 @@ async function main(): Promise<void> {
   const recoveryRecords = new RecoveryRecords(dataDir);
   // 宿主显式选择后端，把完整引用固定到 Shell 声明，再交给同一个 Camp 注册。
   const sandbox = shellSandbox === 'os' ? sandboxProvider() : undefined;
-  const shell = shellProvider({ sandbox: sandbox && (await capabilityRef(sandbox, 'seatbelt')) });
+  const shell = shellProvider({
+    sandbox: sandbox && (await capabilityRef(sandbox, defaultSandboxCapabilityName())),
+  });
   const camp: Awaited<ReturnType<typeof createCamp>> = await createCamp({
     providers: [
       toolsProvider(),

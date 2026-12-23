@@ -34,16 +34,23 @@ export function resolveCall(
       invoke: sandbox
         ? (input, context) => {
             const workspace = context.workspace && { ...context.workspace };
+            const requireWorkspace = () => {
+              // 执行端口只在此调用有效，工具不能替换工作区或继续使用已吊销的端口。
+              context.signal.throwIfAborted();
+              if (!workspace) {
+                throw new OperationRejected('Sandbox requires a workspace.', 'PERMISSION_DENIED');
+              }
+              return workspace;
+            };
             return implementation.invoke(input, {
               ...context,
-              confine: (command) => {
-                // 执行端口只在此调用有效，工具不能替换工作区或继续使用已吊销的端口。
-                context.signal.throwIfAborted();
-                if (!workspace) {
-                  throw new OperationRejected('Sandbox requires a workspace.', 'PERMISSION_DENIED');
-                }
-                return sandbox.confine(command, workspace);
-              },
+              confine: (command) => sandbox.confine(command, requireWorkspace()),
+              ...(sandbox.execute
+                ? {
+                    sandboxExecute: (request) =>
+                      sandbox.execute!({ ...request, signal: context.signal }, requireWorkspace()),
+                  }
+                : {}),
             });
           }
         : implementation.invoke,

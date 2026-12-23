@@ -39,7 +39,7 @@ export function FullAccessDialog({
           <Icon name="alert" size="sm" />
           <span>
             {sandboxed
-              ? 'Shell 沙箱继续生效。工作区外写入和网络访问受限，命令仍可读取宿主允许访问的文件。'
+              ? 'Shell 沙箱继续生效。文件和网络访问范围由当前执行服务的沙箱策略决定。'
               : '命令可能访问工作区外的文件和网络，实际范围由执行服务决定。'}
           </span>
         </p>
